@@ -56,6 +56,16 @@
   "splittable": true,
   "implementations": [
     {
+      "kind": "native",
+      "entry": "demo.squares",
+      "ops": [
+        "count_units",
+        "setup",
+        "unit",
+        "merge"
+      ]
+    },
+    {
       "kind": "python",
       "count_units": {
         "setting": "n"

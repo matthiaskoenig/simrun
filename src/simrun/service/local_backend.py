@@ -496,6 +496,12 @@ class LocalBackend:
                 record, task, task_type, shape, str(self.store), str(scratch)
             )
             env |= {
+                # the harness of the service's environment, the python one by default
+                **{
+                    name: os.environ[name]
+                    for name in (worker.HARNESS_ENV, worker.HARNESS_BIN_ENV)
+                    if os.environ.get(name)
+                },
                 "SIMRUN_NODE": self.hostname,
                 "SIMRUN_CORES": str(cores),
                 # the cgroup is the one of the machine or the session, not the task's

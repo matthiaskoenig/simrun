@@ -166,6 +166,26 @@ pub enum Implementation {
         abi: String,
         /// The operations the module provides.
         ops: Vec<String>,
+        /// The host services its operations ask (`<name>/<version>`): a
+        /// backend runs the module only when it provides every one of them.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        requires: Vec<String>,
+    },
+    /// A process which speaks the unit ABI on its standard input and output,
+    /// one JSON message per line: a long lived worker which pays its start
+    /// once instead of per unit.
+    Serve {
+        /// The image the process runs in, the environment image of the run
+        /// without.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        image: Option<String>,
+        /// The argv of the process.
+        argv: Vec<String>,
+        /// The operations the process provides.
+        ops: Vec<String>,
+        /// The host services its operations ask (`<name>/<version>`).
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        requires: Vec<String>,
     },
     /// An implementation compiled into simrun (Rust), by the name of its entry.
     Native {
@@ -221,7 +241,9 @@ impl Implementation {
             .filter(|(_, on)| *on)
             .map(|(op, _)| (*op).to_owned())
             .collect(),
-            Self::Wasm { ops, .. } | Self::Native { ops, .. } => ops.clone(),
+            Self::Wasm { ops, .. } | Self::Serve { ops, .. } | Self::Native { ops, .. } => {
+                ops.clone()
+            }
             Self::Python {
                 plan,
                 count_units,
@@ -246,15 +268,38 @@ impl Implementation {
             .collect()
     }
 
+    /// The host services the implementation asks, none but for a module or a
+    /// process.
+    pub fn requires(&self) -> &[String] {
+        match self {
+            Self::Wasm { requires, .. } | Self::Serve { requires, .. } => requires,
+            _ => &[],
+        }
+    }
+
     /// The kind, as the manifest writes it.
     pub fn kind(&self) -> &'static str {
         match self {
             Self::Command { .. } => "command",
             Self::Wasm { .. } => "wasm",
+            Self::Serve { .. } => "serve",
             Self::Native { .. } => "native",
             Self::Python { .. } => "python",
         }
     }
+}
+
+/// Whether a service is named `<name>/<version>`: a name of letters, digits,
+/// `.`, `_` and `-`, a version of digits.
+pub fn is_service_name(service: &str) -> bool {
+    service.split_once('/').is_some_and(|(name, version)| {
+        !name.is_empty()
+            && name
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-'))
+            && !version.is_empty()
+            && version.chars().all(|c| c.is_ascii_digit())
+    })
 }
 
 /// The manifest of a task type.
@@ -421,10 +466,25 @@ impl Manifest {
                     ops.clone()
                 }
                 Implementation::Native { ops, .. } => ops.clone(),
+                Implementation::Serve { ops, argv, .. } => {
+                    if argv.is_empty() {
+                        return Err(at("the argv of a serve implementation is empty".to_owned()));
+                    }
+                    ops.clone()
+                }
                 _ => Vec::new(),
             };
             if let Some(op) = ops.iter().find(|op| !OPS.contains(&op.as_str())) {
                 return Err(at(format!("unknown operation {op}")));
+            }
+            if let Some(service) = implementation
+                .requires()
+                .iter()
+                .find(|s| !is_service_name(s))
+            {
+                return Err(at(format!(
+                    "a required service is named <name>/<version>, not {service}"
+                )));
             }
             if self.splittable {
                 let provided = implementation.ops();

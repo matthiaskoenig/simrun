@@ -92,4 +92,6 @@ SQUARES = TaskType(
     merge="simrun.demo:merge",
     cost_setting="sleep_s",
     description="Squares of numbers, split over servers",
+    # the same units in Rust, `crates/simrun-unit-example`
+    native="demo.squares",
 )

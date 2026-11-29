@@ -21,6 +21,7 @@ nav = [
     { "Agents and MCP" = "mcp.md" },
     { "Web app" = "web-app.md" },
     { "Plugins" = "plugins.md" },
+    { "Unit ABI" = "unit-abi.md" },
   ] },
   { "Operation" = [
     { "Service" = "service.md" },
@@ -43,6 +44,7 @@ nav = [
       { "resources" = "api/resources.md" },
       { "ledger" = "api/ledger.md" },
       { "worker" = "api/worker.md" },
+      { "unit_serve" = "api/unit_serve.md" },
       { "cgroup" = "api/cgroup.md" },
       { "snapshot" = "api/snapshot.md" },
       { "environment" = "api/environment.md" },

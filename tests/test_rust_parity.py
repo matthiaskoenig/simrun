@@ -49,13 +49,19 @@ def test_the_manifest_of_a_split_type():
     assert manifest["pod"] == "harness"
     assert manifest["settings"]["required"] == ["n"]
     assert manifest["implementations"] == [
+        # the same units in Rust first, the Rust harness prefers them
+        {
+            "kind": "native",
+            "entry": "demo.squares",
+            "ops": ["count_units", "setup", "unit", "merge"],
+        },
         {
             "kind": "python",
             "count_units": {"setting": "n"},
             "setup": "simrun.demo:setup",
             "unit": "simrun.demo:compute_unit",
             "merge": "simrun.demo:merge",
-        }
+        },
     ]
 
 

@@ -7,8 +7,9 @@ manifests; this module writes the manifest of a python task type, so that the
 task types of the python plugins of today are manifests as well
 (`python -m simrun.manifest`). A python task type has the implementation
 `python`, its functions as `module:function` references (the count of its units
-by a setting `{"setting": <name>}` for a type with `units_setting`), and a type with a
-`command` the implementation `command` with that argv as its `run`.
+by a setting `{"setting": <name>}` for a type with `units_setting`), a type with a
+`command` the implementation `command` with that argv as its `run`, and a type
+with a `native` entry the implementation `native` of the Rust harness first.
 
 See `docs/superpowers/specs/2026-11-29-rust-wasm-design.md` for the format.
 """
@@ -37,10 +38,6 @@ def manifest_of(task_type: TaskType) -> dict[str, Any]:
         The manifest as JSON data.
     """
     implementations: list[dict[str, Any]] = []
-    if task_type.command is not None:
-        implementations.append(
-            {"kind": "command", "run": shlex.split(task_type.command)}
-        )
     count_units: str | dict[str, str] | None = task_type.count_units
     if task_type.units_setting is not None:
         count_units = {"setting": task_type.units_setting}
@@ -51,6 +48,18 @@ def manifest_of(task_type: TaskType) -> dict[str, Any]:
         "unit": task_type.compute_unit,
         "merge": task_type.merge,
     }
+    if task_type.native is not None:
+        implementations.append(
+            {
+                "kind": "native",
+                "entry": task_type.native,
+                "ops": [op for op, ref in refs.items() if ref is not None],
+            }
+        )
+    if task_type.command is not None:
+        implementations.append(
+            {"kind": "command", "run": shlex.split(task_type.command)}
+        )
     if any(refs.values()):
         implementations.append(
             {"kind": "python"}

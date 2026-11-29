@@ -12,7 +12,8 @@ of date.
 The corpus is the YAML of the examples, of the smoke workflows and of the
 documentation, the cases of `tests/test_workflow.py` and `tests/test_planner.py`,
 mutations of them (every field with a palette of values) and a seeded sweep of
-random plans. The goldens of the task types of sbmlsim, and their manifests,
+random plans, and a seeded sequence of the transitions of a ledger. The goldens
+of the task types of sbmlsim, and their manifests,
 need sbmlsim installed; without it they are left as they are:
 
 ```bash
@@ -28,6 +29,7 @@ import datetime
 import io
 import json
 import logging
+import os
 import random
 import re
 import sys
@@ -40,6 +42,7 @@ import yaml
 from pydantic import BaseModel, ValidationError
 
 from simrun.demo import SQUARES
+from simrun.ledger import Ledger
 from simrun.manifest import manifest_of
 from simrun.planner import Node, PlanError, plan_task
 from simrun.plugins import ResourceHint, TaskType, load_task_types
@@ -1395,6 +1398,75 @@ def estimate_cases() -> dict[str, Any]:
                         }
                     )
     return {"manifests": manifests, "contexts": contexts, "cases": cases}
+# the ledger
+
+LEDGER_UNITS = 40
+LEDGER_WORKERS = ("a", "b", "c", "w0")
+# the time of a heartbeat which is stale, seconds since the epoch
+LEDGER_OLD_BEAT = 1000.0
+
+
+def ledger_cases(n: int = 400) -> dict[str, Any]:
+    """A seeded sequence of the transitions of a ledger and their answers.
+
+    Every case is an operation of `simrun.ledger.Ledger` by one of a few workers
+    (`age` sets the heartbeat of a worker to `LEDGER_OLD_BEAT`, a stale one), its
+    answer (a value or the message of the `ValueError`) and the state after it.
+    The Rust ledger replays it on its stores (`crates/simrun-core/tests/ledger.rs`
+    and `crates/simrun-exec/tests/ledger.rs`).
+    """
+    rng = random.Random(3)
+    cases: list[dict[str, Any]] = []
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp) / "units"
+        ledger = Ledger.create(root, LEDGER_UNITS)
+        for _ in range(n):
+            op = rng.choice(
+                ["claim"] * 4
+                + ["complete"] * 3
+                + ["release", "release_all", "heartbeat", "age", "release_stale"]
+            )
+            worker = rng.choice(LEDGER_WORKERS)
+            claims = ledger.claims().get(worker, [])
+            index = (
+                rng.choice(claims)
+                if claims and rng.random() < 0.8
+                else rng.randrange(LEDGER_UNITS)
+            )
+            args: list[Any] = [worker]
+            try:
+                if op == "claim":
+                    result: Any = ledger.claim(worker)
+                elif op in ("complete", "release"):
+                    args = [index, worker]
+                    result = getattr(ledger, op)(index, worker)
+                elif op == "release_all":
+                    result = ledger.release_all(worker)
+                elif op == "heartbeat":
+                    result = ledger.heartbeat(worker)
+                elif op == "age":
+                    path = root / "heartbeats" / worker
+                    path.parent.mkdir(exist_ok=True)
+                    path.touch()
+                    os.utime(path, (LEDGER_OLD_BEAT, LEDGER_OLD_BEAT))
+                    result = None
+                else:
+                    args = [60.0, "w0"]
+                    result = ledger.release_stale(60.0, "w0")
+            except ValueError as error:
+                result = {"error": str(error)}
+            counts = ledger.counts()
+            cases.append(
+                {
+                    "op": op,
+                    "args": args,
+                    "result": result,
+                    "counts": [counts.pending, counts.claimed, counts.done],
+                    "claims": dict(sorted(ledger.claims().items())),
+                    "missing": ledger.missing(),
+                }
+            )
+    return {"n_units": LEDGER_UNITS, "old_beat": LEDGER_OLD_BEAT, "cases": cases}
 
 
 # writing
@@ -1444,6 +1516,7 @@ def outputs(sbmlsim: dict[str, TaskType] | None) -> dict[Path, str]:
     put(PARITY / "workflow-yaml.json", workflow_yaml_cases())
     put(PARITY / "resources.json", resources_cases())
     put(PARITY / "estimate.json", estimate_cases())
+    put(PARITY / "ledger.json", ledger_cases())
     views = {
         name: TaskTypeView.of(t).model_dump(mode="json") for name, t in BUILTIN.items()
     }

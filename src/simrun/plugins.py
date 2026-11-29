@@ -101,6 +101,9 @@ class TaskType:
             (`simrun.resources.resource_key`).
         description: What a task of the type does in a few words, the subtitle of
             the type in the palette of the Editor.
+        native: The entry of the implementation of the type compiled into the Rust
+            harness (`simrun-exec`, the implementation `native` of its manifest),
+            which the Rust harness prefers to the python functions; None without.
     """
 
     name: str
@@ -120,6 +123,7 @@ class TaskType:
     image: str | None = None
     cost_setting: str | None = None
     description: str = ""
+    native: str | None = None
 
     @property
     def splittable(self) -> bool:

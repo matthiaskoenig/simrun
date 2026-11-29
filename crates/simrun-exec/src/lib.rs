@@ -1,0 +1,29 @@
+//! The harness of simrun in Rust: the carriers of the unit ABI
+//! `simrun.unit/1` (native, wasm, serve, command, and the python bridge),
+//! the ledger on a filesystem, the host services, the commands of a pod
+//! (`simrun-worker`, `simrun-merge`, `simrun-exec`) and the conformance kit
+//! of a unit module (`simrun-abi`).
+//!
+//! It behaves as the python harness (`simrun.worker`, `simrun.ledger`,
+//! `simrun.cgroup`): the same environment (`SIMRUN_*` of `simrun.podspec`),
+//! exit codes, ledger, reports and progress lines, which the parity tests
+//! (`tests/test_rust_harness.py`) check by running the same task with both.
+//! The python harness stays the default; `SIMRUN_HARNESS=rust` hands a task
+//! to this one (`docs/unit-abi.md`).
+
+pub mod bridge;
+pub mod carrier;
+pub mod cgroup;
+pub mod clock;
+pub mod env;
+pub mod harness;
+pub mod kit;
+pub mod ledger_fs;
+pub mod log;
+pub mod memory;
+pub mod pyjson;
+pub mod registry;
+pub mod report;
+pub mod services;
+pub mod sources;
+pub mod worker;

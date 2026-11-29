@@ -2,7 +2,13 @@
 # design in docs/superpowers/specs/2026-11-29-rust-wasm-design.md
 [workspace]
 resolver = "3"
-members = ["crates/simrun-core", "crates/simrun-wasm"]
+members = [
+  "crates/simrun-core",
+  "crates/simrun-wasm",
+  "crates/simrun-unit",
+  "crates/simrun-unit-example",
+  "crates/simrun-exec",
+]
 
 [workspace.package]
 version = "0.1.0"
@@ -22,6 +28,16 @@ saphyr-parser = "0.4"
 thiserror = "2"
 toml = "1"
 wasm-bindgen = "=0.2.130"
+simrun-unit = { path = "crates/simrun-unit" }
+simrun-unit-example = { path = "crates/simrun-unit-example" }
+# the host of the unit modules, the version sbmlsim-core's host links
+wasmtime = { version = "50.0.1", default-features = false, features = ["anyhow", "std", "runtime", "cranelift", "parallel-compilation"] }
+wasmtime-wasi = { version = "50.0.1", default-features = false, features = ["p1"] }
+nix = { version = "0.31", features = ["fs", "hostname", "process", "resource", "signal", "time"] }
+signal-hook = "0.3"
+clap = { version = "4", features = ["derive"] }
+tempfile = "3"
+sha2 = "0.10"
 
 [workspace.lints.rust]
 unsafe_code = "forbid"
@@ -50,4 +66,12 @@ lto = true
 codegen-units = 1
 panic = "abort"
 # not `true`: wasm-bindgen reads the custom section of the target features
+strip = "debuginfo"
+
+# the unit modules of the ABI (wasm32-wasip1): as small and fast as release builds are
+[profile.unit]
+inherits = "release"
+lto = true
+codegen-units = 1
+panic = "abort"
 strip = "debuginfo"
