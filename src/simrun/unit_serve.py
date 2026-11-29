@@ -80,7 +80,9 @@ def answer(task_type: TaskType, request: dict[str, Any]) -> dict[str, Any]:
         if op == "plan":
             assert task_type.plan is not None
             planned = resolve(task_type.plan)(settings)
-            return {"ok": planned.model_dump(mode="json")}
+            # what was given and what the plan set, as the client sends them: the
+            # defaults stay with the plugin of the snapshot
+            return {"ok": planned.model_dump(mode="json", exclude_unset=True)}
         if op == "count_units":
             return {"ok": int(task_type.units(settings))}
         paths = _paths(request["paths"])

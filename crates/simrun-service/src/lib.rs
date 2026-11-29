@@ -22,7 +22,7 @@ pub mod random;
 pub mod resources;
 pub mod service_log;
 pub mod settings;
-pub mod snapshots;
+pub use simrun_client::snapshot as snapshots;
 pub mod store;
 pub mod submission;
 pub mod task_types;

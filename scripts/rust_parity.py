@@ -3495,6 +3495,334 @@ def _scenario_records() -> Iterator[tuple[str, RunRecord]]:
             yield record("gone", run)
 
 
+# the output of the command line
+
+CLI_DATA = ROOT / "crates" / "simrun-cli" / "tests" / "data"
+# the widths of the consoles the outputs are written at
+CLI_WIDTHS = (80, 120, 40)
+
+
+def _cli_answers() -> dict[str, Any]:
+    """Answers of the python service on the fake backend to the calls of the commands.
+
+    The ids of the runs and the times are replaced by fixed ones, so the goldens
+    do not change between runs of the script.
+    """
+    from fastapi.testclient import TestClient
+
+    from simrun.service.app import ServiceSettings, create_app
+    from simrun.testing import TOKENS, FakeBackend
+
+    answers: dict[str, Any] = {}
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        tokens = root / "tokens.yaml"
+        tokens.write_text(yaml.safe_dump(TOKENS))
+        settings = ServiceSettings(
+            store=root / "store",
+            db=root / "db" / "resources.sqlite",
+            tokens=tokens,
+            owner="mk",
+            cluster=ClusterConfig(registry="localhost:5000"),
+            poll_s=3600.0,
+            default_image="localhost:5000/base:1",
+            web=None,
+        )
+        backend = FakeBackend()
+        backend.store = settings.store
+        types = {SQUARES.name: SQUARES, COMMAND.name: COMMAND}
+        with TestClient(create_app(settings, backend, types)) as client:
+
+            def call(method: str, path: str, token: str = "t-mk", **kw: Any) -> Any:
+                headers = {"Authorization": f"Bearer {token}"}
+                response = client.request(method, path, headers=headers, **kw)
+                assert response.status_code < 400, (path, response.text)
+                return response.json()
+
+            def submit(n: int, token: str = "t-mk", **kw: Any) -> str:
+                workflow = {
+                    "name": "demo",
+                    "tasks": [
+                        {"id": "squares", "type": "demo.squares", "settings": {"n": n}},
+                        {
+                            "id": "report-of-the-squares",
+                            "type": "demo.squares",
+                            "settings": {"n": 1},
+                        },
+                    ],
+                }
+                body = {"workflow": workflow, "sources": [], **kw}
+                run_id = call("POST", "/runs", token, json=body)["id"]
+                controller = client.app.state.controller  # ty: ignore[unresolved-attribute]
+                while controller.in_flight(run_id):
+                    time.sleep(0.01)
+                return run_id
+
+            first = submit(4)
+            second = submit(10, "t-mk-bot", group="hctz-variants-of-the-pk-fit")
+            third = submit(2, "t-alice", group="g")
+            answers["submit"] = next(
+                r for r in call("GET", "/runs") if r["id"] == second
+            )
+            answers["cancel"] = call("POST", f"/runs/{first}/cancel")
+            answers["list"] = call("GET", "/runs")
+            answers["list-one"] = call("GET", "/runs", params={"group": "g"})
+            answers["list-none"] = call("GET", "/runs", params={"group": "none"})
+            answers["wait"] = call("GET", f"/runs/{second}/wait", params={"timeout": 0})
+            answers["wait-ended"] = call(
+                "GET", f"/runs/{first}/wait", params={"timeout": 0}
+            )
+            for run in (first, second):
+                answers[f"status-{len(answers)}"] = {
+                    "record": call("GET", f"/runs/{run}"),
+                    "progress": call("GET", f"/runs/{run}/progress"),
+                }
+            answers["compare"] = call(
+                "POST", "/compare", json={"runs": [first, second, third]}
+            )
+            answers["usage"] = call("GET", "/usage")
+            answers["cleanup-dry"] = call(
+                "POST", "/cleanup", json={"older_than_days": 0, "dry_run": True}
+            )
+            answers["estimate"] = call(
+                "POST",
+                "/estimate",
+                json={
+                    "workflow": {
+                        "name": "demo",
+                        "tasks": [
+                            {
+                                "id": "squares",
+                                "type": "demo.squares",
+                                "settings": {"n": 40},
+                            },
+                            {"id": "one", "type": "demo.squares", "settings": {"n": 1}},
+                            {
+                                "id": "cmd",
+                                "type": "command",
+                                "settings": {
+                                    "image": "x:1",
+                                    "args": ["true"],
+                                    "cores": 2,
+                                    "memory_gb": 2.5,
+                                },
+                            },
+                        ],
+                    },
+                    "sources": [],
+                },
+            )
+            out = settings.store / "runs" / second / "tasks" / "squares" / "out"
+            (out / "squares").mkdir(parents=True)
+            (out / "summary.json").write_text("{}")
+            (out / "squares" / "0.json").write_text('{"i": 0}')
+            answers["outputs"] = {
+                "run": second,
+                "task": "squares",
+                "files": call("GET", f"/runs/{second}/outputs/squares"),
+            }
+            answers["cleanup"] = call("POST", "/cleanup", json={"older_than_days": 0})
+        text = json.dumps(answers)
+        for i, run in enumerate((first, second, third)):
+            text = text.replace(run, f"20261129-12000{i}-abcde{i}")
+        text = re.sub(
+            r'"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?Z"',
+            '"2026-11-29T12:00:00.123456Z"',
+            text,
+        )
+    answers = json.loads(text)
+    # the runs of one second in the order of their ids, not of their random part
+    for key in ("list", "list-one"):
+        answers[key].sort(key=lambda r: r["id"])
+    for key in ("groups", "runs"):
+        answers["usage"][key] = dict(sorted(answers["usage"][key].items()))
+    # a message of a run which wraps, and one of another language
+    answers["wait-ended"]["message"] = (
+        "task squares failed: the pod squares-w0 was killed for its memory twice, "
+        "the third attempt asks for 12 GiB; zu wenig Speicher \u00e4\u00f6\u00fc"
+    )
+    answers["usage"]["groups"][
+        "a-very-long-group-of-runs-which-wraps-in-its-column"
+    ] = 3 * 2**30
+    status = next(v for k, v in answers.items() if k.startswith("status-"))
+    status["progress"]["squares"]["counts"] = {
+        "pending": 6,
+        "claimed": 1,
+        "done": 3,
+        "total": 10,
+    }
+    status["progress"]["squares"]["last"] = {"unit": 2, "time": 1.5}
+    return answers
+
+
+def _cli_output(name: str, answer: Any, width: int, as_json: bool) -> str:
+    """What the python command line prints for an answer of the service."""
+    import contextlib
+
+    from rich.console import Console
+
+    import simrun.cli as cli
+    from simrun.service.app import (
+        CleanupResult,
+        OutputFile,
+        TaskEstimate,
+        TaskProgress,
+        Usage,
+    )
+    from simrun.service.compare import CompareTable
+
+    command = name.split("-")[0]
+
+    class Fake:
+        def list_runs(self, *args: Any) -> Any:
+            return [RunSummary.model_validate(r) for r in answer]
+
+        def wait(self, *args: Any) -> Any:
+            return RunSummary.model_validate(answer)
+
+        def cancel(self, *args: Any) -> Any:
+            return RunSummary.model_validate(answer)
+
+        def status(self, *args: Any) -> Any:
+            return RunRecord.model_validate(answer["record"])
+
+        def progress(self, *args: Any) -> Any:
+            return {
+                k: TaskProgress.model_validate(v) for k, v in answer["progress"].items()
+            }
+
+        def compare(self, *args: Any) -> Any:
+            return CompareTable.model_validate(answer)
+
+        def usage(self) -> Any:
+            return Usage.model_validate(answer)
+
+        def cleanup(self, *args: Any) -> Any:
+            return CleanupResult.model_validate(answer)
+
+        def estimate(self, *args: Any) -> Any:
+            return {k: TaskEstimate.model_validate(v) for k, v in answer.items()}
+
+        def outputs(self, *args: Any) -> Any:
+            return [OutputFile.model_validate(f) for f in answer["files"]]
+
+        def submit(self, *args: Any) -> Any:
+            return RunSummary.model_validate(answer)
+
+    buffer = io.StringIO()
+    with (
+        unittest.mock.patch.object(cli, "_client", lambda *a, **k: Fake()),
+        unittest.mock.patch.object(cli, "console", Console(file=buffer, width=width)),
+        contextlib.redirect_stdout(buffer),
+    ):
+        try:
+            if command == "list":
+                cli.list_(None, None, None, None, False, as_json)
+            elif command in ("wait", "cancel", "status", "compare"):
+                function = getattr(cli, command)
+                arg = ["x"] if command == "compare" else "x"
+                if command == "wait":
+                    function(arg, None, False, as_json)
+                else:
+                    function(arg, False, as_json)
+            elif command == "usage":
+                cli.usage(False, as_json)
+            elif command == "cleanup":
+                cli.cleanup(30, None, False, False, False, as_json)
+            elif command == "estimate":
+                cli.estimate(Path("wf.yaml"), None, False, None, False, as_json)
+            elif command == "outputs":
+                cli.outputs(answer["run"], answer["task"], None, False, as_json)
+            elif command == "submit":
+                cli.submit(
+                    Path("wf.yaml"),
+                    None,
+                    None,
+                    False,
+                    None,
+                    False,
+                    False,
+                    False,
+                    False,
+                    None,
+                    as_json,
+                )
+            else:
+                raise AssertionError(command)
+        except cli.typer.Exit:
+            pass  # the exit code of `wait`, checked by the tests of the commands
+    return buffer.getvalue()
+
+
+def cli_output_cases() -> dict[str, Any]:
+    """The answers of the service and what the commands print for them."""
+    answers = _cli_answers()
+    cases = []
+    for name, answer in answers.items():
+        for as_json in (False, True):
+            for width in CLI_WIDTHS if not as_json else (80,):
+                cases.append(
+                    {
+                        "name": name,
+                        "width": width,
+                        "json": as_json,
+                        "stdout": _cli_output(name, answer, width, as_json),
+                    }
+                )
+    return {"answers": answers, "cases": cases}
+
+
+# the MCP server
+
+MCP_DATA = ROOT / "crates" / "simrun-mcp" / "data"
+
+
+def mcp_tools() -> list[Any]:
+    """The tools of the MCP server as FastMCP lists them on stdio (`tools/list`).
+
+    The Rust server lists the same tools, embedded from this golden.
+    """
+    import subprocess
+
+    env = {**os.environ, "SIMRUN_URL": "http://127.0.0.1:9", "SIMRUN_TOKEN": "t"}
+    requests = [
+        {
+            "jsonrpc": "2.0",
+            "id": 1,
+            "method": "initialize",
+            "params": {
+                "protocolVersion": "2025-06-18",
+                "capabilities": {},
+                "clientInfo": {"name": "rust_parity", "version": "0"},
+            },
+        },
+        {"jsonrpc": "2.0", "method": "notifications/initialized"},
+        {"jsonrpc": "2.0", "id": 2, "method": "tools/list"},
+    ]
+    server = subprocess.Popen(
+        [sys.executable, "-c", "from simrun.mcp import main; main()"],
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.DEVNULL,
+        text=True,
+        env=env,
+    )
+    assert server.stdin is not None and server.stdout is not None
+    try:
+        for request in requests:
+            server.stdin.write(json.dumps(request) + "\n")
+        server.stdin.flush()
+        # the input stays open until the answer: the server ends at its end
+        for line in server.stdout:
+            answer = json.loads(line)
+            if answer.get("id") == 2:
+                return answer["result"]["tools"]
+        raise AssertionError("the MCP server ended without listing its tools")
+    finally:
+        server.stdin.close()
+        server.wait(60)
+
+
 def outputs(sbmlsim: dict[str, TaskType] | None) -> dict[Path, str]:
     """Every file of the goldens and the embedded data, by its path."""
     files: dict[Path, str] = {}
@@ -3560,6 +3888,8 @@ def outputs(sbmlsim: dict[str, TaskType] | None) -> dict[Path, str]:
         name: TaskTypeView.of(t).model_dump(mode="json") for name, t in BUILTIN.items()
     }
     put(PARITY / "views-builtin.json", views)
+    put(CLI_DATA / "output.json", cli_output_cases())
+    put(MCP_DATA / "tools.json", mcp_tools(), indent=2)
     put(SERVICE / "data" / "bodies.json", body_schemas(), indent=2)
     # the pins of the build backends of the environments, embedded by the service
     files[SERVICE / "data" / "build_constraints.txt"] = BUILD_CONSTRAINTS.read_text()

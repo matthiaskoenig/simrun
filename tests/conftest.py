@@ -19,6 +19,7 @@ import uvicorn
 import yaml
 from fastapi.testclient import TestClient
 from pydantic import BaseModel
+from typer.testing import CliRunner
 
 from simrun import worker
 from simrun.client import Client
@@ -122,14 +123,25 @@ def pytest_xdist_auto_num_workers(config: pytest.Config) -> int | None:
 
 
 class Service:
-    """A running app with its fake backend, and helpers of the tests."""
+    """A running app with its fake backend, and helpers of the tests.
+
+    `client` sends the requests of the helpers: a `TestClient` of the app, or for
+    a service on a socket (`served`) an `httpx.Client` of `base`, its URL.
+    """
 
     def __init__(
-        self, client: TestClient, backend: FakeBackend, settings: ServiceSettings
+        self,
+        client: TestClient | httpx.Client,
+        backend: FakeBackend,
+        settings: ServiceSettings,
+        app: Any = None,
+        base: str | None = None,
     ) -> None:
         self.client = client
         self.backend = backend
         self.settings = settings
+        self.app: Any = app if app is not None else getattr(client, "app", None)
+        self.base = base
 
     @staticmethod
     def auth(token: str = "t-mk") -> dict[str, str]:
@@ -146,7 +158,7 @@ class Service:
 
     @property
     def controller(self) -> Controller:
-        return self.client.app.state.controller  # ty: ignore[unresolved-attribute]
+        return self.app.state.controller
 
     @property
     def store(self) -> IndexedRunStore:
@@ -203,23 +215,87 @@ def make_settings(tmp_path: Path, **kw: Any) -> ServiceSettings:
 
 
 @contextmanager
-def _running(settings: ServiceSettings, backend: FakeBackend) -> Generator[Service]:
+def _running(
+    settings: ServiceSettings,
+    backend: FakeBackend,
+    served: bool = False,
+    types: dict[str, TaskType] | None = None,
+    answering: Callable[[str], None] | None = None,
+) -> Generator[Service]:
     if backend.store is None:
         backend.store = settings.store
-    with TestClient(create_app(settings, backend, TYPES)) as client:
-        yield Service(client, backend, settings)
+    app = create_app(settings, backend, types or TYPES)
+    if not served:
+        with TestClient(app) as client:
+            yield Service(client, backend, settings)
+        return
+    served_app = app if answering is None else _answering(app, answering)
+    with (
+        _serving(served_app) as base,
+        httpx.Client(base_url=base, timeout=60.0) as client,
+    ):
+        yield Service(client, backend, settings, app, base)
+
+
+def _answering(app: Any, answering: Callable[[str], None]) -> Any:
+    """The app which calls `answering` with the path of a request before it answers.
+
+    The client sees the answer only after `answering` returned, e.g. a change of a
+    working tree between the answer of `missing` and the upload.
+    """
+
+    async def wrapped(scope: Any, receive: Any, send: Any) -> None:
+        async def sending(message: Any) -> None:
+            if message["type"] == "http.response.start":
+                answering(scope["path"])
+            await send(message)
+
+        await app(scope, receive, sending if scope["type"] == "http" else send)
+
+    return wrapped
+
+
+@contextmanager
+def _serving(app: Any) -> Generator[str]:
+    """Serve an app on a free port of 127.0.0.1 in a thread; its URL."""
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        port = s.getsockname()[1]
+    server = uvicorn.Server(
+        uvicorn.Config(app, host="127.0.0.1", port=port, log_level="warning")
+    )
+    thread = threading.Thread(target=server.run, daemon=True)
+    thread.start()
+    deadline = time.monotonic() + 30
+    while not server.started:
+        assert thread.is_alive() and time.monotonic() < deadline
+        time.sleep(0.01)
+    try:
+        yield f"http://127.0.0.1:{port}"
+    finally:
+        server.should_exit = True
+        thread.join(30)
 
 
 @pytest.fixture
 def service_factory(
     tmp_path: Path,
 ) -> Callable[..., AbstractContextManager[Service]]:
-    """Start an app: `backend=` a fake backend, other keywords are settings."""
+    """Start an app: `backend=` a fake backend, `served=True` on a socket (for a
+    command line in another process), `types=` its task types, `answering=` called
+    with the path of a request before a served app answers it, other keywords are
+    settings."""
 
     def factory(
-        backend: FakeBackend | None = None, **kw: Any
+        backend: FakeBackend | None = None,
+        served: bool = False,
+        types: dict[str, TaskType] | None = None,
+        answering: Callable[[str], None] | None = None,
+        **kw: Any,
     ) -> AbstractContextManager[Service]:
-        return _running(make_settings(tmp_path, **kw), backend or FakeBackend())
+        settings = make_settings(tmp_path, **kw)
+        backend = backend or FakeBackend()
+        return _running(settings, backend, served, types, answering)
 
     return factory
 
@@ -233,9 +309,10 @@ def service(
 
 
 class InProcessTransport(httpx.BaseTransport):
-    """Sends the requests of an `httpx.Client` to the app of a `TestClient`."""
+    """Sends the requests of an `httpx.Client` to the app of a `TestClient`, or to
+    the client of a served app."""
 
-    def __init__(self, client: TestClient) -> None:
+    def __init__(self, client: TestClient | httpx.Client) -> None:
         self.client = client
         self.requests: list[httpx.Request] = []
 
@@ -414,3 +491,90 @@ def local_service_impl(
         monkeypatch.setenv("SIMRUN_HARNESS_BIN", str(RUST_BIN.resolve()))
     monkeypatch.setenv("SIMRUN_LOCAL_SERVICE", request.param)
     return request.param
+
+
+RUST_CLI = None if RUST_BIN is None else RUST_BIN / "simrun-cli"
+"""The Rust command line, `simrun-cli` of `RUST_BIN`."""
+
+
+def rust_cli_built() -> bool:
+    """Whether the Rust command line is built (`RUST_CLI`)."""
+    return RUST_CLI is not None and RUST_CLI.is_file()
+
+
+@dataclasses.dataclass
+class CliResult:
+    """The end of a command: its exit code and its output, stdout and stderr."""
+
+    exit_code: int
+    output: str
+
+
+@pytest.fixture(params=["python", "rust"])
+def cli_impl(request: pytest.FixtureRequest) -> str:
+    """The command line of a test: the python one, and the Rust one when built."""
+    if request.param == "rust" and not rust_cli_built():
+        pytest.skip("the Rust command line is not built: SIMRUN_HARNESS_BIN")
+    return request.param
+
+
+@pytest.fixture
+def run_cli(
+    cli_impl: str, make_client: Callable[..., Client], monkeypatch: pytest.MonkeyPatch
+) -> Callable[..., CliResult]:
+    """Run a command of the command line of `cli_impl`: `run_cli(service, *args)`.
+
+    The python one runs in this process (`CliRunner`) with the client of the
+    service; the Rust one as a process with `SIMRUN_URL`, `SIMRUN_TOKEN` and
+    `SIMRUN_STORE` of the service, which must be on a socket (`served`), and the
+    python of the tests for its python plugins. Without a service the command
+    gets the environment of the test, e.g. for `--local`. The output is stdout and
+    stderr, as `CliRunner` gives them.
+    """
+    import simrun.cli
+
+    def run(
+        service: Service | None,
+        *args: str,
+        env: dict[str, str] | None = None,
+        timeout: float = 240,
+    ) -> CliResult:
+        if cli_impl == "python":
+            # an empty `SIMRUN_STORE` uploads the snapshots, as without the variable
+            upload = (env or {}).get("SIMRUN_STORE") == ""
+            if service is not None:
+                monkeypatch.setattr(
+                    simrun.cli,
+                    "make_client",
+                    lambda: make_client(
+                        service, sources="upload" if upload else "store"
+                    ),
+                )
+            result = CliRunner().invoke(simrun.cli.app, list(args), env=env)
+            return CliResult(result.exit_code, result.output)
+        assert RUST_CLI is not None
+        environment = {
+            k: v for k, v in os.environ.items() if k not in ("COLUMNS", "LINES")
+        }
+        environment["SIMRUN_PYTHON"] = sys.executable
+        if service is not None:
+            assert service.base, "the Rust command line needs a served service"
+            environment |= {
+                "SIMRUN_URL": service.base,
+                "SIMRUN_TOKEN": "t-mk",
+                "SIMRUN_STORE": str(service.settings.store),
+            }
+        environment |= env or {}
+        done = subprocess.run(
+            [str(RUST_CLI), *args],
+            env=environment,
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            text=True,
+            timeout=timeout,
+            check=False,
+        )
+        return CliResult(done.returncode, done.stdout)
+
+    return run

@@ -13,14 +13,19 @@ from pathlib import Path
 
 import pytest
 import yaml
-from typer.testing import CliRunner
 
-from simrun.cli import app
 from simrun.local import LOCAL_DIR, read_service
 
 EXAMPLES = Path(__file__).parent.parent / "examples"
-# every test against the python and, when built, the Rust local service
+# every test against the python and, when built, the Rust local service, with the
+# python and, when built, the Rust command line
 pytestmark = pytest.mark.usefixtures("local_service_impl")
+
+
+@pytest.fixture
+def cli(run_cli):
+    """A command in the current directory, the project."""
+    return lambda *args: run_cli(None, *args)
 
 
 def _alive(pid: int) -> bool:
@@ -49,22 +54,19 @@ def project(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Path]:
         assert not _alive(service.pid)
 
 
-def test_submit_local_runs_the_example_and_status_shows_it(project: Path) -> None:
+def test_submit_local_runs_the_example_and_status_shows_it(cli, project: Path) -> None:
     shutil.copy(EXAMPLES / "squares.yaml", "squares.yaml")
-    runner = CliRunner()
-    result = runner.invoke(
-        app, ["submit", "squares.yaml", "--local", "--timeout", "120", "--json"]
-    )
+    result = cli(*["submit", "squares.yaml", "--local", "--timeout", "120", "--json"])
     assert result.exit_code == 0, result.output
     run_id = json.loads(result.output.strip().splitlines()[-1])["id"]
-    status = runner.invoke(app, ["status", run_id, "--local", "--json"])
+    status = cli(*["status", run_id, "--local", "--json"])
     assert json.loads(status.output)["run"]["state"] == "succeeded"
-    listed = runner.invoke(app, ["list", "--local", "--json"])
+    listed = cli(*["list", "--local", "--json"])
     assert [r["id"] for r in json.loads(listed.output)] == [run_id]
     assert (project / LOCAL_DIR / "store" / "runs" / run_id / "run.json").is_file()
 
 
-def test_submit_local_records_the_working_tree_of_a_source(project: Path) -> None:
+def test_submit_local_records_the_working_tree_of_a_source(cli, project: Path) -> None:
     model = project / "model"
     model.mkdir()
     (model / "a.txt").write_text("committed\n")
@@ -73,17 +75,15 @@ def test_submit_local_records_the_working_tree_of_a_source(project: Path) -> Non
     _git(model, "-c", "user.email=a@b.c", "-c", "user.name=T", "commit", "-qm", "i")
     (model / "a.txt").write_text("changed\n")  # uncommitted
     shutil.copy(EXAMPLES / "squares.yaml", "squares.yaml")
-    runner = CliRunner()
-    result = runner.invoke(
-        app,
-        [
+    result = cli(
+        *[
             *("submit", "squares.yaml", "--source", "model=model"),
             *("--local", "--timeout", "120", "--json"),
         ],
     )
     assert result.exit_code == 0, result.output
     run_id = json.loads(result.output.strip().splitlines()[-1])["id"]
-    status = runner.invoke(app, ["status", run_id, "--local", "--json"])
+    status = cli(*["status", run_id, "--local", "--json"])
     record = json.loads(status.output)["run"]
     assert record["state"] == "succeeded"
     (source,) = record["sources"]
@@ -97,17 +97,17 @@ def test_submit_local_records_the_working_tree_of_a_source(project: Path) -> Non
 
 @pytest.mark.parametrize("flag", ["--docker", "--snapshot"])
 def test_flags_which_need_local_are_refused_without_it(
-    project: Path, flag: str
+    cli, project: Path, flag: str
 ) -> None:
     shutil.copy(EXAMPLES / "squares.yaml", "squares.yaml")
-    result = CliRunner().invoke(app, ["submit", "squares.yaml", flag])
+    result = cli(*["submit", "squares.yaml", flag])
     assert result.exit_code == 1
     assert f"{flag} needs --local" in result.output
     assert not (project / LOCAL_DIR).exists()
 
 
-def test_edit_snapshot_needs_local(project: Path) -> None:
-    result = CliRunner().invoke(app, ["edit", "w.yaml", "--snapshot"])
+def test_edit_snapshot_needs_local(cli, project: Path) -> None:
+    result = cli(*["edit", "w.yaml", "--snapshot"])
     assert result.exit_code == 1
     assert "--snapshot needs --local" in result.output
 
@@ -179,7 +179,7 @@ def _site_packages() -> dict[str, list[str]]:
 
 
 def test_submit_local_snapshot_installs_into_a_venv_of_the_run(
-    project: Path, monkeypatch: pytest.MonkeyPatch
+    cli, project: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     model = project / "model"
     (model / "src" / "snapmodel").mkdir(parents=True)
@@ -211,17 +211,15 @@ def test_submit_local_snapshot_installs_into_a_venv_of_the_run(
     Path("w.yaml").write_text(yaml.safe_dump(workflow))
     monkeypatch.setenv("UV_OFFLINE", "1")
     before = _site_packages()
-    runner = CliRunner()
-    result = runner.invoke(
-        app,
-        [
+    result = cli(
+        *[
             *("submit", "w.yaml", "--source", "model=model"),
             *("--local", "--snapshot", "--timeout", "120", "--json"),
         ],
     )
     assert result.exit_code == 0, result.output
     run_id = json.loads(result.output.strip().splitlines()[-1])["id"]
-    logs = runner.invoke(app, ["logs", run_id, "show", "--local"])
+    logs = cli(*["logs", run_id, "show", "--local"])
     envs = project / LOCAL_DIR / "envs"
     assert f"VALUE snapshot {envs / run_id}" in logs.output, logs.output
     # the interpreter of the service, the one of the tests, is unchanged
@@ -234,19 +232,20 @@ def test_submit_local_snapshot_installs_into_a_venv_of_the_run(
     assert not (envs / run_id).exists()
 
 
-def test_serve_local_stop_stops_the_service_of_the_directory(project: Path) -> None:
-    runner = CliRunner()
-    assert runner.invoke(app, ["list", "--local"]).exit_code == 0
+def test_serve_local_stop_stops_the_service_of_the_directory(
+    cli, project: Path
+) -> None:
+    assert cli(*["list", "--local"]).exit_code == 0
     service = read_service(project)
     assert service is not None
-    result = runner.invoke(app, ["serve", "--local", "--stop"])
+    result = cli(*["serve", "--local", "--stop"])
     assert result.exit_code == 0, result.output
     assert f"stopping the local service (pid {service.pid})" in result.output
     assert result.output.endswith("stopped\n")
     assert not _alive(service.pid)
     assert read_service(project) is None
-    again = runner.invoke(app, ["serve", "--local", "--stop"])
+    again = cli(*["serve", "--local", "--stop"])
     assert again.output == f"no local service runs in {project}\n"
-    refused = runner.invoke(app, ["serve", "--stop"])
+    refused = cli(*["serve", "--stop"])
     assert refused.exit_code == 1
     assert "--stop needs --local" in refused.output

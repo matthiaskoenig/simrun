@@ -359,7 +359,7 @@ jobs:
         version=$(sed -n 's/^__version__ = "\(.*\)"$/\1/p' src/simrun/__init__.py)
         ls -l dist
         wheel=$(ls dist/simrun_bin-"$version"-py3-none-"$COMPATIBILITY"_*.whl)
-        for name in simrun-worker simrun-merge simrun-exec simrun-local simrun-abi; do
+        for name in simrun-worker simrun-merge simrun-exec simrun-local simrun-cli simrun-mcp-server simrun-abi; do
           unzip -l "$wheel" | grep -q "simrun_bin-$version.data/scripts/$name\$"
         done
         uvx twine check --strict dist/*

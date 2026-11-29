@@ -12,7 +12,7 @@ claude mcp add simrun --env SIMRUN_URL=http://simrun.cluster.internal \
     -- uv run --project ~/git/simrun simrun-mcp
 ```
 
-or with an installed package, `-- simrun-mcp`. The token of an agent names its owner in the tokens file of the service; the runs of the agents of the owner of the cluster get the priority `owner`, the runs of other agents `agent`, see [Priorities and preemption](concepts.md#priorities-and-preemption).
+or with an installed package, `-- simrun-mcp`. `simrun-mcp-server` of the wheel `simrun-bin` is the server in Rust (the crate `simrun-mcp`): the same tools, listed as the python server lists them, the same answers and refusals; the console script `simrun-mcp` is the python server until the Rust one becomes its default. The token of an agent names its owner in the tokens file of the service; the runs of the agents of the owner of the cluster get the priority `owner`, the runs of other agents `agent`, see [Priorities and preemption](concepts.md#priorities-and-preemption).
 
 ## The tools
 

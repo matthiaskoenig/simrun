@@ -15,7 +15,7 @@ A **request** of the host is a JSON object with the operation in `op`:
 | op | fields | result | when |
 | --- | --- | --- | --- |
 | `describe` | | `{"abi": "simrun.unit/1", "name": ..., "ops": [...], "requires": [...]}` | once, when the implementation is loaded |
-| `plan` | `settings` | the planned settings | before a submission (the client): seeds, ids, `units` |
+| `plan` | `settings` | the planned settings, the ones given and the ones the plan set (the defaults stay with the type) | before a submission (the client): seeds, ids, `units` |
 | `count_units` | `settings` | the number of units | at the submission and in the coordinator |
 | `setup` | `settings`, `paths` | `null` | once per instance, before its first unit |
 | `unit` | `settings`, `index`, `paths` | `null` | per index, the outputs written into `out` |

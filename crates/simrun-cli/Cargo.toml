@@ -1,0 +1,29 @@
+[package]
+name = "simrun-cli"
+description = "The command line of simrun: the commands of simrun.cli, their output as python prints it, and simrun edit"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+publish = false
+
+[dependencies]
+clap.workspace = true
+getrandom.workspace = true
+log.workspace = true
+nix.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+signal-hook.workspace = true
+simrun-client = { workspace = true, features = ["native"] }
+simrun-core.workspace = true
+terminal_size.workspace = true
+unicode-width.workspace = true
+
+[dev-dependencies]
+serde_json.workspace = true
+
+[lints]
+workspace = true

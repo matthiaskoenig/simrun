@@ -419,6 +419,8 @@ def test_the_wheel_simrun_bin_has_every_binary() -> None:
         "simrun-merge",
         "simrun-exec",
         "simrun-local",
+        "simrun-cli",
+        "simrun-mcp-server",
         "simrun-abi",
     ):
         assert os.access(installed / name, os.X_OK), name

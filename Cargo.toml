@@ -11,6 +11,9 @@ members = [
   "crates/simrun-backend-local",
   "crates/simrun-backend-argo",
   "crates/simrun-service",
+  "crates/simrun-client",
+  "crates/simrun-cli",
+  "crates/simrun-mcp",
   "crates/simrun-bin",
 ]
 
@@ -44,6 +47,9 @@ wasmtime-wasi = { version = "50.0.1", default-features = false, features = ["p1"
 nix = { version = "0.31", features = ["feature", "fs", "hostname", "process", "resource", "signal", "time"] }
 signal-hook = "0.3"
 clap = { version = "4", features = ["derive"] }
+# the console of the command line: the cells of a character, the width of a terminal
+unicode-width = "0.2"
+terminal_size = "0.4"
 tempfile = "3"
 sha2 = "0.10"
 simrun-exec = { path = "crates/simrun-exec" }
@@ -52,12 +58,16 @@ simrun-backend-argo = { path = "crates/simrun-backend-argo" }
 # the Kubernetes API of the Argo backend (rustls, the earliest API it builds for)
 kube = { version = "5.2", default-features = false, features = ["client", "rustls-tls", "ring"] }
 k8s-openapi = { version = "0.29", features = ["v1_33"] }
-# the API of the registry of the cluster (a HEAD of a manifest)
-ureq = { version = "3", default-features = false, features = ["rustls"] }
+# the API of the registry of the cluster (a HEAD of a manifest) and the client of
+# the API of simrun: blocking HTTP with TLS, its uploads and streams
+ureq = { version = "3.5", default-features = false, features = ["rustls"] }
 # the API server in memory of the tests of the Argo backend
 http = "1"
 http-body-util = "0.1"
 simrun-service = { path = "crates/simrun-service" }
+simrun-client = { path = "crates/simrun-client", default-features = false }
+simrun-cli = { path = "crates/simrun-cli" }
+simrun-mcp = { path = "crates/simrun-mcp" }
 # the local service: the HTTP API, the index and the learned resources
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "signal", "sync", "time", "fs", "io-util", "process"] }
 tokio-stream = { version = "0.1", features = ["sync"] }
