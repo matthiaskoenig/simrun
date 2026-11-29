@@ -220,9 +220,13 @@ def test_registry_error_lands_in_the_record(service_factory, tmp_path, monkeypat
     # the registry is asked in the background: its error is the message of the run
     monkeypatch.setenv("UV_OFFLINE", "1")
     wheel = _wheel(tmp_path)
-    with service_factory(_RegistryDown(), simrun_wheel=wheel, default_image=None) as (
-        service
-    ):
+    with service_factory(
+        _RegistryDown(),
+        simrun_wheel=wheel,
+        simrun_bin_wheel=_bin_wheel(tmp_path),
+        harness_image=HARNESS,
+        default_image=None,
+    ) as (service):
         record = service.submit(sources=[_model(service.settings.store)])
         assert record["state"] == "failed"
         assert "the registry cannot tell whether it has" in record["message"]
@@ -586,6 +590,15 @@ def _wheel(tmp_path: Path) -> Path:
     return wheel
 
 
+HARNESS = "localhost:5000/simrun-service:0.1.0"
+
+
+def _bin_wheel(tmp_path: Path) -> Path:
+    wheel = tmp_path / "simrun_bin-0.1.0-py3-none-manylinux_2_28_x86_64.whl"
+    wheel.write_bytes(b"binaries")
+    return wheel
+
+
 def _model(store: Path, lock: bool = True) -> dict:
     model = store / "snapshots/model/a"
     model.mkdir(parents=True, exist_ok=True)
@@ -600,10 +613,30 @@ def _model(store: Path, lock: bool = True) -> dict:
     return provenance("model", "snapshots/model/a")
 
 
+def test_an_image_needs_the_wheels_and_the_harness_image(service_factory, tmp_path):
+    wheels = {"simrun_wheel": _wheel(tmp_path)}
+    for missing, more in [
+        ("simrun_bin_wheel", {}),
+        ("harness_image", {"simrun_bin_wheel": _bin_wheel(tmp_path)}),
+    ]:
+        with service_factory(**wheels, **more, default_image=None) as service:
+            source = _model(service.settings.store)
+            run_id = service.submit(sources=[source])["id"]
+            record = service.submitted(run_id)
+        assert record["state"] == "failed"
+        assert f"no {missing} to build with" in record["message"]
+        assert not [c for c in service.backend.calls if c[0] == "build_image"]
+
+
 def test_image_built_once(service_factory, tmp_path, monkeypatch):
     monkeypatch.setenv("UV_OFFLINE", "1")
     wheel = _wheel(tmp_path)
-    with service_factory(simrun_wheel=wheel, default_image=None) as service:
+    with service_factory(
+        simrun_wheel=wheel,
+        simrun_bin_wheel=_bin_wheel(tmp_path),
+        harness_image=HARNESS,
+        default_image=None,
+    ) as service:
         source = _model(service.settings.store)
         first = service.submit(sources=[source])["id"]
         second = service.submit(sources=[source])["id"]
@@ -611,7 +644,8 @@ def test_image_built_once(service_factory, tmp_path, monkeypatch):
     assert len(builds) == 1
     _, ref, files = builds[0]
     assert ref.startswith("localhost:5000/simrun-env:")
-    assert files == ["Dockerfile", wheel.name]
+    # the wheels come from the harness image: the context is the Dockerfile alone
+    assert files == ["Dockerfile"]
     store = service.store
     assert store.read(first).image == store.read(second).image == ref
     assert (
@@ -626,7 +660,12 @@ def test_a_new_wheel_of_the_same_version_builds_a_new_image(
     # its images must not keep the harness of the wheel before
     monkeypatch.setenv("UV_OFFLINE", "1")
     wheel = _wheel(tmp_path)
-    with service_factory(simrun_wheel=wheel, default_image=None) as service:
+    with service_factory(
+        simrun_wheel=wheel,
+        simrun_bin_wheel=_bin_wheel(tmp_path),
+        harness_image=HARNESS,
+        default_image=None,
+    ) as service:
         source = _model(service.settings.store)
         first = service.submit(sources=[source])["id"]
         wheel.write_bytes(wheel.read_bytes() + b"\0")
@@ -654,7 +693,13 @@ def test_submission_returns_before_the_build(service_factory, tmp_path, monkeypa
     monkeypatch.setenv("UV_OFFLINE", "1")
     backend = _SlowBuild()
     wheel = _wheel(tmp_path)
-    with service_factory(backend, simrun_wheel=wheel, default_image=None) as service:
+    with service_factory(
+        backend,
+        simrun_wheel=wheel,
+        simrun_bin_wheel=_bin_wheel(tmp_path),
+        harness_image=HARNESS,
+        default_image=None,
+    ) as service:
         try:
             source = _model(service.settings.store)
             first = service.submit(sources=[source], wait=False)["id"]
@@ -680,7 +725,13 @@ def test_cancel_during_the_build(service_factory, tmp_path, monkeypatch):
     monkeypatch.setenv("UV_OFFLINE", "1")
     backend = _SlowBuild()
     wheel = _wheel(tmp_path)
-    with service_factory(backend, simrun_wheel=wheel, default_image=None) as service:
+    with service_factory(
+        backend,
+        simrun_wheel=wheel,
+        simrun_bin_wheel=_bin_wheel(tmp_path),
+        harness_image=HARNESS,
+        default_image=None,
+    ) as service:
         try:
             source = _model(service.settings.store)
             run_id = service.submit(sources=[source], wait=False)["id"]
@@ -697,7 +748,12 @@ def test_cancel_during_the_build(service_factory, tmp_path, monkeypatch):
 
 
 def test_failed_environment_lands_in_the_record(service_factory, tmp_path):
-    with service_factory(simrun_wheel=_wheel(tmp_path), default_image=None) as service:
+    with service_factory(
+        simrun_wheel=_wheel(tmp_path),
+        simrun_bin_wheel=_bin_wheel(tmp_path),
+        harness_image=HARNESS,
+        default_image=None,
+    ) as service:
         source = _model(service.settings.store, lock=False)
         record = service.submit(sources=[source], reserve="srv-02")
         assert record["state"] == "failed"
@@ -714,9 +770,13 @@ class _FailingBuild(FakeBackend):
 def test_failed_build_lands_in_the_record(service_factory, tmp_path, monkeypatch):
     monkeypatch.setenv("UV_OFFLINE", "1")
     wheel = _wheel(tmp_path)
-    with service_factory(_FailingBuild(), simrun_wheel=wheel, default_image=None) as (
-        service
-    ):
+    with service_factory(
+        _FailingBuild(),
+        simrun_wheel=wheel,
+        simrun_bin_wheel=_bin_wheel(tmp_path),
+        harness_image=HARNESS,
+        default_image=None,
+    ) as (service):
         record = service.submit(sources=[_model(service.settings.store)])
         assert record["state"] == "failed"
         assert "building the image" in record["message"]
@@ -871,7 +931,12 @@ def test_logs_of_a_skipped_task_are_kept_once_its_pods_stopped(service):
 
 
 def test_no_logs_are_kept_for_a_run_without_a_workflow(service_factory, tmp_path):
-    with service_factory(simrun_wheel=_wheel(tmp_path), default_image=None) as service:
+    with service_factory(
+        simrun_wheel=_wheel(tmp_path),
+        simrun_bin_wheel=_bin_wheel(tmp_path),
+        harness_image=HARNESS,
+        default_image=None,
+    ) as service:
         source = _model(service.settings.store, lock=False)
         record = service.submit(sources=[source])
         assert record["state"] == "failed"
@@ -887,7 +952,11 @@ def test_a_restart_resumes_a_submission_in_flight(
     first_backend = _SlowBuild()
     try:
         with service_factory(
-            first_backend, simrun_wheel=wheel, default_image=None
+            first_backend,
+            simrun_wheel=wheel,
+            simrun_bin_wheel=_bin_wheel(tmp_path),
+            harness_image=HARNESS,
+            default_image=None,
         ) as first:
             run_id = first.submit(sources=[_model(first.settings.store)], wait=False)[
                 "id"
@@ -897,7 +966,13 @@ def test_a_restart_resumes_a_submission_in_flight(
         # the service stops without waiting for the build
         assert time.monotonic() - stopping < 5
         backend = FakeBackend()
-        with service_factory(backend, simrun_wheel=wheel, default_image=None) as second:
+        with service_factory(
+            backend,
+            simrun_wheel=wheel,
+            simrun_bin_wheel=_bin_wheel(tmp_path),
+            harness_image=HARNESS,
+            default_image=None,
+        ) as second:
             deadline = time.monotonic() + 30
             while second.store.read(run_id).state == "submitting":
                 assert time.monotonic() < deadline, "the submission was not resumed"
@@ -935,6 +1010,8 @@ def test_the_build_constraints_of_the_service(service_factory, tmp_path, monkeyp
     constraints.write_text("setuptools==1.0.0\n")
     with service_factory(
         simrun_wheel=_wheel(tmp_path),
+        simrun_bin_wheel=_bin_wheel(tmp_path),
+        harness_image=HARNESS,
         default_image=None,
         build_constraints=constraints,
     ) as service:
@@ -973,7 +1050,12 @@ class _NoImages(FakeBackend):
 
 
 def test_a_backend_without_images_does_not_build(service_factory, tmp_path):
-    with service_factory(_NoImages(), simrun_wheel=_wheel(tmp_path)) as service:
+    with service_factory(
+        _NoImages(),
+        simrun_wheel=_wheel(tmp_path),
+        simrun_bin_wheel=_bin_wheel(tmp_path),
+        harness_image=HARNESS,
+    ) as service:
         source = _model(service.settings.store)
         run_id = service.submit(sources=[source])["id"]
         record = service.store.read(run_id)

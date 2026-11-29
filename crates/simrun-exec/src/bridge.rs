@@ -38,6 +38,8 @@ pub fn exec(entry: Entry, env: &Env, args: &[String]) -> std::io::Error {
         .arg("-c")
         .arg(entry.code())
         .args(args)
+        // the variables of the harness, its start (`SIMRUN_HARNESS_STARTED`) included
+        .envs(env.vars())
         .env("SIMRUN_HARNESS", "python")
         .exec()
 }

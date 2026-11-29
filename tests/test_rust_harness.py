@@ -3,8 +3,8 @@
 The same split task runs with both harnesses, and both share one ledger; the
 ledgers, the outputs, the reports and the progress lines are compared. The tests
 need the binaries of the Rust harness, `SIMRUN_HARNESS_BIN` (e.g. `target/debug`
-after `cargo build -p simrun-exec`); without it they are skipped, the job `rust`
-of the continuous integration runs them. The hand over to the Rust harness and
+after `cargo build -p simrun-bin`) or the installed wheel simrun-bin; without them
+they are skipped, the job `rust harness` of the continuous integration runs them. The hand over to the Rust harness and
 the python process of the unit ABI (`simrun.unit_serve`) are tested always.
 """
 
@@ -22,9 +22,9 @@ import pytest
 from simrun import unit_serve, worker
 from simrun.demo import SQUARES
 
-BIN = os.environ.get(worker.HARNESS_BIN_ENV)
+BIN = worker.harness_bin()
 needs_rust = pytest.mark.skipif(
-    not BIN or not (Path(BIN) / "simrun-worker").exists(),
+    BIN is None or not (BIN / "simrun-worker").exists(),
     reason="the Rust harness is not built: SIMRUN_HARNESS_BIN",
 )
 
@@ -72,7 +72,7 @@ def environment(task_dir: Path, harness: str, **extra: str) -> dict[str, str]:
     }
     if harness == "rust":
         assert BIN is not None
-        env[worker.HARNESS_BIN_ENV] = str(Path(BIN).resolve())
+        env[worker.HARNESS_BIN_ENV] = str(BIN.resolve())
     return env | extra
 
 
@@ -327,6 +327,105 @@ def test_the_rust_harness_needs_its_binaries(tmp_path: Path) -> None:
         WORKER, env=env, capture_output=True, text=True, check=False
     )
     assert result.returncode == worker.EXIT_CONFIGURATION
+
+
+@needs_rust
+def test_the_rust_binaries_hand_a_task_to_the_python_harness_on_request(
+    tmp_path: Path,
+) -> None:
+    """`SIMRUN_HARNESS=python` given to a Rust binary, as a pod of the cluster gets
+    it: the python harness runs the task, with the same outputs."""
+    assert BIN is not None
+    settings = {"n": 6}
+    expected = task(tmp_path / "expected", settings)
+    split_task(expected, "python", "python")
+    task_dir = task(tmp_path / "bridged", settings)
+    env = environment(
+        task_dir, "python", SIMRUN_WORKER="squares-w0", SIMRUN_ROLE="base"
+    ) | {"SIMRUN_MERGE": "1"}
+    result = subprocess.run(
+        [BIN / "simrun-worker"], env=env, capture_output=True, text=True, check=False
+    )
+    assert result.returncode == 0, result.stderr
+    assert "the python harness" in result.stderr
+    assert tree(task_dir / "out") == tree(expected / "out")
+    env[worker.HARNESS_ENV] = "go"
+    result = subprocess.run(
+        [BIN / "simrun-worker"], env=env, capture_output=True, text=True, check=False
+    )
+    assert result.returncode == worker.EXIT_CONFIGURATION
+    assert "neither rust nor python" in result.stderr
+
+
+def _binaries(directory: Path, *names: str) -> Path:
+    directory.mkdir()
+    for name in names:
+        binary = directory / name
+        binary.write_text("#!/bin/sh\n")
+        binary.chmod(0o755)
+    return directory
+
+
+def test_the_harness_is_the_rust_one_when_its_binaries_are_installed(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    installed = _binaries(tmp_path / "bin", "simrun-worker")
+    monkeypatch.delenv(worker.HARNESS_ENV, raising=False)
+    monkeypatch.delenv(worker.HARNESS_BIN_ENV, raising=False)
+    monkeypatch.setattr(worker, "installed_bin", lambda: installed)
+    calls: list[tuple[Path, list[str]]] = []
+    monkeypatch.setattr(os, "execv", lambda path, argv: calls.append((path, argv)))
+    worker.hand_over("simrun-worker")
+    binary = installed / "simrun-worker"
+    assert calls == [(binary, [str(binary), *sys.argv[1:]])]
+    # the fallback
+    calls.clear()
+    monkeypatch.setenv(worker.HARNESS_ENV, "python")
+    worker.hand_over("simrun-worker")
+    assert calls == []
+
+
+def test_the_harness_is_the_python_one_without_the_binaries(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.delenv(worker.HARNESS_ENV, raising=False)
+    monkeypatch.delenv(worker.HARNESS_BIN_ENV, raising=False)
+    monkeypatch.setattr(worker, "installed_bin", lambda: None)
+    calls: list[tuple[Path, list[str]]] = []
+    monkeypatch.setattr(os, "execv", lambda path, argv: calls.append((path, argv)))
+    worker.hand_over("simrun-worker")
+    assert calls == []
+    # asked for, the Rust harness without its binaries is a configuration error
+    for name, value in [
+        (worker.HARNESS_ENV, "rust"),
+        (worker.HARNESS_BIN_ENV, str(tmp_path / "nowhere")),
+    ]:
+        with monkeypatch.context() as m:
+            m.setenv(name, value)
+            with pytest.raises(SystemExit) as raised:
+                worker.hand_over("simrun-worker")
+        assert raised.value.code == worker.EXIT_CONFIGURATION
+    assert calls == []
+
+
+@pytest.mark.skipif(
+    worker.installed_bin() is None, reason="the wheel simrun-bin is not installed"
+)
+def test_the_wheel_simrun_bin_has_every_binary() -> None:
+    installed = worker.installed_bin()
+    assert installed is not None
+    for name in (
+        "simrun-worker",
+        "simrun-merge",
+        "simrun-exec",
+        "simrun-local",
+        "simrun-abi",
+    ):
+        assert os.access(installed / name, os.X_OK), name
+    result = subprocess.run(
+        [installed / "simrun-abi", "--help"], capture_output=True, text=True, check=True
+    )
+    assert "simrun.unit/1" in result.stdout or "check" in result.stdout
 
 
 def test_unit_serve_answers_the_protocol(tmp_path: Path) -> None:

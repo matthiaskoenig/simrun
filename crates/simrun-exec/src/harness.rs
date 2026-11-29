@@ -228,6 +228,12 @@ fn install_sources(env: &Env, implementation: &Implementation) -> Result<(), Con
     {
         return Ok(());
     }
+    install_snapshots(env)
+}
+
+/// Install the snapshots of `SIMRUN_EDITABLE` editable with the python of the
+/// harness.
+fn install_snapshots(env: &Env) -> Result<(), ConfigurationError> {
     let snapshots = env::editable(env);
     let began = Instant::now();
     let root = std::env::temp_dir().join(sources::SOURCES_DIR);
@@ -253,13 +259,30 @@ struct Prepared {
 }
 
 /// The task of the environment and the implementation which runs `ops`.
-fn prepare(env: &Env, ops: &[&str]) -> Result<Prepared, ConfigurationError> {
+///
+/// A type which none of the installed packages has may be a type of the model
+/// or of a library of the run (a python plugin or a manifest of its package):
+/// their snapshots (`SIMRUN_EDITABLE`) are installed then, as the python
+/// harness installs them before it loads the types, and the types found again;
+/// `SIMRUN_SOURCES_INSTALLED` tells the python harness of the bridge that they
+/// are.
+fn prepare(env: &mut Env, ops: &[&str]) -> Result<Prepared, ConfigurationError> {
     let paths = env::paths_from_env(env)?;
     let name = env
         .get("SIMRUN_TASK_TYPE")
-        .ok_or_else(|| ConfigurationError("SIMRUN_TASK_TYPE is not set".to_owned()))?;
+        .ok_or_else(|| ConfigurationError("SIMRUN_TASK_TYPE is not set".to_owned()))?
+        .to_owned();
     let mut types = TaskTypes::discover(env)?;
-    let (manifest, manifest_dir) = types.get(name)?;
+    let (manifest, manifest_dir) = match types.get(&name) {
+        Ok(found) => found,
+        Err(unknown) if env.get(SOURCES_INSTALLED).is_none() && !env::editable(env).is_empty() => {
+            install_snapshots(env)?;
+            env.set(SOURCES_INSTALLED, "1");
+            types = TaskTypes::discover(env)?;
+            types.get(&name).map_err(|_| unknown)?
+        }
+        Err(unknown) => return Err(unknown),
+    };
     let services = Services::discover(env, &registry::prefixes(env))?;
     let implementation =
         registry::choose(&manifest, ops, &services, env.get("SIMRUN_IMPLEMENTATION"))?.clone();
@@ -270,6 +293,27 @@ fn prepare(env: &Env, ops: &[&str]) -> Result<Prepared, ConfigurationError> {
         services: Arc::new(services),
         paths,
     })
+}
+
+/// The variable which chooses the harness of a pod: `rust` (the default, this
+/// one) or `python` (the python harness, `simrun.worker`, which replaces this
+/// process), the fallback of `docs/unit-abi.md`.
+pub const HARNESS: &str = "SIMRUN_HARNESS";
+
+/// The python harness when `SIMRUN_HARNESS=python` asks for it: the exit code
+/// of a failed start or of a value which is neither `rust` nor `python`, None
+/// when this harness runs the task.
+fn requested(entry: Entry, env: &Env, args: &[String]) -> Option<i32> {
+    match env.get(HARNESS) {
+        None | Some("rust") => None,
+        Some("python") => Some(bridged(entry, env, args)),
+        Some(other) => {
+            log::error(&format!(
+                "configuration error: {HARNESS}={other} is neither rust nor python"
+            ));
+            Some(EXIT_CONFIGURATION)
+        }
+    }
 }
 
 fn bridged(entry: Entry, env: &Env, args: &[String]) -> i32 {
@@ -285,7 +329,10 @@ fn bridged(entry: Entry, env: &Env, args: &[String]) -> i32 {
 /// `SIMRUN_MERGE=1`.
 pub fn worker_main(mut env: Env, stop: &Arc<AtomicBool>) -> i32 {
     let started = harness_started(&mut env);
-    let prepared = match prepare(&env, &["count_units", "unit", "merge"]) {
+    if let Some(code) = requested(Entry::Worker, &env, &[]) {
+        return code;
+    }
+    let prepared = match prepare(&mut env, &["count_units", "unit", "merge"]) {
         Ok(p) => p,
         Err(error) => {
             log::error(&format!("configuration error: {error}"));
@@ -416,7 +463,10 @@ pub fn worker_main(mut env: Env, stop: &Arc<AtomicBool>) -> i32 {
 /// complete and write `out/.simrun-merged`.
 pub fn merge_main(mut env: Env, stop: &Arc<AtomicBool>) -> i32 {
     harness_started(&mut env);
-    let prepared = match prepare(&env, &["count_units", "merge"]) {
+    if let Some(code) = requested(Entry::Merge, &env, &[]) {
+        return code;
+    }
+    let prepared = match prepare(&mut env, &["count_units", "merge"]) {
         Ok(p) => p,
         Err(error) => {
             log::error(&format!("configuration error: {error}"));
@@ -486,6 +536,9 @@ pub fn merge_main(mut env: Env, stop: &Arc<AtomicBool>) -> i32 {
 /// pass a SIGTERM on to it (killed after the grace) and write a report.
 pub fn exec_main(mut env: Env, argv: &[String], stop: &Arc<AtomicBool>) -> i32 {
     let started = harness_started(&mut env);
+    if let Some(code) = requested(Entry::Exec, &env, argv) {
+        return code;
+    }
     let argv: Vec<String> = if argv.first().is_some_and(|a| a == "--") {
         argv[1..].to_vec()
     } else {

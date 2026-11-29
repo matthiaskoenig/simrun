@@ -304,6 +304,13 @@ class ServiceSettings(BaseModel):
             reconnects.
         default_image: Image of a run whose model has no `pyproject.toml`.
         simrun_wheel: The simrun wheel the images of the environments install.
+        simrun_bin_wheel: The wheel `simrun-bin` of the same simrun, the Rust binaries
+            of the harness (`simrun-worker`, `simrun-merge`, `simrun-exec`), which
+            the images of the environments install with `simrun_wheel`.
+        harness_image: The image of the registry with the two wheels in
+            `/opt/simrun/` (the image of the service, `deploy/service/Dockerfile`),
+            which a build of an image of an environment copies them from: its build
+            context is a ConfigMap of at most 1 MB, which the wheels exceed.
         python: Python version of the images.
         build_constraints: The pinned versions of the build backends of the
             environments, the file of simrun (`simrun.environment.BUILD_CONSTRAINTS`)
@@ -326,6 +333,8 @@ class ServiceSettings(BaseModel):
     events_max_s: float = 300.0
     default_image: str | None = None
     simrun_wheel: Path | None = None
+    simrun_bin_wheel: Path | None = None
+    harness_image: str | None = None
     python: str = "3.14"
     build_constraints: Path | None = None
     backend: str | None = None
@@ -889,6 +898,8 @@ class _Service:
             settings.python,
             settings.simrun_wheel,
             settings.build_constraints,
+            settings.simrun_bin_wheel,
+            settings.harness_image,
         )
         self.controller.resume = self.submitter.run
         self.tokens = load_tokens(settings.tokens)

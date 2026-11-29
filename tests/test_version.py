@@ -1,4 +1,5 @@
 import re
+import tomllib
 from pathlib import Path
 
 import simrun
@@ -18,6 +19,7 @@ def test_the_deployment_names_the_version_of_simrun():
         text = (ROOT / name).read_text()
         found = set(re.findall(r"simrun-service:(\d+\.\d+\.\d+)", text))
         found |= set(re.findall(r"simrun-(\d+\.\d+\.\d+)-py3-none-any\.whl", text))
+        found |= set(re.findall(r"simrun_bin-(\d+\.\d+\.\d+)-py3-none-", text))
         assert found == {simrun.__version__}, name
 
 
@@ -25,3 +27,18 @@ def test_bump_my_version_updates_the_deployment():
     config = (ROOT / ".bumpversion.toml").read_text()
     for name in DEPLOYMENT:
         assert f'filename = "./{name}"' in config, name
+
+
+def test_simrun_bin_has_the_version_of_simrun():
+    """The wheel of the Rust binaries is released with simrun, at its version."""
+    version = simrun.__version__
+    project = tomllib.loads((ROOT / "pyproject.toml").read_text())["project"]
+    assert f"simrun-bin=={version}" in project["dependencies"]
+    bin_project = tomllib.loads((ROOT / "crates/simrun-bin/pyproject.toml").read_text())
+    assert bin_project["project"]["version"] == version
+    crate = tomllib.loads((ROOT / "crates/simrun-bin/Cargo.toml").read_text())
+    assert crate["package"]["version"] == version
+    for lock in ("Cargo.lock", "uv.lock"):
+        packages = tomllib.loads((ROOT / lock).read_text())["package"]
+        (locked,) = [p["version"] for p in packages if p["name"] == "simrun-bin"]
+        assert locked == version, lock

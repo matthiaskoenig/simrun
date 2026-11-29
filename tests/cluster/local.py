@@ -44,7 +44,7 @@ def up() -> None:
     check_disk()
     create_cluster()
     apply_manifests()
-    image, wheel = build_image()
+    image, wheel, bin_wheel = build_image()
     mirror_uv_image()
     LOCAL.mkdir(parents=True, exist_ok=True)
     tokens = LOCAL / "tokens.yaml"
@@ -62,6 +62,8 @@ def up() -> None:
         "poll_s": 2.0,
         "default_image": image,
         "simrun_wheel": str(wheel),
+        "simrun_bin_wheel": str(bin_wheel),
+        "harness_image": image,
         "backend": "simrun.service.argo_backend:backend",
     }
     if (WEB / "index.html").is_file():

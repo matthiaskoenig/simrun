@@ -53,7 +53,13 @@ jobs:
     - name: Test
       # in parallel on every core (`addopts` of pyproject.toml), without the
       # tests on the cluster (`-m 'not cluster'` of `addopts`, see the job
-      # `cluster`); the slowest tests are listed at the end of the log
+      # `cluster`); the slowest tests are listed at the end of the log. The
+      # python harness and the python local service, the fallback of the Rust
+      # ones (the environment has no simrun-bin, see .github/actions/setup); the
+      # job `rust harness` runs the suite with the Rust binaries, the default
+      env:
+        SIMRUN_HARNESS: python
+        SIMRUN_LOCAL_SERVICE: python
       run: uv run --no-sync pytest --durations=15
 
   install:
@@ -77,9 +83,15 @@ jobs:
       with:
         python-version: "3.14"
     - name: Install the package without extras
+      # without the sources of uv (`tool.uv.sources`) and without simrun-bin, the
+      # binaries of the same version, which no index has before their release
+      # (the job `wheels` installs them with the package); a dependency whose
+      # marker never holds removes it
       run: |
         uv venv "$RUNNER_TEMP/plain"
-        uv pip install --python "$RUNNER_TEMP/plain/bin/python" .
+        echo "simrun-bin ; sys_platform == 'never'" > "$RUNNER_TEMP/overrides.txt"
+        uv pip install --python "$RUNNER_TEMP/plain/bin/python" --no-sources \
+          --overrides "$RUNNER_TEMP/overrides.txt" .
     - name: Import every module and run the command line
       # isolated (-I) and outside of the repository, so the package is the
       # installed one and not the sources. Every module but `simrun.cwl`, whose
@@ -144,8 +156,11 @@ jobs:
     # whether the Rust jobs have something to test: a pull request which changes
     # only files no Rust job reads (the documentation, the web app, which the job
     # `frontend` builds with its module, the manifests of the cluster, the other
-    # workflows) skips them; a push and a run by hand test everything
-    if: ${{ !startsWith(github.ref, 'refs/tags/') }}
+    # workflows) skips them; a push and a run by hand test everything. And which
+    # wheels of simrun-bin the job `wheels` builds: every platform on a push, a
+    # tag (the release publishes them) and a run by hand, the one of x86_64
+    # manylinux for a pull request which changes the Rust workspace or the
+    # packaging, none for the others
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -153,6 +168,7 @@ jobs:
       pull-requests: read  # the files of the pull request
     outputs:
       rust: ${{ steps.rust.outputs.rust }}
+      wheels: ${{ steps.rust.outputs.wheels }}
     steps:
     - name: The files of the pull request
       id: rust
@@ -161,15 +177,31 @@ jobs:
         PR: ${{ github.event.pull_request.number }}
         CHANGED: ${{ github.event.pull_request.changed_files }}
       run: |
+        # the wheels by their platform: the runner, the target of rustup (none:
+        # the one of the runner) and the compatibility of maturin
+        all='[
+          {"name": "manylinux-x86_64", "os": "ubuntu-latest", "target": "", "compatibility": "manylinux_2_28"},
+          {"name": "manylinux-aarch64", "os": "ubuntu-24.04-arm", "target": "", "compatibility": "manylinux_2_28"},
+          {"name": "musllinux-x86_64", "os": "ubuntu-latest", "target": "x86_64-unknown-linux-musl", "compatibility": "musllinux_1_2"},
+          {"name": "musllinux-aarch64", "os": "ubuntu-24.04-arm", "target": "aarch64-unknown-linux-musl", "compatibility": "musllinux_1_2"}
+        ]'
         # the API lists at most 3000 files of a pull request: a larger one runs everything
         if [ -z "$PR" ] || [ "$CHANGED" -ge 3000 ]; then
           echo "rust=true" | tee -a "$GITHUB_OUTPUT"
+          echo "wheels=$(jq -c . <<< "$all")" | tee -a "$GITHUB_OUTPUT"
           exit 0
         fi
         files=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR/files" --paginate --jq '.[].filename')
         no_rust='^(docs/|release-notes/|frontend/|deploy/|tests/cluster/|tests/smoke/|\.github/rulesets/|\.github/workflows/(docs|lint|cluster)\.yml$|[^/]*\.md$|zensical\.toml$|CITATION\.cff$|LICENSE$)'
         if printf '%s\n' "$files" | grep -qvE "$no_rust"; then rust=true; else rust=false; fi
         echo "rust=$rust" | tee -a "$GITHUB_OUTPUT"
+        packaging='^(crates/|Cargo\.(toml|lock)$|rust-toolchain\.toml$|pyproject\.toml$|\.github/workflows/ci-cd\.yml$)'
+        if printf '%s\n' "$files" | grep -qE "$packaging"; then
+          wheels=$(jq -c '[.[0]]' <<< "$all")
+        else
+          wheels='[]'
+        fi
+        echo "wheels=$wheels" | tee -a "$GITHUB_OUTPUT"
 
   rust-lint:
     # the Rust workspace (Cargo.toml, crates/) in three jobs which run in
@@ -179,7 +211,7 @@ jobs:
     # a unit module for wasm32-wasip1
     name: rust lints
     needs: changes
-    if: ${{ needs.changes.outputs.rust == 'true' }}
+    if: ${{ !startsWith(github.ref, 'refs/tags/') && needs.changes.outputs.rust == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -207,7 +239,7 @@ jobs:
     # (wasm32-wasip1, the profile `unit`) and run the conformance kit on it
     name: rust tests
     needs: changes
-    if: ${{ needs.changes.outputs.rust == 'true' }}
+    if: ${{ !startsWith(github.ref, 'refs/tags/') && needs.changes.outputs.rust == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -231,16 +263,18 @@ jobs:
       run: cargo test --workspace --locked --doc
 
   rust-harness:
-    # the parity of the Rust harness and of the Rust local service with the
-    # python ones: tests/test_rust_harness.py, the tests of the local service
-    # and of `simrun --local` against both services and the contract of the
-    # two services (tests/test_rust_service.py), with the binaries of
-    # simrun-exec and simrun-service built here
+    # the whole python test suite with the Rust binaries of crates/simrun-bin
+    # built here, so the Rust harness and the Rust local service are the
+    # default, as they are with the wheel simrun-bin installed: among them the
+    # parity of the two harnesses (tests/test_rust_harness.py), the tests of the
+    # local service and of `simrun --local` against both services and the
+    # contract of the two services (tests/test_rust_service.py). The job `test`
+    # runs it with the python ones, the fallback
     name: rust harness
     needs: changes
-    if: ${{ needs.changes.outputs.rust == 'true' }}
+    if: ${{ !startsWith(github.ref, 'refs/tags/') && needs.changes.outputs.rust == 'true' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 25
     steps:
     - uses: actions/checkout@v7
       with:
@@ -251,25 +285,134 @@ jobs:
       with:
         shared-key: harness
         save-if: ${{ github.ref == 'refs/heads/develop' }}
-    - name: Build the harness and the local service
-      run: cargo build --locked -p simrun-exec -p simrun-service --bins
+    - name: Build the binaries
+      run: cargo build --locked -p simrun-bin
     - name: Set up the python environment
       uses: ./.github/actions/setup
       with:
         python-version: "3.14"
         sync: --extra dev --no-editable
-    - name: The parity of the Rust harness and the Rust local service with the python ones
+    - name: The tests with the Rust harness and the Rust local service
       env:
         SIMRUN_HARNESS_BIN: ${{ github.workspace }}/target/debug
-      run: >-
-        uv run --no-sync pytest tests/test_rust_harness.py tests/test_rust_service.py
-        tests/test_local.py tests/test_cli_local.py
+      run: uv run --no-sync pytest --durations=15
+
+  wheels:
+    # the wheel simrun-bin of the Rust binaries (crates/simrun-bin, maturin with
+    # zig): manylinux_2_28 and musllinux_1_2, for x86_64 and aarch64, each on a
+    # runner of its architecture, with the cache of its build saved from develop
+    # only; the sdist with the one of x86_64 manylinux. Every wheel is installed
+    # and its binaries run: a manylinux wheel with simrun from the checkout, which
+    # runs the example workflow on the Rust local service and the Rust harness and
+    # on the python ones, a musllinux one in an Alpine container. The release
+    # publishes the artifacts `wheel-*`
+    name: wheel (${{ matrix.name }})
+    needs: changes
+    if: ${{ needs.changes.outputs.wheels != '[]' }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.changes.outputs.wheels) }}
+    env:
+      MATURIN: "maturin[zig]==1.16.0"
+    steps:
+    - uses: actions/checkout@v7
+      with:
+        persist-credentials: false
+    - name: Install the toolchain of rust-toolchain.toml and the target
+      env:
+        TARGET: ${{ matrix.target }}
+      run: |
+        rustup show active-toolchain || rustup toolchain install
+        if [ -n "$TARGET" ]; then rustup target add "$TARGET"; fi
+    - uses: Swatinem/rust-cache@v2
+      with:
+        shared-key: wheel-${{ matrix.name }}
+        save-if: ${{ github.ref == 'refs/heads/develop' }}
+    - name: Set up uv and python
+      uses: ./.github/actions/setup
+      with:
+        python-version: "3.14"
+    - name: Build the wheel
+      env:
+        TARGET: ${{ matrix.target }}
+        COMPATIBILITY: ${{ matrix.compatibility }}
+      run: |
+        uvx --from "$MATURIN" maturin build --release --locked --zig \
+          --compatibility "$COMPATIBILITY" ${TARGET:+--target "$TARGET"} \
+          --manifest-path crates/simrun-bin/Cargo.toml --out dist
+    - name: Build the sdist
+      if: matrix.name == 'manylinux-x86_64'
+      run: uvx --from "$MATURIN" maturin sdist --manifest-path crates/simrun-bin/Cargo.toml --out dist
+    - name: The wheel has the version of simrun and every binary
+      env:
+        COMPATIBILITY: ${{ matrix.compatibility }}
+      run: |
+        version=$(sed -n 's/^__version__ = "\(.*\)"$/\1/p' src/simrun/__init__.py)
+        ls -l dist
+        wheel=$(ls dist/simrun_bin-"$version"-py3-none-"$COMPATIBILITY"_*.whl)
+        for name in simrun-worker simrun-merge simrun-exec simrun-local simrun-abi; do
+          unzip -l "$wheel" | grep -q "simrun_bin-$version.data/scripts/$name\$"
+        done
+        uvx twine check --strict dist/*
+    - name: Install the manylinux wheel with simrun and run the example workflow
+      if: startsWith(matrix.compatibility, 'manylinux')
+      # simrun of the checkout without the sources of uv, simrun-bin from dist/;
+      # outside of the checkout, in a git repository of the example
+      run: |
+        venv="$RUNNER_TEMP/venv"
+        uv venv --python 3.14 "$venv"
+        uv pip install --python "$venv/bin/python" --no-sources --find-links dist .
+        "$venv/bin/simrun-abi" --help > /dev/null
+        for name in simrun-worker simrun-merge simrun-exec; do
+          code=0; "$venv/bin/$name" 2> err.txt || code=$?
+          test "$code" = 4 && grep -q "configuration error" err.txt
+        done
+        project="$RUNNER_TEMP/project"
+        mkdir "$project" && cp examples/squares.yaml "$project/"
+        cd "$project"
+        git init -q && git add . && git -c user.name=ci -c user.email=ci@localhost commit -qm example
+        for service in rust python; do
+          if [ "$service" = python ]; then
+            export SIMRUN_HARNESS=python SIMRUN_LOCAL_SERVICE=python
+          fi
+          run=$("$venv/bin/simrun" submit squares.yaml --local --json | jq -r .id)
+          "$venv/bin/simrun" wait "$run" --local --json | tee run.json
+          test "$(jq -r .state run.json)" = succeeded
+          pid=$(jq -r .pid .simrun/service.json)
+          echo "the $service service: $(cat /proc/$pid/comm)"
+          if [ "$service" = rust ]; then
+            test "$(cat /proc/$pid/comm)" = simrun-local
+            grep -q "instances (native)" .simrun/store/runs/"$run"/tasks/squares/logs/*.log
+          else
+            test "$(cat /proc/$pid/comm)" != simrun-local
+          fi
+          "$venv/bin/simrun" serve --local --stop
+        done
+    - name: Run the binaries of the musllinux wheel in Alpine
+      if: startsWith(matrix.compatibility, 'musllinux')
+      run: |
+        docker run --rm -v "$PWD/dist:/dist:ro" python:3.14-alpine sh -euc '
+          pip install --quiet --root-user-action=ignore /dist/simrun_bin-*.whl
+          simrun-abi --help > /dev/null
+          code=0; simrun-worker 2> /tmp/err.txt || code=$?
+          test "$code" = 4 && grep -q "configuration error" /tmp/err.txt
+          echo "the binaries run"
+        '
+    - uses: actions/upload-artifact@v7
+      with:
+        name: wheel-${{ matrix.name }}
+        path: dist/
+        if-no-files-found: error
+        retention-days: 14
 
   tests:
     # the one check the branch protection requires; the names of the matrix
     # jobs change with the matrix, this name does not, see .github/rulesets/
     name: tests
-    needs: [test, install, frontend, changes, rust-lint, rust-test, rust-harness]
+    needs: [test, install, frontend, changes, rust-lint, rust-test, rust-harness, wheels]
     if: ${{ always() && !startsWith(github.ref, 'refs/tags/') }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -284,14 +427,19 @@ jobs:
         LINT: ${{ needs.rust-lint.result }}
         TEST: ${{ needs.rust-test.result }}
         HARNESS: ${{ needs.rust-harness.result }}
+        WHEELS: ${{ needs.wheels.result }}
+        BUILT: ${{ needs.changes.outputs.wheels }}
       run: |
         echo "test matrix: $RESULT, plain install: $INSTALL, web app and module: $FRONTEND"
         echo "rust (needed: $RUST): lints $LINT, tests $TEST, harness $HARNESS"
+        echo "wheels ($BUILT): $WHEELS"
         test "$RESULT" = "success" && test "$INSTALL" = "success" && test "$FRONTEND" = "success" \
           && test "$CHANGES" = "success" || exit 1
         # the Rust jobs are skipped only when the pull request does not need them
         if [ "$RUST" = "false" ]; then expected=skipped; else expected=success; fi
         test "$LINT" = "$expected" && test "$TEST" = "$expected" && test "$HARNESS" = "$expected"
+        if [ "$BUILT" = "[]" ]; then expected=skipped; else expected=success; fi
+        test "$WHEELS" = "$expected"
 
   cluster:
     # the tests on a k3d cluster with Kueue, Argo Workflows and BuildKit, on a
@@ -354,11 +502,12 @@ jobs:
         fi
 
   release:
-    needs: [tested, cluster]
+    needs: [tested, cluster, wheels]
     if: >-
       ${{ !cancelled() && startsWith(github.ref, 'refs/tags/')
       && needs.tested.result == 'success'
-      && needs.cluster.result == 'success' }}
+      && needs.cluster.result == 'success'
+      && needs.wheels.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     environment:
@@ -406,11 +555,28 @@ jobs:
         uvx hatch build
         unzip -l dist/*.whl | grep 'simrun/web/index.html' > /dev/null
         tar tzf dist/*.tar.gz | grep 'src/simrun/web/index.html' > /dev/null
-    - name: Check the package
-      run: uvx twine check --strict dist/*
-    - name: Publish to PyPI
+    - name: The wheels of simrun-bin of the job wheels
+      uses: actions/download-artifact@v8
+      with:
+        pattern: wheel-*
+        path: dist-bin
+        merge-multiple: true
+    - name: Check the packages
+      # simrun-bin at the version of the tag: the sdist and the four wheels
+      run: |
+        ls -l dist dist-bin
+        test "$(ls dist-bin/simrun_bin-"$GITHUB_REF_NAME"-py3-none-*.whl | wc -l)" -eq 4
+        test -f "dist-bin/simrun_bin-$GITHUB_REF_NAME.tar.gz"
+        test "$(ls dist-bin | wc -l)" -eq 5
+        uvx twine check --strict dist/* dist-bin/*
+    - name: Publish simrun-bin to PyPI
+      # first, so the simrun which depends on it never is on PyPI without it;
       # trusted publishing: the environment `pypi` of this repository is the
-      # publisher of the project on pypi.org, no token
+      # publisher of the projects simrun-bin and simrun on pypi.org, no token
+      uses: pypa/gh-action-pypi-publish@release/v1
+      with:
+        packages-dir: dist-bin
+    - name: Publish simrun to PyPI
       uses: pypa/gh-action-pypi-publish@release/v1
       with:
         packages-dir: dist
@@ -419,7 +585,9 @@ jobs:
       uses: softprops/action-gh-release@v3
       with:
         body_path: "release-notes/${{ github.ref_name }}.md"
-        files: dist/*
+        files: |
+          dist/*
+          dist-bin/*
         draft: false
         prerelease: false
 

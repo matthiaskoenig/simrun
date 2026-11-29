@@ -211,6 +211,8 @@ def _env(
             record, task, task_type, shape, config.store_mount, config.scratch_path
         ),
         "SIMRUN_ATTEMPT": "{{retries}}",
+        # the Rust harness is the default of the images, the python one on request
+        **({"SIMRUN_HARNESS": "python"} if config.harness == "python" else {}),
         **(worker or {}),
     }
     env = [m.EnvVar(name=k, value=v) for k, v in values.items()]

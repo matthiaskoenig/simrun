@@ -18,6 +18,13 @@ from simrun.ledger import Ledger
 from simrun.plugins import TaskPaths
 from simrun.worker import processes, run_merge, run_worker
 
+
+@pytest.fixture(autouse=True)
+def _python_harness(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The tests of the python harness: no hand over to the Rust one."""
+    monkeypatch.setenv(worker.HARNESS_ENV, "python")
+
+
 WORKER = """
 import json, sys
 from pathlib import Path

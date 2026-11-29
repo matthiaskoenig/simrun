@@ -8,8 +8,9 @@
 //! `simrun.cgroup`): the same environment (`SIMRUN_*` of `simrun.podspec`),
 //! exit codes, ledger, reports and progress lines, which the parity tests
 //! (`tests/test_rust_harness.py`) check by running the same task with both.
-//! The python harness stays the default; `SIMRUN_HARNESS=rust` hands a task
-//! to this one (`docs/unit-abi.md`).
+//! It is the default harness with the binaries of the wheel `simrun-bin`
+//! (`crates/simrun-bin`); `SIMRUN_HARNESS=python` hands a task to the python
+//! one (`docs/unit-abi.md`).
 
 pub mod bridge;
 pub mod carrier;

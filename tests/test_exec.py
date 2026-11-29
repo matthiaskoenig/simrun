@@ -15,6 +15,12 @@ from simrun import worker
 GIB = 2**30
 
 
+@pytest.fixture(autouse=True)
+def _python_harness(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The tests of the python harness: no hand over to the Rust one."""
+    monkeypatch.setenv(worker.HARNESS_ENV, "python")
+
+
 @pytest.fixture
 def exec_env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     task_dir = tmp_path / "runs" / "r1" / "tasks" / "report"

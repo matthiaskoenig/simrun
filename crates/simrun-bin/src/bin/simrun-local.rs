@@ -6,7 +6,7 @@
 //! `<dir>/.simrun/` until it is stopped (SIGTERM, SIGINT, SIGHUP, `/local/stop`)
 //! or, with `--idle-exit`, idle; it prints its address once it listens and exits
 //! with 3 when the service of the directory runs already. The python command
-//! starts it with `SIMRUN_LOCAL_SERVICE=rust` (`docs/local.md`): `--python` is
+//! starts it unless `SIMRUN_LOCAL_SERVICE=python` (`docs/local.md`): `--python` is
 //! the interpreter of its python task types and tasks, `--environment` the
 //! environment it records in `service.json` (`simrun.local.environment()`), and
 //! `--web` the built web app.

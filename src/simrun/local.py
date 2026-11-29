@@ -11,11 +11,12 @@ simrun, task types) is restarted when it is idle. The service listens on
 of a run outlives a graceful stop; a service which starts kills the processes one
 which died left behind (`LocalBackend.kill_orphans`).
 
-With `SIMRUN_LOCAL_SERVICE=rust` the service is the Rust implementation, the
-binary `simrun-local` in the directory `SIMRUN_HARNESS_BIN` of the Rust binaries
-(`crates/simrun-service`): `ensure_local` starts it instead of `python -m simrun
-serve --local` and `simrun serve --local` runs it, with the python and the
-environment of this process, so the files of `.simrun/` and the API are the same.
+The service is the Rust implementation when its binary is installed, `simrun-local`
+of the wheel `simrun-bin` or of the directory `SIMRUN_HARNESS_BIN` (`rust_service`):
+`ensure_local` starts it instead of `python -m simrun serve --local` and `simrun serve
+--local` runs it, with the python and the environment of this process, so the files
+of `.simrun/` and the API are the same. `SIMRUN_LOCAL_SERVICE=python` runs the python
+service of this module, the fallback.
 """
 
 import asyncio
@@ -83,8 +84,8 @@ EXIT_RUNNING = 3
 """The exit code of `simrun serve --local` when the service of the directory runs."""
 _CHECK_S = 0.25
 LOCAL_SERVICE_ENV = "SIMRUN_LOCAL_SERVICE"
-"""Which local service runs: `python` (the default, this module) or `rust` (the
-binary `RUST_SERVICE` in the directory `SIMRUN_HARNESS_BIN`)."""
+"""Which local service runs: `rust` (the default when the binary `RUST_SERVICE` is
+installed, see `rust_service`) or `python` (this module, the fallback)."""
 RUST_SERVICE = "simrun-local"
 """The binary of the Rust local service."""
 
@@ -599,26 +600,37 @@ def _running(root: Path) -> LocalService | None:
 
 
 def rust_service() -> Path | None:
-    """The binary of the Rust local service when `SIMRUN_LOCAL_SERVICE=rust`.
+    """The binary of the Rust local service, unless `SIMRUN_LOCAL_SERVICE=python`.
+
+    The Rust service is the default when its binary is installed (the wheel
+    `simrun-bin`, or the directory `SIMRUN_HARNESS_BIN`, see `worker.harness_bin`);
+    without the binaries, and with `SIMRUN_LOCAL_SERVICE=python`, the service is
+    the python one.
 
     Returns:
-        The binary, None for the python service (`python` or the variable unset).
+        The binary, None for the python service.
 
     Raises:
-        RuntimeError: The variable is neither `python` nor `rust`, or the directory
-            `SIMRUN_HARNESS_BIN` has no executable `simrun-local`.
+        RuntimeError: The variable is neither `python` nor `rust`, or the binary is
+            missing although `SIMRUN_LOCAL_SERVICE=rust` or `SIMRUN_HARNESS_BIN`
+            asks for it.
     """
-    which = os.environ.get(LOCAL_SERVICE_ENV) or "python"
+    which = os.environ.get(LOCAL_SERVICE_ENV) or ""
     if which == "python":
         return None
-    if which != "rust":
+    if which not in ("", "rust"):
         raise RuntimeError(f"{LOCAL_SERVICE_ENV} is neither python nor rust: {which!r}")
-    directory = os.environ.get(worker.HARNESS_BIN_ENV)
-    binary = Path(directory) / RUST_SERVICE if directory else None
+    directory = worker.harness_bin()
+    binary = directory / RUST_SERVICE if directory is not None else None
     if binary is None or not os.access(binary, os.X_OK):
+        if not which and not os.environ.get(worker.HARNESS_BIN_ENV):
+            return None  # no binaries: the python service
         raise RuntimeError(
-            f"{LOCAL_SERVICE_ENV}=rust needs the Rust binaries: "
-            f"{worker.HARNESS_BIN_ENV}={directory} has no {RUST_SERVICE}"
+            f"the Rust local service has no {RUST_SERVICE} "
+            f"({LOCAL_SERVICE_ENV}={which}, {worker.HARNESS_BIN_ENV}="
+            f"{os.environ.get(worker.HARNESS_BIN_ENV)}, the wheel "
+            f"{worker.BIN_DISTRIBUTION}: {worker.installed_bin()}); "
+            f"{LOCAL_SERVICE_ENV}=python runs the python service"
         )
     return binary
 

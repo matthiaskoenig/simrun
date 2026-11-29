@@ -69,7 +69,7 @@ def _plugin_wheel(tmp: Path) -> Path:
 def service_image(cluster: Cluster, tmp_path_factory: pytest.TempPathFactory) -> str:
     """The image of the service with the plugin, built once per session."""
     plugin = _plugin_wheel(tmp_path_factory.mktemp("plugin"))
-    return build_service_image(cluster.wheel, [plugin])
+    return build_service_image(cluster.wheel, cluster.bin_wheel, [plugin])
 
 
 def _free_port() -> int:
@@ -90,6 +90,8 @@ def container(service_image: str, cluster: Cluster, tmp_path: Path) -> Iterator[
         "tokens": "/etc/simrun/tokens.yaml",
         "owner": "mk",
         "simrun_wheel": f"/opt/simrun/{cluster.wheel.name}",
+        "simrun_bin_wheel": f"/opt/simrun/{cluster.bin_wheel.name}",
+        "harness_image": cluster.image,
         # a backend in memory: the image is tested, not the cluster
         "backend": "simrun.testing:FakeBackend",
         "default_image": cluster.image,
@@ -161,11 +163,17 @@ def test_the_image_has_uv_the_wheel_and_the_plugins(
         "from simrun.plugins import load_task_types\n"
         "print(json.dumps({'uv': shutil.which('uv'), 'version': simrun.__version__,"
         f" 'wheel': pathlib.Path('/opt/simrun/{cluster.wheel.name}').is_file(),"
+        f" 'bin_wheel': pathlib.Path('/opt/simrun/{cluster.bin_wheel.name}').is_file(),"
+        " 'binaries': {n: open(shutil.which(n), 'rb').read(4).hex() for n in"
+        " ('simrun-worker', 'simrun-merge', 'simrun-exec', 'simrun-local')},"
         " 'types': sorted(load_task_types())}))"
     )
     found = json.loads(_in_image(service_image, code))
     assert found["uv"] is not None
     assert found["wheel"] is True
+    assert found["bin_wheel"] is True
+    # the Rust binaries of simrun-bin, executables of ELF
+    assert set(found["binaries"].values()) == {b"\x7fELF".hex()}
     assert {"command", "demo.squares", "test.echo"} <= set(found["types"])
 
 
