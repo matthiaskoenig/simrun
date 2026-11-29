@@ -36,7 +36,7 @@ use crate::task_types::UnitsError;
 /// Seconds between two reads of a record while a route waits for its end.
 pub const WAIT_POLL_S: f64 = 0.2;
 /// The longest wait of `/runs/{id}/wait`.
-pub const WAIT_MAX_S: f64 = 300.0;
+pub const WAIT_MAX_S: i64 = 300;
 /// A snapshot younger than this is kept by a cleanup: a client may be submitting it.
 pub const SNAPSHOT_GRACE_S: f64 = 3600.0;
 /// The largest file list of `POST /snapshots/{name}/missing`, read into memory.
@@ -128,7 +128,12 @@ fn optional_str() -> Json {
 }
 
 fn optional_state() -> Json {
-    serde_json::json!({"anyOf": [{"enum": ["submitting", "queued", "running", "succeeded", "failed", "cancelled"], "type": "string"}, {"type": "null"}], "default": null})
+    // an enum of python, which pydantic refers to by its definition
+    serde_json::json!({
+        "anyOf": [{"$ref": "#/$defs/RunState"}, {"type": "null"}],
+        "default": null,
+        "$defs": {"RunState": {"enum": ["submitting", "queued", "running", "succeeded", "failed", "cancelled"], "title": "RunState", "type": "string"}},
+    })
 }
 
 fn filter_of(values: &[Option<Json>]) -> RunFilter {
@@ -1171,6 +1176,7 @@ pub(super) async fn wait(
             serde_json::json!({"type": "number", "minimum": 0, "maximum": WAIT_MAX_S, "default": 60.0}),
         )],
     )?;
+    // the bound as pydantic writes it in its message, `300`
     let timeout = values[0].as_ref().and_then(Json::as_f64).unwrap_or(60.0);
     let deadline = Instant::now() + Duration::from_secs_f64(timeout);
     loop {

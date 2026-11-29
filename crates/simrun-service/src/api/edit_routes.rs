@@ -22,7 +22,7 @@ use crate::edits::{
 };
 
 /// The longest long poll of the command of an edit session.
-pub const EDIT_POLL_MAX_S: f64 = 30.0;
+pub const EDIT_POLL_MAX_S: i64 = 30;
 /// The refusal of a request to a session whose command is not connected.
 pub const NOT_CONNECTED: &str = "the machine of the session is not connected";
 
