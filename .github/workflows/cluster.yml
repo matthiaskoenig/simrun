@@ -70,6 +70,8 @@ jobs:
       # tests, the binaries for the service (`simrun-serve`) and for the images
       # (`SIMRUN_WHEEL`, `build_wheel` of tests/cluster/k3d_cluster.py)
       run: |
+        # the data of the wheel (the web app) is not built here, maturin needs the directory
+        mkdir -p build/wheel-data
         uvx --from "maturin[zig]==1.16.0" maturin build --release --locked --zig \
           --compatibility manylinux_2_28 --out "$RUNNER_TEMP/wheel"
         wheel=$(ls "$RUNNER_TEMP"/wheel/simrun-*.whl)

@@ -57,7 +57,9 @@ mkdir -p build/service/plugins
 # a release: the wheel of PyPI for the platform of the nodes
 pip download --no-deps --only-binary=:all: --platform manylinux_2_28_x86_64 \
     --python-version 3.14 --dest build/service simrun==0.5.0
-# or a working tree: the wheel of its workspace
+# or a working tree: the wheel of its workspace (the image has the web app of web/,
+# the wheel need not; maturin needs the directory of its data)
+mkdir -p build/wheel-data
 uvx --from "maturin[zig]==1.16.0" maturin build --release --locked --zig \
     --compatibility manylinux_2_28 --out build/service
 uv export --frozen --no-dev --no-emit-project \

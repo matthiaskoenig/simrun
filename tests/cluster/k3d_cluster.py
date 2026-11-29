@@ -244,6 +244,8 @@ def build_wheel(out: Path) -> Path:
         wheel = out / Path(given).name
         shutil.copy2(given, wheel)
         return wheel
+    # the data of the wheel (the web app) is optional, maturin needs the directory
+    (REPO / "build" / "wheel-data").mkdir(parents=True, exist_ok=True)
     _run(
         "uvx",
         "--from",

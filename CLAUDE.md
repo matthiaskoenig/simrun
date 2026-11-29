@@ -19,7 +19,7 @@ cargo fmt --all && cargo clippy --workspace --all-targets -- -D warnings && carg
 cargo test --workspace --doc
 cargo build -p simrun && export SIMRUN_HARNESS_BIN=$PWD/target/debug   # the binaries of cargo instead of the ones of the environment
 cargo run -p simrun --bin simrun-abi -- check <module.wasm> --settings '{...}'   # the conformance kit of a unit module (docs/unit-abi.md)
-uvx --from "maturin[zig]==1.16.0" maturin build --release --locked --zig --compatibility manylinux_2_28 --out dist   # the wheel as the release builds it (docs/development.md#the-wheel-simrun)
+mkdir -p build/wheel-data && uvx --from "maturin[zig]==1.16.0" maturin build --release --locked --zig --compatibility manylinux_2_28 --out dist   # the wheel as the release builds it (maturin needs the directory of the data, the web app) (docs/development.md#the-wheel-simrun)
 
 # python tests: the package of the plugins, the deployment, the versions
 pytest                                             # in parallel with pytest-xdist (`-m 'not cluster'` of addopts)
