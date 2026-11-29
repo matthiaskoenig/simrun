@@ -40,8 +40,8 @@ docs/superpowers/
 # release
 frontend/node_modules/
 frontend/dist/
-# the WebAssembly module of the web app, built by `npm run wasm`
-frontend/src/wasm/pkg/
+# the tarball of the npm package simrun-core, `npm run package` in frontend/
+frontend/simrun-core-*.tgz
 src/simrun/web/
 
 # the local service of a project (`simrun serve --local`), in this checkout

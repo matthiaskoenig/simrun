@@ -11,7 +11,7 @@
  * the harness (`crates/simrun-exec/src/carrier/wasm.rs`, wasmtime), see
  * `docs/unit-abi.md`.
  */
-import { Errno, FsError, MemFs, normalize, type FileNode } from "./memfs";
+import { Errno, FsError, MemFs, normalize, type FileNode } from "./memfs.js";
 
 /** A preopened directory: the path a module sees and whether it may write. */
 export interface Preopen {

@@ -11,8 +11,8 @@
  * needs more than the memory per worker of its plan fails as a process killed
  * for its memory does.
  */
-import { MemFs } from "./memfs";
-import { Wasi, WasiExit, type Preopen } from "./wasi";
+import { MemFs } from "./memfs.js";
+import { Wasi, WasiExit, type Preopen } from "./wasi.js";
 
 /** The ABI of the unit modules. */
 export const UNIT_ABI = "simrun.unit/1";

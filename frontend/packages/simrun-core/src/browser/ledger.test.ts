@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { golden } from "../test/files.mjs";
-import { LedgerError, MemoryLedger } from "./ledger";
+import { golden } from "../../test/files.mjs";
+import { LedgerError, MemoryLedger } from "./ledger.js";
 
 interface Case {
   op: string;

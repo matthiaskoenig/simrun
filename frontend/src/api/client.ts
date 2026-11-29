@@ -1,40 +1,66 @@
 /**
  * The API of the service with the token of the session; a 401 ends the session.
  *
- * The types are those of the OpenAPI document of the service, `schema.d.ts`
- * (`npm run types`).
+ * The types are those of the OpenAPI document of the service, the
+ * `schema.d.ts` of the package simrun-core (`npm run types`).
  */
+import { submissionBody } from "simrun-core";
 import { auth } from "../auth";
 import { ApiError, request } from "./http";
-import type { components } from "./schema";
-import { submissionBody } from "../wasm/simrun";
 
 export { ApiError };
 
-type Schemas = components["schemas"];
-export type BackendView = Schemas["BackendView"];
-export type EditSession = Schemas["EditSession"];
-export type EstimateContext = Schemas["EstimateContext"];
-export type Identity = Schemas["Identity"];
-export type OutputFile = Schemas["OutputFile"];
-export type PodUsage = Schemas["PodUsage"];
-export type ResourceOverride = Schemas["ResourceOverride"];
-export type RunItem = Schemas["RunItem"];
-export type RunRecord = Schemas["RunRecord"];
-export type RunState = Schemas["RunState"];
-export type RunSummary = Schemas["RunSummary"];
-export type ServerUsage = Schemas["ServerUsage"];
-export type TaskProgress = Schemas["TaskProgress"];
-export type TaskEstimate = Schemas["TaskEstimate"];
-export type TaskSpec = Schemas["TaskSpec"];
-export type TaskState = Schemas["TaskState"];
-export type TaskTypeView = Schemas["TaskTypeView"];
-export type TreeState = Schemas["TreeState"];
-export type ValidationResult = Schemas["ValidationResult"];
-export type SourceProvenance = Schemas["SourceProvenance"];
-export type SplitMode = Schemas["SplitMode"];
-export type WorkerView = Schemas["WorkerView"];
-export type Workflow = Schemas["Workflow"];
+import type {
+  BackendView,
+  EditSession,
+  EstimateContext,
+  Identity,
+  OutputFile,
+  PodUsage,
+  ResourceOverride,
+  RunItem,
+  RunRecord,
+  RunState,
+  RunSummary,
+  ServerUsage,
+  TaskEstimate,
+  TaskProgress,
+  TaskSpec,
+  TaskState,
+  TaskTypeView,
+  TreeState,
+  SourceProvenance,
+  SplitMode,
+  ValidationResult,
+  WorkerView,
+  Workflow,
+} from "simrun-core";
+
+export type {
+  BackendView,
+  EditSession,
+  EstimateContext,
+  Identity,
+  OutputFile,
+  PodUsage,
+  ResourceOverride,
+  RunItem,
+  RunRecord,
+  RunState,
+  RunSummary,
+  ServerUsage,
+  TaskEstimate,
+  TaskProgress,
+  TaskSpec,
+  TaskState,
+  TaskTypeView,
+  TreeState,
+  SourceProvenance,
+  SplitMode,
+  ValidationResult,
+  WorkerView,
+  Workflow,
+};
 
 /** A request with the token of the session, which a 401 ends. */
 async function call(path: string, init?: RequestInit): Promise<Response> {

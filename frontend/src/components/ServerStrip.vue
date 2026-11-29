@@ -8,7 +8,7 @@
 <script setup lang="ts">
 import { computed } from "vue";
 import type { ServerUsage } from "../api/client";
-import type { CoreUse } from "../browser/executor";
+import type { CoreUse } from "simrun-core/browser/executor";
 import { formatCores, formatGb, serverLabel, shortRun } from "../lib/format";
 import AppIcon from "./AppIcon.vue";
 

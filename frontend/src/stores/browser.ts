@@ -1,26 +1,25 @@
 /**
- * The browser backend of the app (`src/browser/`): the runs of this browser
+ * The browser backend of the app (`simrun-core/browser` of the package
+ * simrun-core): the runs of this browser
  * beside the runs of the service, run in web workers of the page and kept in
  * the store of the browser (OPFS, in memory where it has none).
  *
  * The backend is made once, when the app first needs it, with the task types
  * of the service (`/task-types/manifests`), the host services of the page
- * (`src/browser/services.ts`) and the native entries it has a module for
- * (`demo.squares`, the example unit module of `npm run wasm`). Its runs are
+ * (`simrun-core/browser/services`) and the native entries it has a module for
+ * (`demo.squares`, the example unit module of the package). Its runs are
  * `RunItem`s of the list and `useBrowserRun` follows one, as `useRun` follows
  * a run of the service.
  */
+import { createCore, demoSquaresUrl, loadModule, pythonJson } from "simrun-core";
+import type { BrowserBackend, CoreUse } from "simrun-core/browser/executor";
+import type { PlanHost } from "simrun-core/browser/plans";
+import { services } from "simrun-core/browser/services";
 import { getCurrentScope, onScopeDispose, ref, shallowRef, watch, type Ref } from "vue";
 import { api, ApiError, type RunItem, type RunRecord, type TaskProgress, type WorkerView, type Workflow } from "../api/client";
 import { authorized } from "../api/http";
 import { auth } from "../auth";
-import type { BrowserBackend, CoreUse } from "../browser/executor";
-import type { PlanHost } from "../browser/plans";
-import type { WorkerLike } from "../browser/protocol";
-import { services } from "../browser/services";
 import { runProgress } from "../lib/progress";
-import { createCore, loadModule, pythonJson } from "../wasm/simrun";
-import squaresUrl from "../wasm/pkg/demo_squares.wasm?url";
 
 /** Whether this browser can run workflows: web workers and WebAssembly. */
 export const supported = typeof Worker !== "undefined" && typeof WebAssembly !== "undefined";
@@ -72,7 +71,7 @@ function item(record: RunRecord, backendRuns: BrowserBackend): RunItem {
 export function planHost(): PlanHost {
   return {
     services: services.names(),
-    natives: { "demo.squares": () => fetchBytes(squaresUrl) },
+    natives: { "demo.squares": () => fetchBytes(demoSquaresUrl.href) },
     fetchModule: (type, module) =>
       fetchBytes(/^https?:\/\//.test(module) ? module : `/task-types/${encodeURIComponent(type)}/modules/${module.split("/").map(encodeURIComponent).join("/")}`),
   };
@@ -82,7 +81,11 @@ export function planHost(): PlanHost {
 export function browserBackend(): Promise<BrowserBackend> {
   backend ??= (async () => {
     // the backend is a chunk of its own, loaded with the first run of the browser it shows
-    const [{ BrowserBackend }, { MemoryStore, OpfsStore }] = await Promise.all([import("../browser/executor"), import("../browser/store")]);
+    const [{ BrowserBackend }, { MemoryStore, OpfsStore }, { createUnitWorker }] = await Promise.all([
+      import("simrun-core/browser/executor"),
+      import("simrun-core/browser/store"),
+      import("simrun-core/browser/worker"),
+    ]);
     const store = (await OpfsStore.open()) ?? new MemoryStore();
     let core: ReturnType<typeof createCore> | null = null;
     const made = new BrowserBackend({
@@ -97,7 +100,7 @@ export function browserBackend(): Promise<BrowserBackend> {
       services,
       natives: planHost().natives,
       fetchModule: planHost().fetchModule,
-      createWorker: () => new Worker(new URL("../browser/unit.worker.ts", import.meta.url), { type: "module", name: "simrun unit" }) as unknown as WorkerLike,
+      createWorker: createUnitWorker,
       node: browserNode(),
       identity: () => auth.identity.value,
     });
@@ -217,13 +220,13 @@ export const browserRuns = {
   async download(id: string): Promise<void> {
     const b = await browserBackend();
     const record = b.record(id);
-    const { zip } = await import("../browser/archive");
+    const { zip } = await import("simrun-core/browser/archive");
     save(zip(await b.files(id)), `${record?.workflow.name ?? "run"}-${id}.zip`, "application/zip");
   },
   /** Uploads a run which is over to the service, where it is one of its runs. */
   async upload(id: string): Promise<void> {
     const b = await browserBackend();
-    const { tar } = await import("../browser/archive");
+    const { tar } = await import("simrun-core/browser/archive");
     const files = await b.files(id);
     // the ledger of a task has its directories of pending and claimed units, empty once it is complete
     const ledgers = files.filter((f) => /^tasks\/[^/]+\/units\/size$/.test(f.path)).flatMap((f) => [f.path.replace(/size$/, "pending"), f.path.replace(/size$/, "claimed")]);

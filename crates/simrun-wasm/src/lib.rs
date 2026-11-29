@@ -17,7 +17,7 @@
 //! JSON.parse(simrun.browserTasks(JSON.stringify({workflow, services, natives})));
 //! ```
 //!
-//! The browser backend of the web app (`frontend/src/browser/`) asks the core
+//! The browser backend of the web app (`frontend/packages/simrun-core/src/browser/`) asks the core
 //! which implementation of a task runs in the page ([`browser`]) and writes the
 //! summaries, reports and progress lines with [`python_json`], as the local
 //! service writes them.

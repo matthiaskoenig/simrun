@@ -2,9 +2,9 @@
 // `npm run wasm` (demo.squares of crates/simrun-unit-example), the checks of
 // the conformance kit (`simrun-abi check`) which a host relies on.
 import { describe, expect, it, vi } from "vitest";
-import { unitModuleBytes } from "../test/files.mjs";
-import { MemFs } from "./memfs";
-import { UnitBroken, UnitInstance, limitMemory, unknownImports, type UnitResponse } from "./unit";
+import { unitModuleBytes } from "../../test/files.mjs";
+import { MemFs } from "./memfs.js";
+import { UnitBroken, UnitInstance, limitMemory, unknownImports, type UnitResponse } from "./unit.js";
 
 const bytes = unitModuleBytes();
 const module = new WebAssembly.Module(bytes);

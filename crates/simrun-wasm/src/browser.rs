@@ -6,7 +6,7 @@
 //!
 //! The executor itself (web workers, the WASI host of the unit modules, the
 //! ledger in memory, the store in OPFS) is the TypeScript of
-//! `frontend/src/browser/`; the choice of the implementations and the formats
+//! `frontend/packages/simrun-core/src/browser/`; the choice of the implementations and the formats
 //! of the numbers are here, so that they are those of the other backends.
 
 use serde::Deserialize;

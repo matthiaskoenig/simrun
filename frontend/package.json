@@ -8,19 +8,21 @@
     "node": ">=24"
   },
   "scripts": {
-    "wasm": "node scripts/wasm.mjs",
+    "wasm": "npm run wasm --workspace simrun-core",
     "dev": "npm run wasm && vite",
     "build": "npm run wasm && vue-tsc --noEmit && vite build",
     "preview": "vite preview",
     "test": "npm run wasm && vitest run",
-    "typecheck": "npm run wasm && vue-tsc --noEmit && vue-tsc --noEmit -p tsconfig.node.json",
-    "types": "openapi-typescript src/api/openapi.json -o src/api/schema.d.ts"
+    "typecheck": "npm run wasm && vue-tsc --noEmit && vue-tsc --noEmit -p tsconfig.node.json && tsc --noEmit -p packages/simrun-core/tsconfig.json",
+    "types": "openapi-typescript src/api/openapi.json -o packages/simrun-core/src/schema.d.ts",
+    "package": "npm pack --workspace simrun-core --pack-destination ."
   },
   "dependencies": {
     "@vue-flow/background": "^1.3.2",
     "@vue-flow/controls": "^1.1.3",
     "@vue-flow/core": "^1.48.2",
     "@vue-flow/minimap": "^1.5.4",
+    "simrun-core": "*",
     "vue": "^3.5.45",
     "vue-router": "^5.4.0"
   },
@@ -45,5 +47,8 @@
   },
   "allowScripts": {
     "vue-demi": false
-  }
+  },
+  "workspaces": [
+    "packages/simrun-core"
+  ]
 }

@@ -11,7 +11,7 @@
  */
 import { computed, ref, shallowRef, watch, type ComputedRef, type Ref } from "vue";
 import { api, type BackendView, type Workflow } from "../api/client";
-import { services } from "../browser/services";
+import { services } from "simrun-core/browser/services";
 import { browserRuns, supported } from "./browser";
 
 /** A place to run a workflow. */

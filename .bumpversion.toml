@@ -107,3 +107,20 @@ replace = "simrun_bin-{new_version}-py3-none-"
 filename = "./docs/deployment.md"
 search = "simrun-bin=={current_version}"
 replace = "simrun-bin=={new_version}"
+
+# the npm package simrun-core (the core and the browser backend of the web app),
+# released with simrun at its version, and its entry in the lock of the web app
+# (`tests/test_version.py`)
+[[tool.bumpversion.files]]
+filename = "./frontend/packages/simrun-core/package.json"
+search = '"version": "{current_version}"'
+replace = '"version": "{new_version}"'
+
+[[tool.bumpversion.files]]
+filename = "./frontend/package-lock.json"
+search = """
+    "packages/simrun-core": {{
+      "version": "{current_version}","""
+replace = """
+    "packages/simrun-core": {{
+      "version": "{new_version}","""

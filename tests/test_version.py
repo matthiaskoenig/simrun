@@ -1,3 +1,4 @@
+import json
 import re
 import tomllib
 from pathlib import Path
@@ -46,3 +47,25 @@ def test_simrun_bin_has_the_version_of_simrun():
         packages = tomllib.loads((ROOT / lock).read_text())["package"]
         (locked,) = [p["version"] for p in packages if p["name"] == "simrun-bin"]
         assert locked == version, lock
+
+
+def test_the_npm_package_has_the_version_of_simrun():
+    """simrun-core on npm is released with simrun, at its version."""
+    version = simrun.__version__
+    package = json.loads(
+        (ROOT / "frontend/packages/simrun-core/package.json").read_text()
+    )
+    assert package["name"] == "simrun-core"
+    assert package["version"] == version
+    lock = json.loads((ROOT / "frontend/package-lock.json").read_text())
+    assert lock["packages"]["packages/simrun-core"]["version"] == version
+    assert lock["packages"]["node_modules/simrun-core"] == {
+        "resolved": "packages/simrun-core",
+        "link": True,
+    }
+    config = (ROOT / ".bumpversion.toml").read_text()
+    for name in (
+        "frontend/packages/simrun-core/package.json",
+        "frontend/package-lock.json",
+    ):
+        assert f'filename = "./{name}"' in config, name

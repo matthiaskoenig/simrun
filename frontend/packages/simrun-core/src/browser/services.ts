@@ -7,7 +7,7 @@
  * itself. A page registers more, e.g. sbmlsim-core its simulations:
  *
  * ```ts
- * import { services } from "./browser/services";
+ * import { services } from "./browser/services.js";
  * services.register("sbmlsim.simulation/1", async (requests) => requests.map(simulate));
  * ```
  *

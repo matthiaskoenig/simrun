@@ -1,10 +1,12 @@
-// Builds the WebAssembly modules of the web app into src/wasm/pkg, which is
-// gitignored and bundled by vite into dist/: simrun-wasm of the Rust workspace
+// Builds the WebAssembly modules of the package simrun-core into src/pkg, which
+// is gitignored, bundled by vite into the dist/ of the web app and copied into
+// the dist/ of the package by scripts/build.mjs: simrun-wasm of the Rust workspace
 // (crates/simrun-wasm) with its bindings for the browser (`wasm-bindgen
 // --target web`), and the example unit module (crates/simrun-unit-example,
 // `wasm32-wasip1`), the native entry `demo.squares` of the browser backend,
 // which the page fetches only when a run needs it. `npm run dev`, `build`,
-// `test` and `typecheck` run it first; cargo builds only what changed.
+// `test` and `typecheck` of the web app run it first; cargo builds only what
+// changed, into CARGO_TARGET_DIR or the target/ of the workspace.
 //
 // It needs the toolchain of rust-toolchain.toml and the wasm-bindgen CLI of the
 // version of Cargo.lock:
@@ -12,13 +14,15 @@
 //   cargo install wasm-bindgen-cli --version <the version of Cargo.lock> --locked
 import { execFileSync } from "node:child_process";
 import { copyFileSync, mkdirSync, readFileSync, statSync } from "node:fs";
+import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { gzipSync } from "node:zlib";
 
-const root = fileURLToPath(new URL("../..", import.meta.url));
-const out = fileURLToPath(new URL("../src/wasm/pkg", import.meta.url));
-const wasm = `${root}target/wasm32-unknown-unknown/wasm/simrun_wasm.wasm`;
-const unit = `${root}target/wasm32-wasip1/unit/simrun_unit_example.wasm`;
+const root = fileURLToPath(new URL("../../../../", import.meta.url));
+const out = fileURLToPath(new URL("../src/pkg", import.meta.url));
+const target = process.env.CARGO_TARGET_DIR ? resolve(root, process.env.CARGO_TARGET_DIR) : `${root}target`;
+const wasm = `${target}/wasm32-unknown-unknown/wasm/simrun_wasm.wasm`;
+const unit = `${target}/wasm32-wasip1/unit/simrun_unit_example.wasm`;
 // the modules of the browser, the core after the name section is removed; a
 // change which grows one past its budget is a decision, not an accident
 const BUDGET_BYTES = 1_250_000;
@@ -33,7 +37,7 @@ function run(command, args) {
   try {
     return execFileSync(command, args, { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "inherit"] });
   } catch (error) {
-    if (error.code === "ENOENT") fail(`${command} is not installed, see frontend/scripts/wasm.mjs`);
+    if (error.code === "ENOENT") fail(`${command} is not installed, see frontend/packages/simrun-core/scripts/wasm.mjs`);
     fail(`${command} ${args.join(" ")} failed`);
   }
 }

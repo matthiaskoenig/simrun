@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, it } from "vitest";
-import type { Workflow } from "../api/client";
-import { estimateGolden, loadTheModule, typedText, workflowGoldens, yamlGoldens } from "../test/wasm";
-import { createCore, type Core } from "./simrun";
+import type { Workflow } from "./types.js";
+import { estimateGolden, loadTheModule, typedText, workflowGoldens, yamlGoldens } from "../test/wasm.js";
+import { createCore, type Core } from "./core.js";
 
 // the core answers as the service: the goldens of the python implementation
 // through the module and its typed wrapper, as the Editor calls them
