@@ -478,7 +478,7 @@ fn service_lock(directory: &Path) -> Result<Flock<File>, LocalError> {
     })
 }
 
-async fn shutdown_signal(mut stop: tokio::sync::watch::Receiver<bool>) {
+pub(crate) async fn shutdown_signal(mut stop: tokio::sync::watch::Receiver<bool>) {
     use tokio::signal::unix::{SignalKind, signal};
     let mut term = signal(SignalKind::terminate()).expect("SIGTERM can be handled");
     let mut int = signal(SignalKind::interrupt()).expect("SIGINT can be handled");
@@ -493,7 +493,11 @@ async fn shutdown_signal(mut stop: tokio::sync::watch::Receiver<bool>) {
 
 /// Run the controller: recover, then reconcile every `poll_s` seconds or when
 /// the backend wakes it, until `running` is false.
-fn control(engine: &Arc<dyn Engine>, poll_s: f64, running: &std::sync::atomic::AtomicBool) {
+pub(crate) fn control(
+    engine: &Arc<dyn Engine>,
+    poll_s: f64,
+    running: &std::sync::atomic::AtomicBool,
+) {
     use std::sync::atomic::Ordering;
     let mut recovered = false;
     while running.load(Ordering::SeqCst) {

@@ -8,6 +8,7 @@ pub const SIMRUN_VERSION: &str = "0.4.1";
 
 pub mod api;
 pub mod auth;
+pub mod cluster;
 pub mod compare;
 pub mod controller;
 pub mod edits;

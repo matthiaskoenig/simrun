@@ -11,14 +11,24 @@ publish = false
 
 [dependencies]
 base64.workspace = true
+futures-util.workspace = true
 indexmap.workspace = true
+k8s-openapi.workspace = true
+kube.workspace = true
+log.workspace = true
+serde.workspace = true
 regex.workspace = true
 serde_json.workspace = true
 sha2.workspace = true
 simrun-core.workspace = true
 thiserror.workspace = true
+tokio.workspace = true
+ureq.workspace = true
 
 [dev-dependencies]
+http.workspace = true
+http-body-util.workspace = true
+tower.workspace = true
 serde.workspace = true
 tempfile.workspace = true
 

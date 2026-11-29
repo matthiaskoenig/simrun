@@ -40,4 +40,7 @@ RUN if ls /tmp/plugins/*.whl > /dev/null 2>&1; then \
     && rm -rf /tmp/plugins /tmp/constraints.txt
 COPY web/ /opt/simrun/web/
 EXPOSE 8000
-CMD ["uvicorn", "--factory", "simrun.service.app:serve", "--host", "0.0.0.0", "--port", "8000", "--timeout-graceful-shutdown", "5"]
+# the python service (uvicorn) by default; SIMRUN_SERVICE=rust runs the Rust one,
+# simrun-serve of simrun-bin, with the python of the image for its python plugins
+ENV SIMRUN_SERVICE=python
+CMD ["sh", "-c", "if [ \"$SIMRUN_SERVICE\" = rust ]; then exec simrun-serve --host 0.0.0.0 --port 8000 --python /opt/venv/bin/python; else exec uvicorn --factory simrun.service.app:serve --host 0.0.0.0 --port 8000 --timeout-graceful-shutdown 5; fi"]

@@ -16,11 +16,16 @@ of the cluster is `.tools/kubeconfig`, so no context of the user is touched.
 """
 
 import os
+import socket
+import subprocess
+import sys
+import time
 from collections.abc import Callable, Generator, Iterator
 from contextlib import AbstractContextManager, contextmanager
 from pathlib import Path
 from typing import Any
 
+import httpx
 import pytest
 import yaml
 from fastapi.testclient import TestClient
@@ -39,11 +44,13 @@ from k3d_cluster import (
     download_tools,
     enabled,
     mirror_uv_image,
+    rust_service,
 )
 from kubernetes import config as kube_config
 
+from simrun import worker
 from simrun.config import ClusterConfig
-from simrun.plugins import TaskType
+from simrun.plugins import ENTRY_POINT_GROUP, TaskType
 from simrun.service.app import ServiceSettings, create_app
 from simrun.service.argo_backend import ArgoBackend
 from simrun.testing import TOKENS
@@ -104,12 +111,97 @@ def service_factory(
         settings = ServiceSettings(**{**values, **kw})
         backend = ArgoBackend(cluster.config, cluster.api)
         try:
-            with TestClient(create_app(settings, backend, types)) as http:
-                yield Service(http, cluster, settings)
+            if rust_service():
+                with _rust_service(settings, types, tmp_path) as http:
+                    yield Service(http, cluster, settings, backend)
+            else:
+                with TestClient(create_app(settings, backend, types)) as http:
+                    backend = http.app.state.backend  # ty: ignore[unresolved-attribute]
+                    yield Service(http, cluster, settings, backend)
         finally:
             cluster.clean()
 
     return factory
+
+
+def _entry_points(types: dict[str, TaskType], site: Path) -> None:
+    """A distribution in `site` whose entry points are the task types, so the python
+    of the Rust service finds them as installed plugins."""
+    lines = [f"[{ENTRY_POINT_GROUP}]"]
+    for name, task_type in types.items():
+        found = next(
+            f"{module.__name__}:{attr}"
+            for module in list(sys.modules.values())
+            for attr, value in list(vars(module).items())
+            if value is task_type
+        )
+        lines.append(f"{name} = {found}")
+    info = site / "simrun_test_types-0.0.dist-info"
+    info.mkdir(parents=True)
+    (info / "METADATA").write_text(
+        "Metadata-Version: 2.1\nName: simrun-test-types\nVersion: 0.0\n"
+    )
+    (info / "entry_points.txt").write_text("\n".join(lines) + "\n")
+
+
+@contextmanager
+def _rust_service(
+    settings: ServiceSettings, types: dict[str, TaskType] | None, tmp: Path
+) -> Generator[httpx.Client]:
+    """The Rust service `simrun-serve` of the settings, on a free port of this host.
+
+    The task types given are found by the python of the service as plugins: their
+    modules on its `PYTHONPATH`, their entry points in a distribution of their own.
+    """
+    binaries = worker.harness_bin()
+    assert binaries is not None, "the Rust service needs the binaries of simrun-bin"
+    config = tmp / "settings.yaml"
+    config.write_text(yaml.safe_dump(settings.model_dump(mode="json")))
+    env = os.environ | {
+        "SIMRUN_CONFIG": str(config),
+        "KUBECONFIG": str(KUBECONFIG),
+        worker.HARNESS_BIN_ENV: str(binaries),
+    }
+    if types is not None:
+        site = tmp / "site"
+        _entry_points(types, site)
+        env["PYTHONPATH"] = os.pathsep.join([str(site), *sys.path[1:]])
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1", 0))
+        port = sock.getsockname()[1]
+    log = (tmp / "service.log").open("wb")
+    process = subprocess.Popen(
+        [
+            str(binaries / "simrun-serve"),
+            *("--host", "127.0.0.1", "--port", str(port)),
+            *("--python", sys.executable),
+        ],
+        env=env,
+        stdout=log,
+        stderr=subprocess.STDOUT,
+    )
+    http = httpx.Client(base_url=f"http://127.0.0.1:{port}", timeout=120)
+    try:
+        deadline = time.monotonic() + 60
+        while True:
+            assert process.poll() is None, (tmp / "service.log").read_text()
+            try:
+                http.get("/runs")
+                break
+            except httpx.TransportError:
+                assert time.monotonic() < deadline, (tmp / "service.log").read_text()
+                time.sleep(0.2)
+        yield http
+    finally:
+        http.close()
+        process.terminate()
+        try:
+            process.wait(30)
+        except subprocess.TimeoutExpired:
+            process.kill()
+            process.wait()
+        log.close()
+        print((tmp / "service.log").read_text()[-20000:])
 
 
 @pytest.fixture

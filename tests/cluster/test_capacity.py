@@ -74,7 +74,7 @@ def daemonset(service: Service) -> Iterator[None]:
 
 
 def _memory(service: Service) -> dict[str, float]:
-    backend = service.http.app.state.backend  # ty: ignore[unresolved-attribute]
+    backend = service.backend
     return {n.name: n.memory_gb for n in backend.nodes()}
 
 

@@ -18,6 +18,7 @@
 //! server is no part of them.
 
 pub mod build;
+pub mod kube;
 pub mod nodes;
 mod py;
 pub mod quantity;

@@ -19,7 +19,12 @@ permissions:
 
 jobs:
   cluster:
-    name: cluster
+    # the tests against the python service and against the Rust one (simrun-serve)
+    name: cluster (${{ matrix.service }})
+    strategy:
+      fail-fast: false
+      matrix:
+        service: [python, rust]
     # a pull request without the label skips the job; adding another label to
     # a pull request with the label does not run it again
     if: >-
@@ -31,7 +36,7 @@ jobs:
     concurrency:
       # a newer push to a pull request supersedes its running cluster tests;
       # a push to develop and a release are groups of their own
-      group: cluster-${{ github.event.pull_request.number || github.run_id }}
+      group: cluster-${{ matrix.service }}-${{ github.event.pull_request.number || github.run_id }}
       cancel-in-progress: true
     steps:
     - uses: actions/checkout@v7
@@ -81,6 +86,7 @@ jobs:
       env:
         SIMRUN_K3D: "1"
         SIMRUN_K3D_KEEP: "1"
+        SIMRUN_K3D_SERVICE: ${{ matrix.service }}
       run: uv run --no-sync pytest -m cluster tests/cluster --durations=0
     - name: Describe the cluster after a failure
       if: failure()
