@@ -83,6 +83,14 @@ pub const UV_CACHE: &str = "/root/.cache/uv";
 pub const HARNESS_DIR: &str = "/opt/simrun";
 /// A requirement locked from a git repository, e.g. `pkpdsim @ git+https://...`.
 const GIT_REQUIREMENT: &str = "@ git+";
+/// A requirement of an index beside the first one (`uv export --emit-index-url`).
+const EXTRA_INDEX: &str = "--extra-index-url ";
+/// The strategy of the install with an extra index: uv takes a package from the first
+/// index which has it, the extra indexes first, so a package of `PyPI` which an extra
+/// index also has would be refused at its pinned version; every requirement is pinned
+/// with its hashes, so the version is looked for on every index without the risk of a
+/// substitute.
+const INDEX_STRATEGY: &str = "--index-strategy unsafe-best-match ";
 
 /// Why an environment cannot be resolved.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
@@ -635,6 +643,8 @@ pub fn resolve_environment(
         "--no-default-groups",
         "--no-header",
         "--no-annotate",
+        // the indexes of the lock, e.g. one of develop builds beside PyPI
+        "--emit-index-url",
         "--python",
         python,
     ]);
@@ -717,6 +727,11 @@ pub fn dockerfile(
             packages.join(" ")
         )
     };
+    let strategy = if env.requirements.lines().any(|l| l.starts_with(EXTRA_INDEX)) {
+        INDEX_STRATEGY
+    } else {
+        ""
+    };
     let uv_run =
         format!("RUN --mount=type=cache,id=simrun-uv,target={UV_CACHE} UV_CACHE_DIR={UV_CACHE}");
     format!(
@@ -728,8 +743,8 @@ pub fn dockerfile(
          RUN cat > /tmp/requirements.txt <<'SIMRUN_REQUIREMENTS'\n\
          {requirements}\n\
          SIMRUN_REQUIREMENTS\n\
-         {uv_run} uv pip install --no-deps --compile-bytecode -r /tmp/requirements.txt && rm \
-         /tmp/requirements.txt\n\
+         {uv_run} uv pip install --no-deps --compile-bytecode {strategy}-r \
+         /tmp/requirements.txt && rm /tmp/requirements.txt\n\
          COPY --from={harness_image} {HARNESS_DIR}/{wheel} {HARNESS_DIR}/{bin_wheel} /tmp/\n\
          {uv_run} uv pip install --no-deps --compile-bytecode /tmp/{wheel} /tmp/{bin_wheel} && \
          rm /tmp/{wheel} /tmp/{bin_wheel}\n",

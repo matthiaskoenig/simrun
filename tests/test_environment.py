@@ -410,6 +410,34 @@ def test_dockerfile_installs_git_for_a_git_dependency(tmp_path: Path) -> None:
     )
 
 
+def test_the_requirements_name_their_indexes(tmp_path: Path) -> None:
+    # a lock with a package of another index, e.g. the develop builds of
+    # libroadrunner which sbmlsim takes from its own index, installs from it
+    store, model, libs = _make(tmp_path, [])
+    env = _resolve(store, model, libs)
+    assert env.requirements.startswith("--index-url https://pypi.org/simple\n")
+
+    def install(requirements: str) -> str:
+        text = dockerfile(
+            dataclasses.replace(env, requirements=requirements),
+            "reg:5000/uv:1",
+            "w.whl",
+            bin_wheel=BIN,
+            harness_image=HARNESS,
+        )
+        return next(
+            line for line in text.splitlines() if "/tmp/requirements.txt &&" in line
+        )
+
+    assert "--index-strategy" not in install(env.requirements)
+    extra = env.requirements.replace(
+        "\n", "\n--extra-index-url https://example.org/simple/\n", 1
+    )
+    assert "--index-strategy unsafe-best-match -r /tmp/requirements.txt" in install(
+        extra
+    )
+
+
 def test_dockerfile_compiles_bytecode_and_caches_the_downloads(tmp_path: Path) -> None:
     # a pod imports from bytecode compiled in the image, not compiled anew in every
     # pod (about 20 s for the scientific stack); the wheels uv downloads stay in a
