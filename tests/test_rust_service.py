@@ -147,6 +147,13 @@ def _answer(response: httpx.Response) -> Any:
 Compare = Callable[[Any], Any]
 
 
+def _runs(runs: Any) -> Any:
+    """The runs of `GET /runs` by their names: both services list them by id, and the
+    ids of runs of one second differ by a random part, so their order is the order of
+    the random parts."""
+    return sorted(runs, key=lambda r: r["id"]) if isinstance(runs, list) else runs
+
+
 def _same(
     pair: tuple[Running, Running],
     method: str,
@@ -246,7 +253,7 @@ def test_the_read_models_and_the_refusals(services: tuple[Running, Running]) -> 
     _same(pair, "GET", "/nope")
     _same(pair, "PUT", "/runs")
     _same(pair, "POST", "/compare", json={"runs": ["nope"]})
-    _same(pair, "GET", "/runs")
+    _same(pair, "GET", "/runs", compare=_runs)
     _same(pair, "GET", "/usage")
     _same(pair, "GET", "/edits")
     _same(pair, "GET", "/edits/nope")
@@ -343,7 +350,7 @@ def test_runs_from_their_submission_to_their_end(
         json={"older_than_days": 0, "failed_only": True, "dry_run": True},
     )
     _same(pair, "DELETE", "/runs/<run-1>", compare=lambda r: {**r, "bytes_freed": None})
-    _same(pair, "GET", "/runs")
+    _same(pair, "GET", "/runs", compare=_runs)
     _same(pair, "GET", "/usage", compare=lambda u: sorted(u["runs"]))
 
 
@@ -417,14 +424,14 @@ def test_the_browser_backend(services: tuple[Running, Running]) -> None:
         headers=tar,
     )
     _same(pair, "POST", "/runs/import", content=run_archive(files), token=False)
-    _same(pair, "GET", "/runs")
+    _same(pair, "GET", "/runs", compare=_runs)
     # the import, and the routes which serve the run
     _same(pair, "POST", "/runs/import", content=run_archive(files), headers=tar)
     _same(pair, "POST", "/runs/import", content=run_archive(files), headers=tar)
     record = _same(pair, "GET", "/runs/<run-0>")[0]
     assert record["backend_name"] is None
     assert record["submitted_by"] == _same(pair, "GET", "/me")[0]["name"]
-    _same(pair, "GET", "/runs")
+    _same(pair, "GET", "/runs", compare=_runs)
     _same(pair, "GET", "/runs?state=succeeded&group=browser")
     _same(pair, "GET", "/runs/<run-0>/wait?timeout=0")
     _same(pair, "GET", "/runs/<run-0>/progress")
@@ -444,4 +451,4 @@ def test_the_browser_backend(services: tuple[Running, Running]) -> None:
     time.sleep(1.5)
     assert _same(pair, "GET", "/runs/<run-0>")[0] == record
     _same(pair, "DELETE", "/runs/<run-0>", compare=lambda r: {**r, "bytes_freed": None})
-    _same(pair, "GET", "/runs")
+    _same(pair, "GET", "/runs", compare=_runs)
