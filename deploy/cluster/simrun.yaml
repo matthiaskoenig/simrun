@@ -82,10 +82,10 @@ data:
     db: /var/lib/simrun/resources.sqlite
     tokens: /etc/simrun/tokens/tokens.yaml
     owner: mk
-    simrun_wheel: /opt/simrun/simrun-0.4.0-py3-none-any.whl
-    simrun_bin_wheel: /opt/simrun/simrun_bin-0.4.0-py3-none-manylinux_2_28_x86_64.whl
+    simrun_wheel: /opt/simrun/simrun-0.4.1-py3-none-any.whl
+    simrun_bin_wheel: /opt/simrun/simrun_bin-0.4.1-py3-none-manylinux_2_28_x86_64.whl
     # the image the builds of the environments copy the two wheels from
-    harness_image: registry.cluster.internal:5000/simrun-service:0.4.0
+    harness_image: registry.cluster.internal:5000/simrun-service:0.4.1
     backend: simrun.service.argo_backend:backend
     web: /opt/simrun/web
     cluster:
@@ -159,7 +159,7 @@ spec:
         - name: simrun
           # built from deploy/service/Dockerfile, see "The service image" in
           # docs/deployment.md
-          image: registry.cluster.internal:5000/simrun-service:0.4.0
+          image: registry.cluster.internal:5000/simrun-service:0.4.1
           command:
             - uvicorn
             - --factory

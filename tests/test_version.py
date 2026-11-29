@@ -33,7 +33,8 @@ def test_simrun_bin_has_the_version_of_simrun():
     """The wheel of the Rust binaries is released with simrun, at its version."""
     version = simrun.__version__
     project = tomllib.loads((ROOT / "pyproject.toml").read_text())["project"]
-    assert f"simrun-bin=={version}" in project["dependencies"]
+    # built for linux only, see the marker
+    assert f"simrun-bin=={version}; sys_platform == 'linux'" in project["dependencies"]
     bin_project = tomllib.loads((ROOT / "crates/simrun-bin/pyproject.toml").read_text())
     assert bin_project["project"]["version"] == version
     crate = tomllib.loads((ROOT / "crates/simrun-bin/Cargo.toml").read_text())
