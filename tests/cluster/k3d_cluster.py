@@ -15,6 +15,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+import httpx
 import pytest
 from fastapi.testclient import TestClient
 from kubernetes import client
@@ -59,6 +60,19 @@ TERMINAL = ("succeeded", "failed", "cancelled")
 UV_SOURCE = f"ghcr.io/{DEFAULT_BASE_IMAGE}"
 UV_MIRROR = DEFAULT_BASE_IMAGE.partition("@")[0]
 SERVER = f"k3d-{CLUSTER}-server-0"
+
+
+SERVICE_ENV = "SIMRUN_K3D_SERVICE"
+"""`rust` runs the tests against the Rust service, `python` (the default) the python
+one."""
+
+
+def rust_service() -> bool:
+    """Whether the tests run against the Rust service (`SIMRUN_K3D_SERVICE=rust`)."""
+    value = os.environ.get(SERVICE_ENV, "python")
+    if value not in ("python", "rust"):
+        raise ValueError(f"{SERVICE_ENV} is python or rust, not {value!r}")
+    return value == "rust"
 
 
 def enabled() -> bool:
@@ -489,14 +503,25 @@ class Cluster:
 
 
 class Service:
-    """The service of a test, in its process, and helpers of the tests."""
+    """The service of a test and helpers of the tests.
+
+    The python service runs in the process of the tests (`TestClient`), the Rust
+    one (`SIMRUN_K3D_SERVICE=rust`) as the binary `simrun-serve` (`httpx.Client`);
+    `backend` is the backend of the service in the process, or a python
+    `ArgoBackend` of the cluster beside the Rust service.
+    """
 
     def __init__(
-        self, http: TestClient, cluster: Cluster, settings: ServiceSettings
+        self,
+        http: TestClient | httpx.Client,
+        cluster: Cluster,
+        settings: ServiceSettings,
+        backend: Any,
     ) -> None:
         self.http = http
         self.cluster = cluster
         self.settings = settings
+        self.backend = backend
 
     @staticmethod
     def workflow(**settings: Any) -> dict[str, Any]:

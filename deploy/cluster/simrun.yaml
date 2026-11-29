@@ -173,6 +173,9 @@ spec:
           env:
             - name: SIMRUN_CONFIG
               value: /etc/simrun/settings.yaml
+            # the python service; `rust` runs the Rust one (simrun-serve) of the image
+            - name: SIMRUN_SERVICE
+              value: python
           ports:
             - containerPort: 8000
               name: http

@@ -22,11 +22,18 @@ The tests of the service run the API with an in-memory backend (`simrun.testing.
 ```bash
 SIMRUN_K3D=1 uv run pytest -m cluster tests/cluster
 SIMRUN_K3D=1 SIMRUN_K3D_KEEP=1 uv run pytest -m cluster tests/cluster  # keep the cluster
+SIMRUN_K3D=1 SIMRUN_K3D_SERVICE=rust uv run pytest -m cluster tests/cluster  # against the Rust service
 ```
 
 They need docker, node 24 (the web app of the image of the service), the Rust toolchain of `rust-toolchain.toml` (the wheel `simrun-bin` of the images, built with maturin and zig, `uvx` downloads them; `SIMRUN_BIN_WHEEL` names a wheel built before), about 20 GiB of free disk and the network (the images of k3s, Kueue, Argo, BuildKit, `python:3.14-slim-trixie` and the uv base image). The session downloads k3d and kubectl into `.tools/bin`, creates the k3d cluster `simrun-test` (one server with the infrastructure; three agents of 6 GiB labelled `simrun/worker=true`) with the registry `k3d-simrun-registry:5000` (`localhost:5000` from the host), writes its kubeconfig to `.tools/kubeconfig` (the contexts of the user are not touched), applies `deploy/k3d`, builds the image of the runs without sources from the working tree (`tests/cluster/Dockerfile`: the wheels of simrun and of its Rust binaries, so the pods run the Rust harness) and pushes it, and copies the base image of the images of environments (`ClusterConfig.base_image`, from `ghcr.io/astral-sh/uv`) into the registry with its digest.
 
-Each test runs the service in its process with an `ArgoBackend` and the store `.tools/k3d/store`, which k3d mounts into every node:
+Each test runs the service in its process with an `ArgoBackend` and the store `.tools/k3d/store`, which k3d mounts into every node. With `SIMRUN_K3D_SERVICE=rust` the same tests run against the Rust service instead: `simrun-serve` of the binaries (`SIMRUN_HARNESS_BIN` or the installed wheel) as a process of its own with the settings of the test in a file, the kubeconfig of the cluster and the python of the tests for the python task types (the types a test gives are found by it as an installed plugin, a distribution of their entry points on its `PYTHONPATH`); what a test asks the backend itself (the capacity of the nodes, a build) it asks a python `ArgoBackend` of the cluster then. The job `cluster` of continuous integration runs both, `cluster (python)` and `cluster (rust)`.
+
+| `SIMRUN_K3D_SERVICE` | the service of the tests |
+| --- | --- |
+| `python` (default) | the python service in the process of the tests (FastAPI `TestClient`) |
+| `rust` | the Rust service `simrun-serve`, and in `test_service_image.py` the image with `SIMRUN_SERVICE=rust` |
+
 
 | module | what it checks |
 | --- | --- |

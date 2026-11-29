@@ -245,7 +245,7 @@ def test_lost_worker(service: Service) -> None:
 
 
 def test_build_image(service: Service, tmp_path: Path) -> None:
-    backend = service.http.app.state.backend  # ty: ignore[unresolved-attribute]
+    backend = service.backend
     context = tmp_path / "context"
     context.mkdir()
     (context / "Dockerfile").write_text(

@@ -59,3 +59,13 @@ def test_plugins_are_installed_with_the_lock_of_simrun_as_constraints() -> None:
 def test_the_service_serves_the_web_app_of_the_image() -> None:
     # the built app of the context (`web/`) is the directory `web` of the settings
     assert f"COPY web/ {_settings()['web']}/" in DOCKERFILE
+
+
+def test_the_image_runs_the_service_of_its_environment() -> None:
+    # the python service by default, the Rust one with SIMRUN_SERVICE=rust
+    assert "ENV SIMRUN_SERVICE=python" in DOCKERFILE
+    assert "exec simrun-serve --host 0.0.0.0 --port 8000" in DOCKERFILE
+    assert "exec uvicorn --factory simrun.service.app:serve" in DOCKERFILE
+    [container] = _deployment()["spec"]["template"]["spec"]["containers"]
+    env = {e["name"]: e.get("value") for e in container["env"]}
+    assert env["SIMRUN_SERVICE"] in ("python", "rust")

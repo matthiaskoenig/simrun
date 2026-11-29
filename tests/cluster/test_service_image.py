@@ -17,7 +17,7 @@ from pathlib import Path
 import httpx
 import pytest
 import yaml
-from k3d_cluster import REPO, Cluster, build_service_image
+from k3d_cluster import REPO, Cluster, build_service_image, rust_service
 
 from simrun.testing import TOKENS
 
@@ -121,6 +121,9 @@ def container(service_image: str, cluster: Cluster, tmp_path: Path) -> Iterator[
             "/store",
             "--env",
             "SIMRUN_CONFIG=/etc/simrun/settings.yaml",
+            # the Rust service of the image, or the python one
+            "--env",
+            f"SIMRUN_SERVICE={'rust' if rust_service() else 'python'}",
             service_image,
         ],
         check=True,
@@ -165,7 +168,8 @@ def test_the_image_has_uv_the_wheel_and_the_plugins(
         f" 'wheel': pathlib.Path('/opt/simrun/{cluster.wheel.name}').is_file(),"
         f" 'bin_wheel': pathlib.Path('/opt/simrun/{cluster.bin_wheel.name}').is_file(),"
         " 'binaries': {n: open(shutil.which(n), 'rb').read(4).hex() for n in"
-        " ('simrun-worker', 'simrun-merge', 'simrun-exec', 'simrun-local')},"
+        " ('simrun-worker', 'simrun-merge', 'simrun-exec', 'simrun-local',"
+        " 'simrun-serve')},"
         " 'types': sorted(load_task_types())}))"
     )
     found = json.loads(_in_image(service_image, code))
