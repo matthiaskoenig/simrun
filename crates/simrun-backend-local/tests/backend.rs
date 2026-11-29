@@ -137,6 +137,9 @@ fn options(dir: &Path) -> Options {
     options.python = None;
     options.task_types = None;
     options.env = base_env(&std_path());
+    // the memory of a machine of the tests, whatever the runner has (7 GiB on
+    // macos-15, less than a plugin type with its base needs)
+    options.memory_gb = Some(16.0);
     options
 }
 
@@ -610,7 +613,14 @@ fn a_plugin_command_finds_the_python_of_the_service() {
         f.log(&name, "py")
     );
     let written = std::fs::read_to_string(f.task_dir(&run.id, "py").join("out/python")).unwrap();
+    #[cfg(target_os = "linux")]
     assert_eq!(Path::new(&written).parent(), python.parent());
+    // a python of macOS (a framework) names the file it runs, not the link
+    #[cfg(target_os = "macos")]
+    assert_eq!(
+        std::fs::canonicalize(&written).unwrap(),
+        std::fs::canonicalize(&python).unwrap()
+    );
 }
 
 #[test]

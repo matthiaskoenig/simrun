@@ -289,8 +289,9 @@ jobs:
     name: rust tests (macos)
     needs: changes
     if: ${{ !startsWith(github.ref, 'refs/tags/') && needs.changes.outputs.rust == 'true' }}
+    # (the Intel runner takes about half an hour without a cache)
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 30
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
@@ -429,6 +430,8 @@ jobs:
         venv="$RUNNER_TEMP/venv"
         uv venv --python 3.14 "$venv"
         uv pip install --python "$venv/bin/python" --no-sources --find-links dist .
+        # simrun names simrun-bin for Linux only so far (its marker in pyproject.toml)
+        if [ "$RUNNER_OS" = macOS ]; then uv pip install --python "$venv/bin/python" dist/simrun_bin-*.whl; fi
         "$venv/bin/simrun-abi" --help > /dev/null
         # the console scripts run the Rust binaries, SIMRUN_CLI=python the python ones
         rust=$("$venv/bin/simrun" --help | sed 's/\x1b\[[0-9;]*m//g')

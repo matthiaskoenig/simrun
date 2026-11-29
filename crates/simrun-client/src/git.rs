@@ -200,7 +200,8 @@ pub fn scan(repo: &Path) -> Result<Scan, SourceError> {
             };
             FileEntry {
                 path: name.clone(),
-                mode,
+                // the mode of a link on Linux; macOS gives it the one of the umask
+                mode: 0o777,
                 sha256: None,
                 link: Some(target.to_string_lossy().into_owned()),
             }
