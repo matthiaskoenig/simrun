@@ -2530,6 +2530,7 @@ dependencies = [
  "serde",
  "serde_json",
  "simrun-core",
+ "simrun-exec",
  "tempfile",
  "thiserror 2.0.21",
 ]
@@ -2610,6 +2611,7 @@ dependencies = [
 name = "simrun-exec"
 version = "0.1.0"
 dependencies = [
+ "libc",
  "nix",
  "serde",
  "serde_json",

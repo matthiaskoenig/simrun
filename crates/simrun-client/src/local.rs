@@ -441,6 +441,13 @@ fn log_tail(directory: &Path, lines: usize) -> String {
 }
 
 /// Whether a process runs, a zombie not counted.
+#[cfg(target_os = "macos")]
+pub fn pid_alive(pid: u32) -> bool {
+    simrun_exec::darwin::alive(pid)
+}
+
+/// Whether a process runs, a zombie not counted.
+#[cfg(target_os = "linux")]
 pub fn pid_alive(pid: u32) -> bool {
     let Ok(stat) = std::fs::read_to_string(format!("/proc/{pid}/stat")) else {
         return false;

@@ -465,8 +465,16 @@ fn tree(root: &Path) -> BTreeMap<String, (char, u32, Vec<u8>)> {
 
 #[test]
 fn snapshot_equals_the_rsync_copy_of_0_1_0() {
-    if Command::new("rsync").arg("--version").output().is_err() {
+    let Ok(version) = Command::new("rsync").arg("--version").output() else {
         eprintln!("skipped: needs rsync");
+        return;
+    };
+    // the openrsync of macOS keeps no mode of a directory it creates for a file
+    if [&version.stdout, &version.stderr]
+        .iter()
+        .any(|out| String::from_utf8_lossy(out).contains("openrsync"))
+    {
+        eprintln!("skipped: needs the rsync of samba, not openrsync");
         return;
     }
     let r = Repo::new();

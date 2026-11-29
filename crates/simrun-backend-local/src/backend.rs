@@ -195,7 +195,7 @@ struct Config {
     cores: i64,
     /// The CPU of every core (slot) of the machine, which a process of its
     /// cores is pinned to, in [`cpu_order`]; None with more cores than the
-    /// CPUs of the service.
+    /// CPUs of the service, and on macOS, which cannot pin a process.
     cpus: Option<Vec<usize>>,
     memory_gb: f64,
     hostname: String,
@@ -436,7 +436,11 @@ impl LocalBackend {
             envs,
             commands: options.commands,
             cores,
+            #[cfg(target_os = "linux")]
             cpus: (available.len() as i64 >= cores).then(|| available[..cores as usize].to_vec()),
+            // macOS cannot pin a process to CPUs
+            #[cfg(target_os = "macos")]
+            cpus: None,
             memory_gb: options.memory_gb.unwrap_or_else(machine_memory_gb),
             hostname: nix::unistd::gethostname()
                 .map(|h| h.to_string_lossy().into_owned())

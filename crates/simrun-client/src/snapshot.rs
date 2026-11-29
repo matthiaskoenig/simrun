@@ -563,10 +563,13 @@ pub fn tree_hash(root: &Path, files: &[&str]) -> String {
                 Err(_) => continue,
             }
         };
-        let mut mode = meta.mode() & 0o7777;
-        if !link {
-            mode &= !0o222;
-        }
+        // a link has the mode 777, which Linux gives every link and macOS
+        // would give the one of the umask, which no access reads
+        let mode = if link {
+            0o777
+        } else {
+            meta.mode() & 0o7777 & !0o222
+        };
         digest.update(name.as_bytes());
         digest.update(b"\0");
         digest.update(if link { b"l" } else { b"f" });

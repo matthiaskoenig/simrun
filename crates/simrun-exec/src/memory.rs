@@ -1,9 +1,14 @@
 //! The memory and the CPU of a worker: the sampler of the anonymous memory
 //! (of the cgroup or of the process tree), the kills of the out of memory
 //! killer and the throttling of the cgroup from now on, as `simrun.worker`.
+//! The process tree is the one of `/proc` on Linux and the one of libproc on
+//! macOS (`crate::darwin`), which has no cgroup: its memory is the physical
+//! footprint of the processes there.
 
 use std::collections::BTreeMap;
-use std::path::{Path, PathBuf};
+#[cfg(target_os = "linux")]
+use std::path::Path;
+use std::path::PathBuf;
 use std::sync::Mutex;
 
 use nix::sys::resource::{UsageWho, getrusage};
@@ -11,9 +16,11 @@ use nix::sys::resource::{UsageWho, getrusage};
 use crate::cgroup;
 use crate::env::MemorySource;
 
+#[cfg(target_os = "linux")]
 /// The mount of procfs.
 pub const PROC: &str = "/proc";
 
+#[cfg(target_os = "linux")]
 /// The anonymous memory of a process from its `status` (`RssAnon`, else
 /// `VmRSS`), `None` for a process which is gone or has no memory.
 fn status_bytes(path: &Path) -> Option<u64> {
@@ -33,6 +40,7 @@ fn status_bytes(path: &Path) -> Option<u64> {
 }
 
 /// A process of a tree as `/proc/<pid>/stat` names it.
+#[cfg(target_os = "linux")]
 #[derive(Debug, Clone, Copy)]
 struct Stat {
     ppid: u32,
@@ -42,6 +50,55 @@ struct Stat {
     start: u64,
 }
 
+/// A process of a tree as libproc sees it.
+#[cfg(target_os = "macos")]
+#[derive(Debug, Clone, Copy)]
+struct Stat {
+    /// Its own user and system time in nanoseconds, without its children.
+    ticks: u64,
+    /// When it started in microseconds since the epoch, which tells a reused pid.
+    start: u64,
+    /// Its physical footprint in bytes.
+    footprint: u64,
+}
+
+/// The descendants of a process (and it) with their stats, `None` when it is
+/// gone; without the ones whose usage cannot be read (a zombie).
+#[cfg(target_os = "macos")]
+fn process_tree(pid: u32) -> Option<Vec<(u32, Stat)>> {
+    let stat = |pid| {
+        let process = crate::darwin::process(pid)?;
+        Some(Stat {
+            ticks: process.cpu_ns?,
+            start: process.start,
+            footprint: process.footprint?,
+        })
+    };
+    let mut tree = vec![(pid, stat(pid)?)];
+    let mut stack = crate::darwin::children(pid);
+    while let Some(current) = stack.pop() {
+        if let Some(found) = stat(current) {
+            tree.push((current, found));
+        }
+        stack.extend(crate::darwin::children(current));
+    }
+    Some(tree)
+}
+
+/// The physical footprint of a process and all of its descendants in bytes,
+/// an upper bound (pages shared after a fork count once per process); `None`
+/// when the process is gone.
+#[cfg(target_os = "macos")]
+pub fn process_tree_anon(pid: u32) -> Option<u64> {
+    Some(tree_anon(&process_tree(pid)?))
+}
+
+#[cfg(target_os = "macos")]
+fn tree_anon(tree: &[(u32, Stat)]) -> u64 {
+    tree.iter().map(|(_, stat)| stat.footprint).sum()
+}
+
+#[cfg(target_os = "linux")]
 fn stat_of(text: &str) -> Option<Stat> {
     // the command in parentheses may hold spaces and parentheses; the fields
     // after it start with the state (field 3)
@@ -55,6 +112,7 @@ fn stat_of(text: &str) -> Option<Stat> {
     })
 }
 
+#[cfg(target_os = "linux")]
 /// The descendants of a process (and it) with their stats, `None` when it is
 /// gone.
 fn process_tree(pid: u32, proc: &Path) -> Option<Vec<(u32, Stat)>> {
@@ -89,6 +147,7 @@ fn process_tree(pid: u32, proc: &Path) -> Option<Vec<(u32, Stat)>> {
     Some(tree)
 }
 
+#[cfg(target_os = "linux")]
 /// The anonymous memory of a process and all of its descendants in bytes, an
 /// upper bound (pages shared after a fork count once per process); `None`
 /// when the process is gone.
@@ -96,6 +155,7 @@ pub fn process_tree_anon(pid: u32, proc: &Path) -> Option<u64> {
     tree_anon(&process_tree(pid, proc)?, proc)
 }
 
+#[cfg(target_os = "linux")]
 fn tree_anon(tree: &[(u32, Stat)], proc: &Path) -> Option<u64> {
     let mut total: Option<u64> = None;
     for (pid, _) in tree {
@@ -118,6 +178,7 @@ fn tree_anon(tree: &[(u32, Stat)], proc: &Path) -> Option<u64> {
 pub struct MemorySampler {
     source: MemorySource,
     cgroup: PathBuf,
+    #[cfg(target_os = "linux")]
     proc: PathBuf,
     peak: Mutex<Option<u64>>,
     /// The last CPU ticks of every descendant seen, by pid and start.
@@ -136,6 +197,7 @@ impl MemorySampler {
         Self {
             source,
             cgroup,
+            #[cfg(target_os = "linux")]
             proc: PathBuf::from(PROC),
             peak: Mutex::new(None),
             ticks: Mutex::new(BTreeMap::new()),
@@ -148,7 +210,7 @@ impl MemorySampler {
         let value = match self.source {
             MemorySource::Process => {
                 let me = std::process::id();
-                process_tree(me, &self.proc).and_then(|tree| {
+                self.tree(me).and_then(|tree| {
                     let mut ticks = self
                         .ticks
                         .lock()
@@ -156,7 +218,7 @@ impl MemorySampler {
                     for (pid, stat) in tree.iter().filter(|(pid, _)| *pid != me) {
                         ticks.insert((*pid, stat.start), stat.ticks);
                     }
-                    tree_anon(&tree, &self.proc)
+                    self.anon(&tree)
                 })
             }
             MemorySource::Cgroup => cgroup::memory_anon(&self.cgroup),
@@ -172,6 +234,28 @@ impl MemorySampler {
         }
     }
 
+    #[cfg(target_os = "linux")]
+    fn tree(&self, pid: u32) -> Option<Vec<(u32, Stat)>> {
+        process_tree(pid, &self.proc)
+    }
+
+    #[cfg(target_os = "linux")]
+    fn anon(&self, tree: &[(u32, Stat)]) -> Option<u64> {
+        tree_anon(tree, &self.proc)
+    }
+
+    #[cfg(target_os = "macos")]
+    #[allow(clippy::unused_self)]
+    fn tree(&self, pid: u32) -> Option<Vec<(u32, Stat)>> {
+        process_tree(pid)
+    }
+
+    #[cfg(target_os = "macos")]
+    #[allow(clippy::unused_self, clippy::unnecessary_wraps)]
+    fn anon(&self, tree: &[(u32, Stat)]) -> Option<u64> {
+        Some(tree_anon(tree))
+    }
+
     /// The largest sample in bytes, `None` before one was taken.
     pub fn peak(&self) -> Option<u64> {
         *self
@@ -183,11 +267,15 @@ impl MemorySampler {
     /// The user and system seconds of the descendants the samples saw, until
     /// their last sample.
     fn seen_seconds(&self) -> f64 {
+        #[cfg(target_os = "linux")]
         let tick = nix::unistd::sysconf(nix::unistd::SysconfVar::CLK_TCK)
             .ok()
             .flatten()
             .filter(|t| *t > 0)
             .unwrap_or(100) as f64;
+        // the CPU times of libproc are in nanoseconds
+        #[cfg(target_os = "macos")]
+        let tick = 1e9;
         let seen: u64 = self
             .ticks
             .lock()
@@ -279,6 +367,8 @@ pub fn cpu_seconds() -> f64 {
     rusage_seconds(UsageWho::RUSAGE_SELF) + rusage_seconds(UsageWho::RUSAGE_CHILDREN)
 }
 
+// the microseconds are an i32 on macOS
+#[cfg_attr(target_os = "macos", allow(clippy::cast_lossless))]
 fn rusage_seconds(who: UsageWho) -> f64 {
     getrusage(who).map_or(0.0, |u| {
         let user = u.user_time();
@@ -301,10 +391,19 @@ mod tests {
     use super::*;
 
     #[test]
+    #[cfg(target_os = "linux")]
     fn the_memory_of_this_process_tree() {
         let value = process_tree_anon(std::process::id(), Path::new(PROC)).unwrap();
         assert!(value > 0);
         assert_eq!(process_tree_anon(u32::MAX, Path::new(PROC)), None);
+    }
+
+    #[test]
+    #[cfg(target_os = "macos")]
+    fn the_memory_of_this_process_tree() {
+        let value = process_tree_anon(std::process::id()).unwrap();
+        assert!(value > 0);
+        assert_eq!(process_tree_anon(u32::MAX), None);
     }
 
     #[test]

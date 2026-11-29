@@ -19,6 +19,10 @@ serde_json.workspace = true
 simrun-core.workspace = true
 thiserror.workspace = true
 
+# the start, command line and memory of the processes of macOS (simrun-exec::darwin)
+[target.'cfg(target_os = "macos")'.dependencies]
+simrun-exec.workspace = true
+
 [dev-dependencies]
 tempfile.workspace = true
 
