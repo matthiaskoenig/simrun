@@ -15,7 +15,11 @@ pub mod archive;
 pub mod body;
 mod edit_routes;
 pub mod events;
+#[cfg(test)]
+mod fake;
 mod runs;
+#[cfg(test)]
+mod tests;
 pub mod views;
 mod web;
 

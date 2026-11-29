@@ -7,6 +7,7 @@ pub mod auth;
 pub mod compare;
 pub mod edits;
 pub mod engine;
+pub mod local;
 pub mod random;
 pub mod service_log;
 pub mod settings;
