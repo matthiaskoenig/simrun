@@ -12,7 +12,8 @@ of date.
 The corpus is the YAML of the examples, of the smoke workflows and of the
 documentation, the cases of `tests/test_workflow.py` and `tests/test_planner.py`,
 mutations of them (every field with a palette of values) and a seeded sweep of
-random plans, and a seeded sequence of the transitions of a ledger. The goldens
+random plans, a seeded sequence of the transitions of a ledger, and records
+of runs over many field values and the scenarios of the tests of the service. The goldens
 of the task types of sbmlsim, and their manifests,
 need sbmlsim installed; without it they are left as they are:
 
