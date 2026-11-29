@@ -61,7 +61,7 @@ dependencies = [
 	"tomlkit>=0.15.2",
 	# the Rust binaries of the same release (crates/simrun-bin): the harness of the
 	# pods, `simrun-worker`, `simrun-merge` and `simrun-exec`, and the local service
-	"simrun-bin==0.3.2",
+	"simrun-bin==0.4.0",
 ]
 
 [project.optional-dependencies]
