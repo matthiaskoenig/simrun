@@ -129,6 +129,39 @@ pub fn repr_float(value: f64) -> String {
     }
 }
 
+/// A finite float as pydantic writes it in JSON (`model_dump_json`): the shortest
+/// digits which read back as the value, in positional notation for a decimal
+/// exponent from -5 to 15 (`.0` for an integer) and in scientific notation with
+/// a signed exponent of its own digits otherwise (`1e-6`, `1.5e+16`).
+pub fn pydantic_float(value: f64) -> String {
+    let scientific = format!("{value:e}");
+    let (mantissa, exponent) = scientific.split_once('e').unwrap_or((&scientific, "0"));
+    let exponent: i32 = exponent.parse().unwrap_or(0);
+    if (-5..16).contains(&exponent) {
+        return repr_positional(mantissa, exponent);
+    }
+    let sign = if exponent < 0 { '-' } else { '+' };
+    format!("{mantissa}e{sign}{}", exponent.unsigned_abs())
+}
+
+/// The digits of a mantissa of `{:e}` in positional notation.
+fn repr_positional(mantissa: &str, exponent: i32) -> String {
+    let (sign, mantissa) = mantissa
+        .strip_prefix('-')
+        .map_or(("", mantissa), |m| ("-", m));
+    let digits: String = mantissa.chars().filter(char::is_ascii_digit).collect();
+    let point = exponent + 1;
+    let body = if point <= 0 {
+        format!("0.{}{}", "0".repeat(point.unsigned_abs() as usize), digits)
+    } else if point as usize >= digits.len() {
+        format!("{}{}.0", digits, "0".repeat(point as usize - digits.len()))
+    } else {
+        let (int, frac) = digits.split_at(point as usize);
+        format!("{int}.{frac}")
+    };
+    format!("{sign}{body}")
+}
+
 /// `json.dumps(value, sort_keys=sort_keys)`: the separators `", "` and `": "`,
 /// every character which is no ASCII escaped (`ensure_ascii`), a float as its
 /// `repr` and `NaN`, `Infinity` and `-Infinity` for the others. A key which is
