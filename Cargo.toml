@@ -9,6 +9,7 @@ members = [
   "crates/simrun-unit-example",
   "crates/simrun-exec",
   "crates/simrun-backend-local",
+  "crates/simrun-backend-argo",
   "crates/simrun-service",
   "crates/simrun-bin",
 ]
@@ -47,6 +48,7 @@ tempfile = "3"
 sha2 = "0.10"
 simrun-exec = { path = "crates/simrun-exec" }
 simrun-backend-local = { path = "crates/simrun-backend-local" }
+simrun-backend-argo = { path = "crates/simrun-backend-argo" }
 simrun-service = { path = "crates/simrun-service" }
 # the local service: the HTTP API, the index and the learned resources
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "signal", "sync", "time", "fs", "io-util", "process"] }
