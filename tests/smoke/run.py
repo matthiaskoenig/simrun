@@ -18,6 +18,7 @@ types.
     uv run python tests/smoke/run.py --local --k3d   # both, one after the other
     uv run python tests/smoke/run.py --only sbmlsim  # one of the workflows
     uv run python tests/smoke/run.py --harness rust  # the Rust harness of target/debug
+    uv run python tests/smoke/run.py --service rust  # the Rust local service of target/debug
 
 `--k3d` runs a service from the environment against the cluster of the local test
 system (`tests/cluster/local.py up` first, which also builds the wheel of the pods
@@ -172,14 +173,24 @@ def main() -> None:
         help="the harness of the tasks of the local runs (docs/unit-abi.md)",
     )
     parser.add_argument(
+        "--service",
+        choices=["python", "rust"],
+        default="python",
+        help="the local service of the local runs (docs/local.md), the Rust one "
+        "runs every task with the Rust harness",
+    )
+    parser.add_argument(
         "--harness-bin",
         type=Path,
         default=REPO / "target" / "debug",
-        help="the binaries of the Rust harness (cargo build -p simrun-exec)",
+        help="the binaries of the Rust harness and service "
+        "(cargo build -p simrun-exec -p simrun-service)",
     )
     args = parser.parse_args()
     if args.harness == "rust" and args.k3d:
         parser.error("the images of the cluster have no Rust harness yet")
+    if args.service == "rust" and args.k3d:
+        parser.error("the service of the cluster is the python one yet")
     sbmlsim = args.sbmlsim.expanduser().resolve()
     pkdb_models = args.pkdb_models.expanduser().resolve()
     simrun = environment(sbmlsim, pkdb_models)
@@ -194,6 +205,11 @@ def main() -> None:
     if args.harness == "rust":
         env |= {
             "SIMRUN_HARNESS": "rust",
+            "SIMRUN_HARNESS_BIN": str(args.harness_bin.resolve()),
+        }
+    if args.service == "rust":
+        env |= {
+            "SIMRUN_LOCAL_SERVICE": "rust",
             "SIMRUN_HARNESS_BIN": str(args.harness_bin.resolve()),
         }
     results: dict[str, bool] = {}

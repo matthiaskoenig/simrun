@@ -29,6 +29,10 @@ use simrun_core::manifest::{BUILTIN, CountUnits, Format, Implementation, Manifes
 use simrun_core::pyfmt::{repr, repr_str};
 use simrun_core::value::Value;
 use simrun_core::workflow::TaskSpec;
+use simrun_exec::carrier::{self, CallError, Dirs, Interrupter};
+use simrun_exec::harness::{self, Host};
+use simrun_exec::services::Services;
+use simrun_unit::{ErrorKind, Request};
 
 /// The variable of the directories of manifests, a path list.
 pub const TASK_TYPES_ENV: &str = "SIMRUN_TASK_TYPES";
@@ -114,6 +118,8 @@ impl Drop for Counter {
 #[derive(Debug, Clone)]
 struct Entry {
     source: Json,
+    /// The directory of its manifest file, which a relative module is in.
+    dir: Option<PathBuf>,
 }
 
 /// The task types of the service.
@@ -203,7 +209,7 @@ impl TaskTypes {
             let source: Json = serde_json::from_str(text).expect("a builtin manifest is JSON");
             let manifest =
                 Manifest::from_json(source.clone()).expect("a builtin manifest is valid");
-            types.add(manifest, source);
+            types.add(manifest, source, None);
         }
         types
     }
@@ -232,7 +238,7 @@ impl TaskTypes {
             files.sort();
             for file in files {
                 let (manifest, source) = read_manifest(&file)?;
-                types.add(manifest, source);
+                types.add(manifest, source, Some(dir.clone()));
             }
         }
         if let Some(python) = python {
@@ -241,17 +247,17 @@ impl TaskTypes {
         Ok(types)
     }
 
-    fn add(&mut self, manifest: Manifest, source: Json) {
+    fn add(&mut self, manifest: Manifest, source: Json, dir: Option<PathBuf>) {
         let name = manifest.name.clone();
         if self.registry.add(manifest).is_ok() {
-            self.entries.insert(name, Entry { source });
+            self.entries.insert(name, Entry { source, dir });
         }
     }
 
     /// Add a type unless its name is taken, e.g. of a test.
     pub fn add_manifest(&mut self, source: Json) -> Result<(), String> {
         let manifest = Manifest::from_json(source.clone()).map_err(|e| e.to_string())?;
-        self.add(manifest, source);
+        self.add(manifest, source, None);
         Ok(())
     }
 
@@ -275,7 +281,7 @@ impl TaskTypes {
         for source in manifests {
             let manifest = Manifest::from_json(source.clone())
                 .map_err(|e| format!("{python} -m simrun.manifest: {e}"))?;
-            self.add(manifest, source);
+            self.add(manifest, source, None);
         }
         Ok(())
     }
@@ -356,6 +362,20 @@ impl TaskTypes {
         if let Some(CountUnits::Argv(argv)) = counts {
             return count_by_command(argv, &settings);
         }
+        // a type of Rust or WebAssembly only counts its units in an instance of its
+        // carrier, as the harness does before its ledger
+        if let Some(implementation) = task_type.implementations.iter().find(|i| {
+            matches!(
+                i,
+                Implementation::Native { .. } | Implementation::Wasm { .. }
+            ) && i.ops().contains(&"count_units")
+        }) {
+            let dir = self
+                .entries
+                .get(&task_type.name)
+                .and_then(|e| e.dir.as_deref());
+            return count_in_carrier(task_type, implementation, dir, &settings);
+        }
         Err(UnitsError::Refused(format!(
             "{} counts no units",
             task_type.name
@@ -408,6 +428,51 @@ impl TaskTypes {
             Some(refusal) => Err(UnitsError::Refused(refusal.to_owned())),
             None => Err(UnitsError::Failed(message)),
         }
+    }
+}
+
+/// The units of a native or wasm implementation, counted by `count_units` in an
+/// instance on directories of a temporary task.
+fn count_in_carrier(
+    manifest: &Manifest,
+    implementation: &Implementation,
+    manifest_dir: Option<&Path>,
+    settings: &Value,
+) -> Result<i64, UnitsError> {
+    let failed = |m: &dyn std::fmt::Display| UnitsError::Failed(format!("count_units: {m}"));
+    let task = tempfile::tempdir().map_err(|e| failed(&e))?;
+    let dirs = Dirs {
+        out: task.path().join("out"),
+        inputs: BTreeMap::new(),
+        scratch: task.path().join("scratch"),
+        task: task.path().to_path_buf(),
+    };
+    for dir in [&dirs.out, &dirs.scratch] {
+        std::fs::create_dir_all(dir).map_err(|e| failed(&e))?;
+    }
+    let host = Host {
+        dirs,
+        settings_file: task.path().join("settings.json"),
+        progress: carrier::no_progress(),
+        interrupter: Interrupter::new(),
+        env: BTreeMap::new(),
+        memory_limit: None,
+    };
+    let carrier =
+        harness::carrier(manifest, implementation, manifest_dir, host).map_err(|e| failed(&e.0))?;
+    let mut instance = carrier.instance(0).map_err(|e| failed(&e))?;
+    let request = Request::CountUnits {
+        settings: settings.to_json(),
+    };
+    let answer = carrier::call(&mut *instance, &request, &Services::builtin())
+        .and_then(|v| carrier::count(&v));
+    match answer {
+        Ok(units) => i64::try_from(units)
+            .map_err(|_| UnitsError::Refused(format!("{} counts too many units", manifest.name))),
+        Err(CallError::Unit(error)) if error.kind == ErrorKind::Settings => {
+            Err(UnitsError::Refused(error.message))
+        }
+        Err(error) => Err(failed(&error)),
     }
 }
 
@@ -470,6 +535,24 @@ mod tests {
                 {"id": "s", "type": "demo.squares", "settings": {"n": 7}}
             ))),
             Ok(7)
+        );
+    }
+
+    #[test]
+    fn units_of_a_native_type_in_its_carrier() {
+        // demo.squares of Rust only: no setting names its units
+        let mut source: Json = serde_json::from_str(BUILTIN[1]).unwrap();
+        source["name"] = "test.native-squares".into();
+        source["implementations"] = serde_json::json!([
+            {"kind": "native", "entry": "demo.squares", "ops": ["count_units", "setup", "unit", "merge"]}
+        ]);
+        let mut types = TaskTypes::builtin();
+        types.add_manifest(source).unwrap();
+        assert_eq!(
+            types.units(&task(&serde_json::json!(
+                {"id": "s", "type": "test.native-squares", "settings": {"n": 9}}
+            ))),
+            Ok(9)
         );
     }
 
