@@ -388,7 +388,9 @@ jobs:
         print(f"simrun {simrun.__version__}: {len(names)} modules imported")
         '
         "$venv/bin/simrun-abi" --help > /dev/null
-        "$venv/bin/simrun" --help | grep -q "Usage: simrun <COMMAND>"
+        # into a variable first: `grep -q` ends early, a broken pipe fails with pipefail
+        help=$("$venv/bin/simrun" --help)
+        grep -q "Usage: simrun <COMMAND>" <<< "$help"
         for name in simrun-worker simrun-merge simrun-exec; do
           code=0; "$venv/bin/$name" 2> err.txt || code=$?
           test "$code" = 4 && grep -q "configuration error" err.txt
@@ -408,7 +410,8 @@ jobs:
         test "$(basename "$(ps -o comm= -p "$pid")")" = simrun-local
         grep -q "instances (native)" .simrun/store/runs/"$run"/tasks/squares/logs/*.log
         url=$(jq -r .url .simrun/service.json)
-        curl -fsS "$url/ui/" | grep -q "<title>"
+        page=$(curl -fsS "$url/ui/")
+        grep -q "<title>" <<< "$page"
         # a round trip of the MCP server with the local service
         export SIMRUN_URL="$url" SIMRUN_TOKEN=$(jq -r .token .simrun/service.json)
         printf '%s\n' \
