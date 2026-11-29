@@ -294,7 +294,7 @@ impl Service {
             if !backend.extra_workers() {
                 mode = SplitMode::SingleServer;
             }
-            let made = plan_task(
+            let task_plan = plan_task(
                 task,
                 task_type,
                 &resources,
@@ -305,10 +305,10 @@ impl Service {
                 self.settings.cluster.pod_start_s,
             )
             .map_err(|e| ApiError::new(422, format!("task {id}: {e}")))?;
-            for warning in made.warnings {
+            for warning in task_plan.warnings {
                 crate::service_log::warning(&warning);
             }
-            planned.insert(task.id.clone(), (resources, made.plan));
+            planned.insert(task.id.clone(), (resources, task_plan.plan));
         }
         Ok(planned)
     }
@@ -1255,11 +1255,11 @@ pub(super) async fn outputs(
 }
 
 fn stream_file(
-    file: PathBuf,
+    file: &FsPath,
     content_type: &'static str,
     extra: Option<(header::HeaderName, String)>,
 ) -> Result<Response, ApiError> {
-    let handle = std::fs::File::open(&file).map_err(|e| ApiError::internal(&e))?;
+    let handle = std::fs::File::open(file).map_err(|e| ApiError::internal(&e))?;
     let length = handle.metadata().map_err(|e| ApiError::internal(&e))?.len();
     let stream = tokio_util::io::ReaderStream::new(tokio::fs::File::from_std(handle));
     let mut response = Response::new(Body::from_stream(stream));
@@ -1292,7 +1292,7 @@ pub(super) async fn output_file(
         s.output_file(&record, &task_id, &path)
     })
     .await?;
-    stream_file(file, "application/octet-stream", None)
+    stream_file(&file, "application/octet-stream", None)
 }
 
 pub(super) async fn output_archive(

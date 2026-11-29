@@ -353,11 +353,11 @@ impl EditStore {
                 Ok(session) if session.owner == owner => found.push(session),
                 Ok(_) => {}
                 Err(_) => {
-                    crate::service_log::warning(&format!("the edit session {id} cannot be read"))
+                    crate::service_log::warning(&format!("the edit session {id} cannot be read"));
                 }
             }
         }
-        found.sort_by(|a, b| b.created.cmp(&a.created));
+        found.sort_by_key(|s| std::cmp::Reverse(s.created));
         found.sort_by_key(|s| !s.connected);
         found
     }
@@ -589,7 +589,7 @@ mod tests {
             run: None,
         };
         store.answer(&session.id, &request.id, &result).unwrap();
-        assert!(store.requests(&session.id).is_empty());
+        assert_eq!(store.requests(&session.id), []);
         assert_eq!(
             store.result(&session.id, &request.id).unwrap(),
             Some(result.clone())

@@ -15,9 +15,20 @@ fn random_vec(n: usize) -> Vec<u8> {
     buf
 }
 
+/// The bytes as lower case hex digits.
+pub fn hex(bytes: &[u8]) -> String {
+    use std::fmt::Write;
+    bytes
+        .iter()
+        .fold(String::with_capacity(2 * bytes.len()), |mut out, b| {
+            let _ = write!(out, "{b:02x}");
+            out
+        })
+}
+
 /// `secrets.token_hex(n)`: `n` random bytes as `2 n` hex digits.
 pub fn token_hex(n: usize) -> String {
-    random_vec(n).iter().map(|b| format!("{b:02x}")).collect()
+    hex(&random_vec(n))
 }
 
 /// `secrets.token_urlsafe(n)`: `n` random bytes in URL-safe base64 without padding.
@@ -30,7 +41,7 @@ pub fn uuid4_hex() -> String {
     let mut b: [u8; 16] = bytes();
     b[6] = (b[6] & 0x0f) | 0x40;
     b[8] = (b[8] & 0x3f) | 0x80;
-    b.iter().map(|x| format!("{x:02x}")).collect()
+    hex(&b)
 }
 
 /// Three random bytes, the end of a run id.

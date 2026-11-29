@@ -6,7 +6,7 @@
 //! pydantic models, the fields in their order), status codes and refusals,
 //! `{"detail": "<text>"}` for a refusal of the service (422 with the joined
 //! errors of a workflow, 409, 404, 401) and `{"detail": [<errors>]}` for a body
-//! or a parameter FastAPI refuses. A submission is validated, its resources
+//! or a parameter `FastAPI` refuses. A submission is validated, its resources
 //! resolved and its tasks planned on the nodes of the backend, its record
 //! (`submitting`) and the settings of every task written, and the rest is the
 //! controller's in the background (`Engine::start_submission`).
@@ -62,7 +62,7 @@ impl ApiError {
         }
     }
 
-    /// A refusal of FastAPI's validation: 422 with the list of the errors.
+    /// A refusal of the validation of `FastAPI`: 422 with the list of the errors.
     pub fn validation(errors: Vec<Json>) -> Self {
         Self {
             status: StatusCode::UNPROCESSABLE_ENTITY,
@@ -97,7 +97,11 @@ impl IntoResponse for ApiError {
     }
 }
 
-/// A JSON answer, compact as FastAPI writes it.
+/// A JSON answer, compact as `FastAPI` writes it.
+///
+/// # Panics
+///
+/// Never: an answer is JSON.
 pub fn json_response<T: Serialize + ?Sized>(status: StatusCode, value: &T) -> Response {
     let body = serde_json::to_vec(value).expect("an answer serializes");
     let mut response = Response::new(Body::from(body));
@@ -184,7 +188,7 @@ impl Service {
     }
 }
 
-/// Run blocking work of a route on the blocking pool, as FastAPI runs a route
+/// Run blocking work of a route on the blocking pool, as `FastAPI` runs a route
 /// which is no coroutine in its thread pool.
 pub async fn blocking<T: Send + 'static>(
     f: impl FnOnce() -> Result<T, ApiError> + Send + 'static,

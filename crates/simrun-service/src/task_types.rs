@@ -187,6 +187,10 @@ pub fn manifest_dirs(
 
 impl TaskTypes {
     /// The built-in types only.
+    ///
+    /// # Panics
+    ///
+    /// Never: the built-in manifests are valid.
     pub fn builtin() -> Self {
         let mut types = Self {
             registry: Registry::default(),
@@ -411,11 +415,11 @@ fn count_by_command(argv: &[String], settings: &Value) -> Result<i64, UnitsError
     let failed = |m: &dyn std::fmt::Display| UnitsError::Failed(format!("count_units: {m}"));
     let file = tempfile_path();
     std::fs::write(&file, settings.to_json().to_string()).map_err(|e| failed(&e))?;
-    let args: Vec<String> = argv
+    let expanded: Vec<String> = argv
         .iter()
         .map(|a| a.replace("{settings}", &file.to_string_lossy()))
         .collect();
-    let output = Command::new(&args[0]).args(&args[1..]).output();
+    let output = Command::new(&expanded[0]).args(&expanded[1..]).output();
     let _ = std::fs::remove_file(&file);
     let output = output.map_err(|e| failed(&e))?;
     if !output.status.success() {
@@ -439,7 +443,7 @@ mod tests {
     use super::*;
     use simrun_core::workflow::Workflow;
 
-    fn task(json: Json) -> TaskSpec {
+    fn task(json: &Json) -> TaskSpec {
         let workflow =
             Workflow::from_json(&serde_json::json!({"name": "w", "tasks": [json]})).unwrap();
         workflow.tasks[0].clone()
@@ -462,9 +466,9 @@ mod tests {
     fn units_by_a_setting() {
         let types = TaskTypes::builtin();
         assert_eq!(
-            types.units(&task(
-                serde_json::json!({"id": "s", "type": "demo.squares", "settings": {"n": 7}})
-            )),
+            types.units(&task(&serde_json::json!(
+                {"id": "s", "type": "demo.squares", "settings": {"n": 7}}
+            ))),
             Ok(7)
         );
     }
@@ -484,9 +488,9 @@ mod tests {
         ]);
         types.add_manifest(manifest).unwrap();
         let of = |n: i64| {
-            types.units(&task(
-                serde_json::json!({"id": "s", "type": "x.served", "settings": {"n": n}}),
-            ))
+            types.units(&task(&serde_json::json!(
+                {"id": "s", "type": "x.served", "settings": {"n": n}}
+            )))
         };
         assert_eq!(of(3), Ok(5));
         assert_eq!(of(3), Ok(5));

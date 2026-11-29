@@ -135,6 +135,10 @@ impl From<std::io::Error> for LocalError {
 
 /// The user, as `getpass.getuser()` finds them: `LOGNAME`, `USER`, `LNAME`,
 /// `USERNAME`, then the password database.
+///
+/// # Panics
+///
+/// Without `/proc/self`, which Linux has.
 pub fn user() -> String {
     for name in ["LOGNAME", "USER", "LNAME", "USERNAME"] {
         if let Ok(value) = std::env::var(name)
@@ -271,6 +275,10 @@ pub fn read_service(root: &Path) -> Option<LocalService> {
 
 /// The text of `service.json` as `json.dumps(dataclasses.asdict(service))`
 /// writes it.
+///
+/// # Panics
+///
+/// Never: a service is JSON.
 pub fn service_text(service: &LocalService) -> String {
     simrun_exec::pyjson::dumps(&serde_json::to_value(service).expect("a service serializes"))
 }
@@ -617,7 +625,9 @@ pub async fn serve_local(
                     }
                     Ok(true) => {}
                     Err(error) => {
-                        crate::service_log::error(&format!("reading the live runs failed: {error}"))
+                        crate::service_log::error(&format!(
+                            "reading the live runs failed: {error}"
+                        ));
                     }
                 }
             }

@@ -12,6 +12,7 @@
 //! service links to the snapshots of the other.
 
 use std::collections::{BTreeMap, HashMap, HashSet};
+use std::fmt::Write as _;
 use std::fs::File;
 use std::io::{Read, Write};
 use std::os::unix::fs::{MetadataExt, PermissionsExt, symlink};
@@ -114,7 +115,7 @@ pub fn validation_message(title: &str, errors: &[simrun_core::error::FieldError]
         let loc: Vec<String> = error.loc.iter().map(ToString::to_string).collect();
         text.push('\n');
         text.push_str(&loc.join("."));
-        text.push_str(&format!("\n  {} [type={}]", error.msg, error.kind));
+        let _ = write!(text, "\n  {} [type={}]", error.msg, error.kind);
     }
     text
 }
@@ -472,7 +473,7 @@ fn copy_hashed(source: &mut impl Read, out: &mut impl Write) -> std::io::Result<
 }
 
 fn hex(bytes: &[u8]) -> String {
-    bytes.iter().map(|b| format!("{b:02x}")).collect()
+    crate::random::hex(bytes)
 }
 
 /// Put a regular file into a snapshot being assembled; the hash of its content,
@@ -669,9 +670,6 @@ pub fn assemble(
 /// Remove a tree, making its directories writable first (a snapshot is
 /// read-only), as `shutil.rmtree(..., ignore_errors=True)`.
 pub fn remove_tree(path: &Path) {
-    if std::fs::remove_dir_all(path).is_ok() {
-        return;
-    }
     fn writable(path: &Path) {
         if let Ok(meta) = std::fs::symlink_metadata(path)
             && meta.is_dir()
@@ -686,6 +684,9 @@ pub fn remove_tree(path: &Path) {
                 }
             }
         }
+    }
+    if std::fs::remove_dir_all(path).is_ok() {
+        return;
     }
     writable(path);
     let _ = std::fs::remove_dir_all(path);
@@ -936,7 +937,7 @@ mod tests {
             manifest,
             format!("{{\n\"a.txt\": \"{a}\",\n\"d/b.txt\": \"{b}\"\n}}")
         );
-        assert!(missing(store, "m", &files).is_empty());
+        assert_eq!(missing(store, "m", &files), Vec::<String>::new());
         // a second snapshot with a changed file links the other one
         let c = sha(b"gamma");
         let changed = vec![
@@ -994,7 +995,7 @@ mod tests {
         let text = br#"{"branch": null, "commit": "0123456789abcdef0123456789abcdef01234567", "dirty": false, "changed_files": [], "patch": "ZGlmZg==", "files": [{"path": "a", "mode": 292, "sha256": null, "link": "b"}]}"#;
         let scan = parse_scan(text).unwrap();
         assert_eq!(scan.patch, b"diff");
-        assert!(scan.dirs.is_empty());
+        assert_eq!(scan.dirs, []);
         let error = parse_file_list(br#"[{"path": "a"}]"#).unwrap_err().0;
         assert!(
             error.starts_with(

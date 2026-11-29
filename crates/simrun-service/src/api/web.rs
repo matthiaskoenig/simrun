@@ -61,9 +61,9 @@ fn resolve(root: &Path, rel: &str) -> Option<PathBuf> {
             _ => return None,
         }
     }
-    let real = path.canonicalize().ok()?;
-    let base = root.canonicalize().ok()?;
-    real.starts_with(&base).then_some(real)
+    let resolved = path.canonicalize().ok()?;
+    let top = root.canonicalize().ok()?;
+    resolved.starts_with(&top).then_some(resolved)
 }
 
 fn serve(root: &Path, rel: &str) -> Response {

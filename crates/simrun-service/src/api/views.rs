@@ -175,7 +175,7 @@ pub fn workflow_name(run_id: &str) -> String {
 /// [`UNFINISHED_TASK_MAX`]), any other nothing.
 pub fn run_progress(
     tasks: &IndexMap<String, TaskState>,
-    counts: &HashMap<String, Option<LedgerCounts>>,
+    counts: &HashMap<String, Option<LedgerCounts>, impl std::hash::BuildHasher>,
 ) -> f64 {
     if tasks.is_empty() {
         return 0.0;
@@ -282,7 +282,7 @@ pub fn last_line(path: &Path) -> Option<Json> {
     file.read_to_end(&mut tail).ok()?;
     // `splitlines` of bytes: \n, \r and \r\n
     let lines = tail.split(|b| *b == b'\n' || *b == b'\r');
-    let last = lines.filter(|l| !is_blank(l)).last()?;
+    let last = lines.rev().find(|l| !is_blank(l))?;
     json_object(last)
 }
 
@@ -408,7 +408,10 @@ pub fn workers(
                     .insert(attempt_of(&name), report);
             }
             Err(error) => {
-                crate::service_log::warning(&format!("report {name} of run {}: {error}", record.id))
+                crate::service_log::warning(&format!(
+                    "report {name} of run {}: {error}",
+                    record.id
+                ));
             }
         }
     }
@@ -514,13 +517,6 @@ pub fn outputs(store: &Path, task_dir: &Path) -> Vec<OutputFile> {
 
 /// The stats of every file below `root`, or of `root` itself, links not followed.
 fn file_stats(root: &Path) -> Vec<std::fs::Metadata> {
-    let Ok(meta) = std::fs::symlink_metadata(root) else {
-        return Vec::new();
-    };
-    if !meta.is_dir() {
-        return vec![meta];
-    }
-    let mut stats = Vec::new();
     fn walk(dir: &Path, stats: &mut Vec<std::fs::Metadata>) {
         let Ok(entries) = std::fs::read_dir(dir) else {
             return;
@@ -536,6 +532,13 @@ fn file_stats(root: &Path) -> Vec<std::fs::Metadata> {
             }
         }
     }
+    let Ok(meta) = std::fs::symlink_metadata(root) else {
+        return Vec::new();
+    };
+    if !meta.is_dir() {
+        return vec![meta];
+    }
+    let mut stats = Vec::new();
     walk(root, &mut stats);
     stats
 }
@@ -618,7 +621,7 @@ mod tests {
         std::fs::write(a.join("f"), b"12345").unwrap();
         std::fs::hard_link(a.join("f"), dir.path().join("g")).unwrap();
         assert_eq!(disk_usage(dir.path()), 5);
-        assert_eq!(freed_bytes(&[a.clone()]), 0);
+        assert_eq!(freed_bytes(std::slice::from_ref(&a)), 0);
         assert_eq!(freed_bytes(&[a, dir.path().join("g")]), 5);
     }
 }

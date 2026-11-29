@@ -1,4 +1,4 @@
-//! The bodies and query parameters of the routes, validated as FastAPI validates
+//! The bodies and query parameters of the routes, validated as `FastAPI` validates
 //! them: the JSON decoded, then the fields of the model with pydantic's lax
 //! semantics (the schemas of the python models, `data/bodies.json`, written by
 //! `scripts/rust_parity.py`), a workflow by the core. A refusal is a 422 whose
@@ -137,6 +137,10 @@ pub fn workflow_errors(value: &Value, loc: &[Loc]) -> Result<Workflow, Vec<Field
 /// # Errors
 ///
 /// The 422 of the errors.
+///
+/// # Panics
+///
+/// For a model which is none of `data/bodies.json`.
 pub fn model<T: DeserializeOwned>(name: &str, body: Option<&Json>) -> Result<T, ApiError> {
     let body = body.ok_or_else(missing_body)?;
     let model = &MODELS[name];
@@ -186,11 +190,15 @@ pub fn model<T: DeserializeOwned>(name: &str, body: Option<&Json>) -> Result<T, 
 }
 
 /// A query parameter of a route, validated against the JSON Schema of the
-/// parameter as FastAPI validates it; the default when it is not given.
+/// parameter as `FastAPI` validates it; the default when it is not given.
 ///
 /// # Errors
 ///
 /// The error of the parameter, located at `query.<name>`.
+///
+/// # Panics
+///
+/// For a schema which is not of the subset of the core.
 pub fn query(
     params: &[(String, String)],
     name: &str,
@@ -284,7 +292,10 @@ mod tests {
             {"id": "a", "type": "t", "inputs": {"x": "b.out"}}, {"id": "b", "type": "t", "inputs": {"x": "a.out"}}]}}))).unwrap_err());
         assert_eq!(cycle[0]["type"], "value_error");
         assert_eq!(cycle[0]["loc"], json!(["body", "workflow"]));
-        assert!(detail(model::<SaveBody>("SaveBody", None).unwrap_err())[0]["type"] == "missing");
+        assert_eq!(
+            detail(model::<SaveBody>("SaveBody", None).unwrap_err())[0]["type"],
+            "missing"
+        );
     }
 
     #[test]

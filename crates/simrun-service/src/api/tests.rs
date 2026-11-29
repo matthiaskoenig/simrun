@@ -210,7 +210,10 @@ async fn task_types_manifests_and_yaml() {
 async fn a_submission_writes_the_record_the_settings_and_the_provenance() {
     let f = fixture();
     let id = f.submit(squares(4)).await;
-    assert_eq!(*f.engine.submitted.lock().unwrap(), [id.clone()]);
+    assert_eq!(
+        *f.engine.submitted.lock().unwrap(),
+        std::slice::from_ref(&id)
+    );
     let record = f.get(&format!("/runs/{id}")).await.json();
     assert_eq!(record["state"], "queued");
     assert_eq!(record["submitted_by"], "mk");
@@ -586,7 +589,7 @@ async fn cancel_delete_cleanup_usage_and_compare() {
         .json();
     assert_eq!(cleaned["runs"], json!([other]));
     assert_eq!(cleaned["dry_run"], false);
-    assert!(f.get("/runs").await.json().as_array().unwrap().is_empty());
+    assert_eq!(f.get("/runs").await.json(), json!([]));
 }
 
 #[tokio::test]
@@ -660,13 +663,9 @@ async fn an_edit_session_saves_and_runs_through_the_command() {
     let id = session["id"].as_str().unwrap().to_owned();
     assert_eq!(session["connected"], true);
     assert_eq!(f.get("/edits").await.json().as_array().unwrap().len(), 1);
-    assert!(
-        f.call("GET", "/edits", None, Some(JO))
-            .await
-            .json()
-            .as_array()
-            .unwrap()
-            .is_empty()
+    assert_eq!(
+        f.call("GET", "/edits", None, Some(JO)).await.json(),
+        json!([])
     );
     assert_eq!(
         f.call("GET", &format!("/edits/{id}"), None, Some(JO))
@@ -785,10 +784,7 @@ async fn an_edit_session_saves_and_runs_through_the_command() {
 async fn snapshots_are_uploaded() {
     use sha2::Digest;
     let f = fixture();
-    let digest: String = sha2::Sha256::digest(b"alpha")
-        .iter()
-        .map(|b| format!("{b:02x}"))
-        .collect();
+    let digest = crate::random::hex(&sha2::Sha256::digest(b"alpha"));
     let files = json!([{"path": "a.txt", "mode": 292, "sha256": digest, "link": null}]);
     assert_eq!(
         f.post("/snapshots/model/missing", files.clone())

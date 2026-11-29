@@ -204,7 +204,7 @@ mod tests {
         assert_eq!(&head[148..156], b"006763\0 ");
         // a long name, the PAX header before the ustar header
         let long = file_headers(&format!("d/{}", "x".repeat(120)), 0o644, 4, 1);
-        let hex: String = long.iter().map(|b| format!("{b:02x}")).collect();
+        let hex = crate::random::hex(&long);
         assert_eq!(hex, PYTHON_LONG);
     }
 
