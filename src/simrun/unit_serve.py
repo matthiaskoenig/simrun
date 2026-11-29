@@ -1,9 +1,9 @@
 """A python task type as a process of the unit ABI `simrun.unit/1`.
 
 `python -m simrun.unit_serve <type>` answers the messages of the protocol on its
-standard input with the functions of the task type (`plan`, `count_units`,
-`setup`, `compute_unit`, `merge`), one JSON message per line on its standard
-output, its log on standard error: the carrier `serve` of the Rust harness
+standard input with the functions of the task type (`plan`, `setup`,
+`compute_unit`, `merge`, and `TaskType.units` for `count_units`), one JSON message
+per line on its standard output, its log on standard error: the carrier `serve` of the Rust harness
 (`crates/simrun-exec`) for a python plugin, which pays the import of the plugin
 once per process instead of once per unit. The protocol is described in
 `docs/unit-abi.md`.
@@ -28,9 +28,10 @@ OPS = ("plan", "count_units", "setup", "unit", "merge")
 
 
 def _ops(task_type: TaskType) -> list[str]:
+    counts = task_type.count_units or task_type.units_setting
     refs = {
         "plan": task_type.plan,
-        "count_units": task_type.count_units,
+        "count_units": counts,
         "setup": task_type.setup,
         "unit": task_type.compute_unit,
         "merge": task_type.merge,
@@ -81,8 +82,7 @@ def answer(task_type: TaskType, request: dict[str, Any]) -> dict[str, Any]:
             planned = resolve(task_type.plan)(settings)
             return {"ok": planned.model_dump(mode="json")}
         if op == "count_units":
-            assert task_type.count_units is not None
-            return {"ok": int(resolve(task_type.count_units)(settings))}
+            return {"ok": int(task_type.units(settings))}
         paths = _paths(request["paths"])
         if op == "setup":
             assert task_type.setup is not None
