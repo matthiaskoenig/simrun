@@ -1367,6 +1367,690 @@
    "registry": "reg:5000",
    "dockerfile": "FROM localhost/uv:1\nRUN apt-get update && apt-get install -y --no-install-recommends libexpat1 git libgomp1 && rm -rf /var/lib/apt/lists/*\nENV UV_PYTHON_DOWNLOADS=never UV_LINK_MODE=copy VIRTUAL_ENV=/opt/venv PATH=\"/opt/venv/bin:$PATH\"\nRUN uv venv /opt/venv --python 3.13\nRUN cat > /tmp/requirements.txt <<'SIMRUN_REQUIREMENTS'\nname-with-ü==1.0\nSIMRUN_REQUIREMENTS\nRUN --mount=type=cache,id=simrun-uv,target=/root/.cache/uv UV_CACHE_DIR=/root/.cache/uv uv pip install --no-deps --compile-bytecode -r /tmp/requirements.txt && rm /tmp/requirements.txt\nCOPY --from=reg:5000/simrun-service:0.4.0 /opt/simrun/simrun-0.4.0-py3-none-any.whl /opt/simrun/simrun_bin-0.4.0-py3-none-manylinux_2_28_x86_64.whl /tmp/\nRUN --mount=type=cache,id=simrun-uv,target=/root/.cache/uv UV_CACHE_DIR=/root/.cache/uv uv pip install --no-deps --compile-bytecode /tmp/simrun-0.4.0-py3-none-any.whl /tmp/simrun_bin-0.4.0-py3-none-manylinux_2_28_x86_64.whl && rm /tmp/simrun-0.4.0-py3-none-any.whl /tmp/simrun_bin-0.4.0-py3-none-manylinux_2_28_x86_64.whl\n",
    "image_ref": "reg:5000/simrun-env:cb0bb2920016e853"
+  },
+  {
+   "requirements": "--index-url https://pypi.org/simple\npydantic==2.14.1 \\\n    --hash=sha256:00\n",
+   "lock_sha256": "1a97920b269e93afd68a4215e38f4bab881e42b1f21ef33d04f30e35c99b2a8a",
+   "python": "3.14",
+   "base_image": "reg:5000/astral-sh/uv:0.13.7-python3.14-trixie-slim@sha256:e80c05a310400cfc90af00b5b7271ef9ad24816e3265e1162af8a678e1aad099",
+   "wheel": "w.whl",
+   "system_packages": [],
+   "bin_wheel": "b.whl",
+   "harness_image": "localhost:5000/simrun-service:0.1.0",
+   "registry": "reg:5000",
+   "dockerfile": "FROM reg:5000/astral-sh/uv:0.13.7-python3.14-trixie-slim@sha256:e80c05a310400cfc90af00b5b7271ef9ad24816e3265e1162af8a678e1aad099\nENV UV_PYTHON_DOWNLOADS=never UV_LINK_MODE=copy VIRTUAL_ENV=/opt/venv PATH=\"/opt/venv/bin:$PATH\"\nRUN uv venv /opt/venv --python 3.14\nRUN cat > /tmp/requirements.txt <<'SIMRUN_REQUIREMENTS'\n--index-url https://pypi.org/simple\npydantic==2.14.1 \\\n    --hash=sha256:00\nSIMRUN_REQUIREMENTS\nRUN --mount=type=cache,id=simrun-uv,target=/root/.cache/uv UV_CACHE_DIR=/root/.cache/uv uv pip install --no-deps --compile-bytecode -r /tmp/requirements.txt && rm /tmp/requirements.txt\nCOPY --from=localhost:5000/simrun-service:0.1.0 /opt/simrun/w.whl /opt/simrun/b.whl /tmp/\nRUN --mount=type=cache,id=simrun-uv,target=/root/.cache/uv UV_CACHE_DIR=/root/.cache/uv uv pip install --no-deps --compile-bytecode /tmp/w.whl /tmp/b.whl && rm /tmp/w.whl /tmp/b.whl\n",
+   "image_ref": "reg:5000/simrun-env:81f35fa5446b8134"
+  },
+  {
+   "requirements": "--index-url https://pypi.org/simple\npydantic==2.14.1 \\\n    --hash=sha256:00\n",
+   "lock_sha256": "adac8ac920a4ce63f831c151f147f8c8fe7e5286e48b372503304a905f9e66d7",
+   "python": "3.14",
+   "base_image": "localhost:5000/astral-sh/uv:0.13.7",
+   "wheel": "w.whl",
+   "system_packages": [
+    "libexpat1"
+   ],
+   "bin_wheel": "b.whl",
+   "harness_image": "localhost:5000/simrun-service:0.1.0",
+   "registry": "localhost:5000",
+   "dockerfile": "FROM localhost:5000/astral-sh/uv:0.13.7\nRUN apt-get update && apt-get install -y --no-install-recommends libexpat1 && rm -rf /var/lib/apt/lists/*\nENV UV_PYTHON_DOWNLOADS=never UV_LINK_MODE=copy VIRTUAL_ENV=/opt/venv PATH=\"/opt/venv/bin:$PATH\"\nRUN uv venv /opt/venv --python 3.14\nRUN cat > /tmp/requirements.txt <<'SIMRUN_REQUIREMENTS'\n--index-url https://pypi.org/simple\npydantic==2.14.1 \\\n    --hash=sha256:00\nSIMRUN_REQUIREMENTS\nRUN --mount=type=cache,id=simrun-uv,target=/root/.cache/uv UV_CACHE_DIR=/root/.cache/uv uv pip install --no-deps --compile-bytecode -r /tmp/requirements.txt && rm /tmp/requirements.txt\nCOPY --from=localhost:5000/simrun-service:0.1.0 /opt/simrun/w.whl /opt/simrun/b.whl /tmp/\nRUN --mount=type=cache,id=simrun-uv,target=/root/.cache/uv UV_CACHE_DIR=/root/.cache/uv uv pip install --no-deps --compile-bytecode /tmp/w.whl /tmp/b.whl && rm /tmp/w.whl /tmp/b.whl\n",
+   "image_ref": "localhost:5000/simrun-env:5f61d7a50b0494e2"
+  },
+  {
+   "requirements": "--index-url https://pypi.org/simple\npydantic==2.14.1 \\\n    --hash=sha256:00\n",
+   "lock_sha256": "32d4b50ab47b1f606632856b1efe4b687a6cc8321204463a43ea673d7ae86018",
+   "python": "3.14",
+   "base_image": "ghcr.io/astral-sh/uv:0.13",
+   "wheel": "simrun-0.4.0-py3-none-any.whl",
+   "system_packages": [
+    "libexpat1",
+    "zlib1g"
+   ],
+   "bin_wheel": "simrun_bin-0.4.0-py3-none-musllinux_1_2_aarch64.whl",
+   "harness_image": "ghcr.io/matthiaskoenig/simrun-service:0.4.0@sha256:ab",
+   "registry": "reg:5000",
+   "dockerfile": "FROM ghcr.io/astral-sh/uv:0.13\nRUN apt-get update && apt-get install -y --no-install-recommends libexpat1 zlib1g && rm -rf /var/lib/apt/lists/*\nENV UV_PYTHON_DOWNLOADS=never UV_LINK_MODE=copy VIRTUAL_ENV=/opt/venv PATH=\"/opt/venv/bin:$PATH\"\nRUN uv venv /opt/venv --python 3.14\nRUN cat > /tmp/requirements.txt <<'SIMRUN_REQUIREMENTS'\n--index-url https://pypi.org/simple\npydantic==2.14.1 \\\n    --hash=sha256:00\nSIMRUN_REQUIREMENTS\nRUN --mount=type=cache,id=simrun-uv,target=/root/.cache/uv UV_CACHE_DIR=/root/.cache/uv uv pip install --no-deps --compile-bytecode -r /tmp/requirements.txt && rm /tmp/requirements.txt\nCOPY --from=ghcr.io/matthiaskoenig/simrun-service:0.4.0@sha256:ab /opt/simrun/simrun-0.4.0-py3-none-any.whl /opt/simrun/simrun_bin-0.4.0-py3-none-musllinux_1_2_aarch64.whl /tmp/\nRUN --mount=type=cache,id=simrun-uv,target=/root/.cache/uv UV_CACHE_DIR=/root/.cache/uv uv pip install --no-deps --compile-bytecode /tmp/simrun-0.4.0-py3-none-any.whl /tmp/simrun_bin-0.4.0-py3-none-musllinux_1_2_aarch64.whl && rm /tmp/simrun-0.4.0-py3-none-any.whl /tmp/simrun_bin-0.4.0-py3-none-musllinux_1_2_aarch64.whl\n",
+   "image_ref": "reg:5000/simrun-env:1519e19252e67d30"
+  },
+  {
+   "requirements": "--index-url https://pypi.org/simple\npydantic==2.14.1 \\\n    --hash=sha256:00\n",
+   "lock_sha256": "cd31356b415aec7054b4b604701b35782b816294dc9a0f62f9a236a2fd3471dd",
+   "python": "3.14",
+   "base_image": "localhost/uv:1",
+   "wheel": "simrun-0.4.0-py3-none-any.whl",
+   "system_packages": [
+    "git"
+   ],
+   "bin_wheel": "simrun_bin-0.4.0-py3-none-musllinux_1_2_aarch64.whl",
+   "harness_image": "ghcr.io/matthiaskoenig/simrun-service:0.4.0@sha256:ab",
+   "registry": "reg:5000",
+   "dockerfile": "FROM localhost/uv:1\nRUN apt-get update && apt-get install -y --no-install-recommends git && rm -rf /var/lib/apt/lists/*\nENV UV_PYTHON_DOWNLOADS=never UV_LINK_MODE=copy VIRTUAL_ENV=/opt/venv PATH=\"/opt/venv/bin:$PATH\"\nRUN uv venv /opt/venv --python 3.14\nRUN cat > /tmp/requirements.txt <<'SIMRUN_REQUIREMENTS'\n--index-url https://pypi.org/simple\npydantic==2.14.1 \\\n    --hash=sha256:00\nSIMRUN_REQUIREMENTS\nRUN --mount=type=cache,id=simrun-uv,target=/root/.cache/uv UV_CACHE_DIR=/root/.cache/uv uv pip install --no-deps --compile-bytecode -r /tmp/requirements.txt && rm /tmp/requirements.txt\nCOPY --from=ghcr.io/matthiaskoenig/simrun-service:0.4.0@sha256:ab /opt/simrun/simrun-0.4.0-py3-none-any.whl /opt/simrun/simrun_bin-0.4.0-py3-none-musllinux_1_2_aarch64.whl /tmp/\nRUN --mount=type=cache,id=simrun-uv,target=/root/.cache/uv UV_CACHE_DIR=/root/.cache/uv uv pip install --no-deps --compile-bytecode /tmp/simrun-0.4.0-py3-none-any.whl /tmp/simrun_bin-0.4.0-py3-none-musllinux_1_2_aarch64.whl && rm /tmp/simrun-0.4.0-py3-none-any.whl /tmp/simrun_bin-0.4.0-py3-none-musllinux_1_2_aarch64.whl\n",
+   "image_ref": "reg:5000/simrun-env:a801b82f22d81cd3"
+  },
+  {
+   "requirements": "--index-url https://pypi.org/simple\npydantic==2.14.1 \\\n    --hash=sha256:00\n",
+   "lock_sha256": "73f49aea45f71d76e25229cab05089aa8b7804524b56c574588d444ac67b06e2",
+   "python": "3.14",
+   "base_image": "host:5000/uv@sha256:00",
+   "wheel": "simrun-0.4.0-py3-none-any.whl",
+   "system_packages": [
+    "libexpat1",
+    "git",
+    "libgomp1"
+   ],
+   "bin_wheel": "simrun_bin-0.4.0-py3-none-musllinux_1_2_aarch64.whl",
+   "harness_image": "ghcr.io/matthiaskoenig/simrun-service:0.4.0@sha256:ab",
+   "registry": "r.example:5000",
+   "dockerfile": "FROM host:5000/uv@sha256:00\nRUN apt-get update && apt-get install -y --no-install-recommends libexpat1 git libgomp1 && rm -rf /var/lib/apt/lists/*\nENV UV_PYTHON_DOWNLOADS=never UV_LINK_MODE=copy VIRTUAL_ENV=/opt/venv PATH=\"/opt/venv/bin:$PATH\"\nRUN uv venv /opt/venv --python 3.14\nRUN cat > /tmp/requirements.txt <<'SIMRUN_REQUIREMENTS'\n--index-url https://pypi.org/simple\npydantic==2.14.1 \\\n    --hash=sha256:00\nSIMRUN_REQUIREMENTS\nRUN --mount=type=cache,id=simrun-uv,target=/root/.cache/uv UV_CACHE_DIR=/root/.cache/uv uv pip install --no-deps --compile-bytecode -r /tmp/requirements.txt && rm /tmp/requirements.txt\nCOPY --from=ghcr.io/matthiaskoenig/simrun-service:0.4.0@sha256:ab /opt/simrun/simrun-0.4.0-py3-none-any.whl /opt/simrun/simrun_bin-0.4.0-py3-none-musllinux_1_2_aarch64.whl /tmp/\nRUN --mount=type=cache,id=simrun-uv,target=/root/.cache/uv UV_CACHE_DIR=/root/.cache/uv uv pip install --no-deps --compile-bytecode /tmp/simrun-0.4.0-py3-none-any.whl /tmp/simrun_bin-0.4.0-py3-none-musllinux_1_2_aarch64.whl && rm /tmp/simrun-0.4.0-py3-none-any.whl /tmp/simrun_bin-0.4.0-py3-none-musllinux_1_2_aarch64.whl\n",
+   "image_ref": "r.example:5000/simrun-env:05d6332502b9cc95"
+  },
+  {
+   "requirements": "--index-url https://pypi.org/simple\npydantic==2.14.1 \\\n    --hash=sha256:00\n",
+   "lock_sha256": "3fea43ffbf32c1a28020cd7a0bb5a359c4fe21c4b7e63c13e236687ffb30a9f7",
+   "python": "3.15",
+   "base_image": "reg:5000/astral-sh/uv:0.13.7-python3.14-trixie-slim@sha256:e80c05a310400cfc90af00b5b7271ef9ad24816e3265e1162af8a678e1aad099",
+   "wheel": "simrun-0.4.0-py3-none-any.whl",
+   "system_packages": [],
+   "bin_wheel": "simrun_bin-0.4.0-py3-none-musllinux_1_2_aarch64.whl",
+   "harness_image": "ghcr.io/matthiaskoenig/simrun-service:0.4.0@sha256:ab",
+   "registry": "reg:5000",
+   "dockerfile": "FROM reg:5000/astral-sh/uv:0.13.7-python3.14-trixie-slim@sha256:e80c05a310400cfc90af00b5b7271ef9ad24816e3265e1162af8a678e1aad099\nENV UV_PYTHON_DOWNLOADS=never UV_LINK_MODE=copy VIRTUAL_ENV=/opt/venv PATH=\"/opt/venv/bin:$PATH\"\nRUN uv venv /opt/venv --python 3.15\nRUN cat > /tmp/requirements.txt <<'SIMRUN_REQUIREMENTS'\n--index-url https://pypi.org/simple\npydantic==2.14.1 \\\n    --hash=sha256:00\nSIMRUN_REQUIREMENTS\nRUN --mount=type=cache,id=simrun-uv,target=/root/.cache/uv UV_CACHE_DIR=/root/.cache/uv uv pip install --no-deps --compile-bytecode -r /tmp/requirements.txt && rm /tmp/requirements.txt\nCOPY --from=ghcr.io/matthiaskoenig/simrun-service:0.4.0@sha256:ab /opt/simrun/simrun-0.4.0-py3-none-any.whl /opt/simrun/simrun_bin-0.4.0-py3-none-musllinux_1_2_aarch64.whl /tmp/\nRUN --mount=type=cache,id=simrun-uv,target=/root/.cache/uv UV_CACHE_DIR=/root/.cache/uv uv pip install --no-deps --compile-bytecode /tmp/simrun-0.4.0-py3-none-any.whl /tmp/simrun_bin-0.4.0-py3-none-musllinux_1_2_aarch64.whl && rm /tmp/simrun-0.4.0-py3-none-any.whl /tmp/simrun_bin-0.4.0-py3-none-musllinux_1_2_aarch64.whl\n",
+   "image_ref": "reg:5000/simrun-env:16ad3984d2bdb3b5"
+  },
+  {
+   "requirements": "--index-url https://pypi.org/simple\npydantic==2.14.1 \\\n    --hash=sha256:00\n",
+   "lock_sha256": "7ecc02bbd146c3e6e0ff29fb86e6cfa800d779dff89c57b39f3df48bfc3aa618",
+   "python": "3.15",
+   "base_image": "localhost:5000/astral-sh/uv:0.13.7",
+   "wheel": "simrun-0.4.0-py3-none-any.whl",
+   "system_packages": [
+    "libexpat1"
+   ],
+   "bin_wheel": "simrun_bin-0.4.0-py3-none-musllinux_1_2_aarch64.whl",
+   "harness_image": "ghcr.io/matthiaskoenig/simrun-service:0.4.0@sha256:ab",
+   "registry": "localhost:5000",
+   "dockerfile": "FROM localhost:5000/astral-sh/uv:0.13.7\nRUN apt-get update && apt-get install -y --no-install-recommends libexpat1 && rm -rf /var/lib/apt/lists/*\nENV UV_PYTHON_DOWNLOADS=never UV_LINK_MODE=copy VIRTUAL_ENV=/opt/venv PATH=\"/opt/venv/bin:$PATH\"\nRUN uv venv /opt/venv --python 3.15\nRUN cat > /tmp/requirements.txt <<'SIMRUN_REQUIREMENTS'\n--index-url https://pypi.org/simple\npydantic==2.14.1 \\\n    --hash=sha256:00\nSIMRUN_REQUIREMENTS\nRUN --mount=type=cache,id=simrun-uv,target=/root/.cache/uv UV_CACHE_DIR=/root/.cache/uv uv pip install --no-deps --compile-bytecode -r /tmp/requirements.txt && rm /tmp/requirements.txt\nCOPY --from=ghcr.io/matthiaskoenig/simrun-service:0.4.0@sha256:ab /opt/simrun/simrun-0.4.0-py3-none-any.whl /opt/simrun/simrun_bin-0.4.0-py3-none-musllinux_1_2_aarch64.whl /tmp/\nRUN --mount=type=cache,id=simrun-uv,target=/root/.cache/uv UV_CACHE_DIR=/root/.cache/uv uv pip install --no-deps --compile-bytecode /tmp/simrun-0.4.0-py3-none-any.whl /tmp/simrun_bin-0.4.0-py3-none-musllinux_1_2_aarch64.whl && rm /tmp/simrun-0.4.0-py3-none-any.whl /tmp/simrun_bin-0.4.0-py3-none-musllinux_1_2_aarch64.whl\n",
+   "image_ref": "localhost:5000/simrun-env:06707c996120c309"
+  },
+  {
+   "requirements": "--index-url https://pypi.org/simple\npydantic==2.14.1 \\\n    --hash=sha256:00\n",
+   "lock_sha256": "dbeab8a00390f61c521e9c8709124b61d81fb7442b96bf0f41393fe8896ab037",
+   "python": "3.15",
+   "base_image": "ghcr.io/astral-sh/uv:0.13",
+   "wheel": "simrun-0.4.0-py3-none-any.whl",
+   "system_packages": [
+    "libexpat1",
+    "zlib1g"
+   ],
+   "bin_wheel": "simrun_bin-0.4.0-py3-none-musllinux_1_2_aarch64.whl",
+   "harness_image": "ghcr.io/matthiaskoenig/simrun-service:0.4.0@sha256:ab",
+   "registry": "reg:5000",
+   "dockerfile": "FROM ghcr.io/astral-sh/uv:0.13\nRUN apt-get update && apt-get install -y --no-install-recommends libexpat1 zlib1g && rm -rf /var/lib/apt/lists/*\nENV UV_PYTHON_DOWNLOADS=never UV_LINK_MODE=copy VIRTUAL_ENV=/opt/venv PATH=\"/opt/venv/bin:$PATH\"\nRUN uv venv /opt/venv --python 3.15\nRUN cat > /tmp/requirements.txt <<'SIMRUN_REQUIREMENTS'\n--index-url https://pypi.org/simple\npydantic==2.14.1 \\\n    --hash=sha256:00\nSIMRUN_REQUIREMENTS\nRUN --mount=type=cache,id=simrun-uv,target=/root/.cache/uv UV_CACHE_DIR=/root/.cache/uv uv pip install --no-deps --compile-bytecode -r /tmp/requirements.txt && rm /tmp/requirements.txt\nCOPY --from=ghcr.io/matthiaskoenig/simrun-service:0.4.0@sha256:ab /opt/simrun/simrun-0.4.0-py3-none-any.whl /opt/simrun/simrun_bin-0.4.0-py3-none-musllinux_1_2_aarch64.whl /tmp/\nRUN --mount=type=cache,id=simrun-uv,target=/root/.cache/uv UV_CACHE_DIR=/root/.cache/uv uv pip install --no-deps --compile-bytecode /tmp/simrun-0.4.0-py3-none-any.whl /tmp/simrun_bin-0.4.0-py3-none-musllinux_1_2_aarch64.whl && rm /tmp/simrun-0.4.0-py3-none-any.whl /tmp/simrun_bin-0.4.0-py3-none-musllinux_1_2_aarch64.whl\n",
+   "image_ref": "reg:5000/simrun-env:6e323de05ea62f9b"
+  },
+  {
+   "requirements": "--index-url https://pypi.org/simple\npydantic==2.14.1 \\\n    --hash=sha256:00\n",
+   "lock_sha256": "ba37452345cc49060ee70945472f3173276d7b1930ce4b034ddcf64392126d59",
+   "python": "3.15",
+   "base_image": "localhost/uv:1",
+   "wheel": "simrun-0.4.0-py3-none-any.whl",
+   "system_packages": [
+    "git"
+   ],
+   "bin_wheel": "simrun_bin-0.4.0-py3-none-manylinux_2_28_x86_64.whl",
+   "harness_image": "reg:5000/simrun-service:0.4.0",
+   "registry": "reg:5000",
+   "dockerfile": "FROM localhost/uv:1\nRUN apt-get update && apt-get install -y --no-install-recommends git && rm -rf /var/lib/apt/lists/*\nENV UV_PYTHON_DOWNLOADS=never UV_LINK_MODE=copy VIRTUAL_ENV=/opt/venv PATH=\"/opt/venv/bin:$PATH\"\nRUN uv venv /opt/venv --python 3.15\nRUN cat > /tmp/requirements.txt <<'SIMRUN_REQUIREMENTS'\n--index-url https://pypi.org/simple\npydantic==2.14.1 \\\n    --hash=sha256:00\nSIMRUN_REQUIREMENTS\nRUN --mount=type=cache,id=simrun-uv,target=/root/.cache/uv UV_CACHE_DIR=/root/.cache/uv uv pip install --no-deps --compile-bytecode -r /tmp/requirements.txt && rm /tmp/requirements.txt\nCOPY --from=reg:5000/simrun-service:0.4.0 /opt/simrun/simrun-0.4.0-py3-none-any.whl /opt/simrun/simrun_bin-0.4.0-py3-none-manylinux_2_28_x86_64.whl /tmp/\nRUN --mount=type=cache,id=simrun-uv,target=/root/.cache/uv UV_CACHE_DIR=/root/.cache/uv uv pip install --no-deps --compile-bytecode /tmp/simrun-0.4.0-py3-none-any.whl /tmp/simrun_bin-0.4.0-py3-none-manylinux_2_28_x86_64.whl && rm /tmp/simrun-0.4.0-py3-none-any.whl /tmp/simrun_bin-0.4.0-py3-none-manylinux_2_28_x86_64.whl\n",
+   "image_ref": "reg:5000/simrun-env:413c415e7f31b63b"
+  },
+  {
+   "requirements": "--index-url https://pypi.org/simple\npydantic==2.14.1 \\\n    --hash=sha256:00\n",
+   "lock_sha256": "2bec1b96ba78cfacb51b560037b736905fcdbd86e1ce02eefb8365f4b3d634e0",
+   "python": "3.15",
+   "base_image": "host:5000/uv@sha256:00",
+   "wheel": "w.whl",
+   "system_packages": [
+    "libexpat1",
+    "git",
+    "libgomp1"
+   ],
+   "bin_wheel": "b.whl",
+   "harness_image": "localhost:5000/simrun-service:0.1.0",
+   "registry": "r.example:5000",
+   "dockerfile": "FROM host:5000/uv@sha256:00\nRUN apt-get update && apt-get install -y --no-install-recommends libexpat1 git libgomp1 && rm -rf /var/lib/apt/lists/*\nENV UV_PYTHON_DOWNLOADS=never UV_LINK_MODE=copy VIRTUAL_ENV=/opt/venv PATH=\"/opt/venv/bin:$PATH\"\nRUN uv venv /opt/venv --python 3.15\nRUN cat > /tmp/requirements.txt <<'SIMRUN_REQUIREMENTS'\n--index-url https://pypi.org/simple\npydantic==2.14.1 \\\n    --hash=sha256:00\nSIMRUN_REQUIREMENTS\nRUN --mount=type=cache,id=simrun-uv,target=/root/.cache/uv UV_CACHE_DIR=/root/.cache/uv uv pip install --no-deps --compile-bytecode -r /tmp/requirements.txt && rm /tmp/requirements.txt\nCOPY --from=localhost:5000/simrun-service:0.1.0 /opt/simrun/w.whl /opt/simrun/b.whl /tmp/\nRUN --mount=type=cache,id=simrun-uv,target=/root/.cache/uv UV_CACHE_DIR=/root/.cache/uv uv pip install --no-deps --compile-bytecode /tmp/w.whl /tmp/b.whl && rm /tmp/w.whl /tmp/b.whl\n",
+   "image_ref": "r.example:5000/simrun-env:1c6dc4a55d980f68"
+  },
+  {
+   "requirements": "--index-url https://pypi.org/simple\npydantic==2.14.1 \\\n    --hash=sha256:00\n",
+   "lock_sha256": "2f57ebb393b9990f5b773645d3e7ac9ee000123fd0ad9d101711155b00b34ad6",
+   "python": "3.13",
+   "base_image": "reg:5000/astral-sh/uv:0.13.7-python3.14-trixie-slim@sha256:e80c05a310400cfc90af00b5b7271ef9ad24816e3265e1162af8a678e1aad099",
+   "wheel": "simrun-0.4.0-py3-none-any.whl",
+   "system_packages": [],
+   "bin_wheel": "simrun_bin-0.4.0-py3-none-musllinux_1_2_aarch64.whl",
+   "harness_image": "ghcr.io/matthiaskoenig/simrun-service:0.4.0@sha256:ab",
+   "registry": "reg:5000",
+   "dockerfile": "FROM reg:5000/astral-sh/uv:0.13.7-python3.14-trixie-slim@sha256:e80c05a310400cfc90af00b5b7271ef9ad24816e3265e1162af8a678e1aad099\nENV UV_PYTHON_DOWNLOADS=never UV_LINK_MODE=copy VIRTUAL_ENV=/opt/venv PATH=\"/opt/venv/bin:$PATH\"\nRUN uv venv /opt/venv --python 3.13\nRUN cat > /tmp/requirements.txt <<'SIMRUN_REQUIREMENTS'\n--index-url https://pypi.org/simple\npydantic==2.14.1 \\\n    --hash=sha256:00\nSIMRUN_REQUIREMENTS\nRUN --mount=type=cache,id=simrun-uv,target=/root/.cache/uv UV_CACHE_DIR=/root/.cache/uv uv pip install --no-deps --compile-bytecode -r /tmp/requirements.txt && rm /tmp/requirements.txt\nCOPY --from=ghcr.io/matthiaskoenig/simrun-service:0.4.0@sha256:ab /opt/simrun/simrun-0.4.0-py3-none-any.whl /opt/simrun/simrun_bin-0.4.0-py3-none-musllinux_1_2_aarch64.whl /tmp/\nRUN --mount=type=cache,id=simrun-uv,target=/root/.cache/uv UV_CACHE_DIR=/root/.cache/uv uv pip install --no-deps --compile-bytecode /tmp/simrun-0.4.0-py3-none-any.whl /tmp/simrun_bin-0.4.0-py3-none-musllinux_1_2_aarch64.whl && rm /tmp/simrun-0.4.0-py3-none-any.whl /tmp/simrun_bin-0.4.0-py3-none-musllinux_1_2_aarch64.whl\n",
+   "image_ref": "reg:5000/simrun-env:0562755e03a22608"
+  },
+  {
+   "requirements": "--index-url https://pypi.org/simple\npydantic==2.14.1 \\\n    --hash=sha256:00\n",
+   "lock_sha256": "e3cfb76e6262992a79c5fc8f3884471da3a6aa6aeca1e72a7a3d8e5e2eeb3dbb",
+   "python": "3.13",
+   "base_image": "localhost:5000/astral-sh/uv:0.13.7",
+   "wheel": "w.whl",
+   "system_packages": [
+    "libexpat1"
+   ],
+   "bin_wheel": "b.whl",
+   "harness_image": "localhost:5000/simrun-service:0.1.0",
+   "registry": "localhost:5000",
+   "dockerfile": "FROM localhost:5000/astral-sh/uv:0.13.7\nRUN apt-get update && apt-get install -y --no-install-recommends libexpat1 && rm -rf /var/lib/apt/lists/*\nENV UV_PYTHON_DOWNLOADS=never UV_LINK_MODE=copy VIRTUAL_ENV=/opt/venv PATH=\"/opt/venv/bin:$PATH\"\nRUN uv venv /opt/venv --python 3.13\nRUN cat > /tmp/requirements.txt <<'SIMRUN_REQUIREMENTS'\n--index-url https://pypi.org/simple\npydantic==2.14.1 \\\n    --hash=sha256:00\nSIMRUN_REQUIREMENTS\nRUN --mount=type=cache,id=simrun-uv,target=/root/.cache/uv UV_CACHE_DIR=/root/.cache/uv uv pip install --no-deps --compile-bytecode -r /tmp/requirements.txt && rm /tmp/requirements.txt\nCOPY --from=localhost:5000/simrun-service:0.1.0 /opt/simrun/w.whl /opt/simrun/b.whl /tmp/\nRUN --mount=type=cache,id=simrun-uv,target=/root/.cache/uv UV_CACHE_DIR=/root/.cache/uv uv pip install --no-deps --compile-bytecode /tmp/w.whl /tmp/b.whl && rm /tmp/w.whl /tmp/b.whl\n",
+   "image_ref": "localhost:5000/simrun-env:b104833ee49d15a5"
+  },
+  {
+   "requirements": "--index-url https://pypi.org/simple\npydantic==2.14.1 \\\n    --hash=sha256:00\n",
+   "lock_sha256": "6e10144ef8a236031670fc3dbbc4006ea7ededf41f74f1c95bf134b89f4e2b59",
+   "python": "3.13",
+   "base_image": "ghcr.io/astral-sh/uv:0.13",
+   "wheel": "simrun-0.4.0-py3-none-any.whl",
+   "system_packages": [
+    "libexpat1",
+    "zlib1g"
+   ],
+   "bin_wheel": "simrun_bin-0.4.0-py3-none-musllinux_1_2_aarch64.whl",
+   "harness_image": "ghcr.io/matthiaskoenig/simrun-service:0.4.0@sha256:ab",
+   "registry": "reg:5000",
+   "dockerfile": "FROM ghcr.io/astral-sh/uv:0.13\nRUN apt-get update && apt-get install -y --no-install-recommends libexpat1 zlib1g && rm -rf /var/lib/apt/lists/*\nENV UV_PYTHON_DOWNLOADS=never UV_LINK_MODE=copy VIRTUAL_ENV=/opt/venv PATH=\"/opt/venv/bin:$PATH\"\nRUN uv venv /opt/venv --python 3.13\nRUN cat > /tmp/requirements.txt <<'SIMRUN_REQUIREMENTS'\n--index-url https://pypi.org/simple\npydantic==2.14.1 \\\n    --hash=sha256:00\nSIMRUN_REQUIREMENTS\nRUN --mount=type=cache,id=simrun-uv,target=/root/.cache/uv UV_CACHE_DIR=/root/.cache/uv uv pip install --no-deps --compile-bytecode -r /tmp/requirements.txt && rm /tmp/requirements.txt\nCOPY --from=ghcr.io/matthiaskoenig/simrun-service:0.4.0@sha256:ab /opt/simrun/simrun-0.4.0-py3-none-any.whl /opt/simrun/simrun_bin-0.4.0-py3-none-musllinux_1_2_aarch64.whl /tmp/\nRUN --mount=type=cache,id=simrun-uv,target=/root/.cache/uv UV_CACHE_DIR=/root/.cache/uv uv pip install --no-deps --compile-bytecode /tmp/simrun-0.4.0-py3-none-any.whl /tmp/simrun_bin-0.4.0-py3-none-musllinux_1_2_aarch64.whl && rm /tmp/simrun-0.4.0-py3-none-any.whl /tmp/simrun_bin-0.4.0-py3-none-musllinux_1_2_aarch64.whl\n",
+   "image_ref": "reg:5000/simrun-env:b2b50832fc8ca8b9"
+  },
+  {
+   "requirements": "--index-url https://pypi.org/simple\npydantic==2.14.1 \\\n    --hash=sha256:00\n",
+   "lock_sha256": "38085a2b44ed88c970683cb59be4bde6342bf55d9e74922ee40a1bf395a4cc69",
+   "python": "3.13",
+   "base_image": "localhost/uv:1",
+   "wheel": "simrun-0.4.0-py3-none-any.whl",
+   "system_packages": [
+    "git"
+   ],
+   "bin_wheel": "simrun_bin-0.4.0-py3-none-manylinux_2_28_x86_64.whl",
+   "harness_image": "reg:5000/simrun-service:0.4.0",
+   "registry": "reg:5000",
+   "dockerfile": "FROM localhost/uv:1\nRUN apt-get update && apt-get install -y --no-install-recommends git && rm -rf /var/lib/apt/lists/*\nENV UV_PYTHON_DOWNLOADS=never UV_LINK_MODE=copy VIRTUAL_ENV=/opt/venv PATH=\"/opt/venv/bin:$PATH\"\nRUN uv venv /opt/venv --python 3.13\nRUN cat > /tmp/requirements.txt <<'SIMRUN_REQUIREMENTS'\n--index-url https://pypi.org/simple\npydantic==2.14.1 \\\n    --hash=sha256:00\nSIMRUN_REQUIREMENTS\nRUN --mount=type=cache,id=simrun-uv,target=/root/.cache/uv UV_CACHE_DIR=/root/.cache/uv uv pip install --no-deps --compile-bytecode -r /tmp/requirements.txt && rm /tmp/requirements.txt\nCOPY --from=reg:5000/simrun-service:0.4.0 /opt/simrun/simrun-0.4.0-py3-none-any.whl /opt/simrun/simrun_bin-0.4.0-py3-none-manylinux_2_28_x86_64.whl /tmp/\nRUN --mount=type=cache,id=simrun-uv,target=/root/.cache/uv UV_CACHE_DIR=/root/.cache/uv uv pip install --no-deps --compile-bytecode /tmp/simrun-0.4.0-py3-none-any.whl /tmp/simrun_bin-0.4.0-py3-none-manylinux_2_28_x86_64.whl && rm /tmp/simrun-0.4.0-py3-none-any.whl /tmp/simrun_bin-0.4.0-py3-none-manylinux_2_28_x86_64.whl\n",
+   "image_ref": "reg:5000/simrun-env:f17963e249d27947"
+  },
+  {
+   "requirements": "--index-url https://pypi.org/simple\npydantic==2.14.1 \\\n    --hash=sha256:00\n",
+   "lock_sha256": "d6437da680f40d2fa4dccad1a99977557b81c02e0e701c3ff8e25351fbe541ea",
+   "python": "3.13",
+   "base_image": "host:5000/uv@sha256:00",
+   "wheel": "simrun-0.4.0-py3-none-any.whl",
+   "system_packages": [
+    "libexpat1",
+    "git",
+    "libgomp1"
+   ],
+   "bin_wheel": "simrun_bin-0.4.0-py3-none-musllinux_1_2_aarch64.whl",
+   "harness_image": "ghcr.io/matthiaskoenig/simrun-service:0.4.0@sha256:ab",
+   "registry": "r.example:5000",
+   "dockerfile": "FROM host:5000/uv@sha256:00\nRUN apt-get update && apt-get install -y --no-install-recommends libexpat1 git libgomp1 && rm -rf /var/lib/apt/lists/*\nENV UV_PYTHON_DOWNLOADS=never UV_LINK_MODE=copy VIRTUAL_ENV=/opt/venv PATH=\"/opt/venv/bin:$PATH\"\nRUN uv venv /opt/venv --python 3.13\nRUN cat > /tmp/requirements.txt <<'SIMRUN_REQUIREMENTS'\n--index-url https://pypi.org/simple\npydantic==2.14.1 \\\n    --hash=sha256:00\nSIMRUN_REQUIREMENTS\nRUN --mount=type=cache,id=simrun-uv,target=/root/.cache/uv UV_CACHE_DIR=/root/.cache/uv uv pip install --no-deps --compile-bytecode -r /tmp/requirements.txt && rm /tmp/requirements.txt\nCOPY --from=ghcr.io/matthiaskoenig/simrun-service:0.4.0@sha256:ab /opt/simrun/simrun-0.4.0-py3-none-any.whl /opt/simrun/simrun_bin-0.4.0-py3-none-musllinux_1_2_aarch64.whl /tmp/\nRUN --mount=type=cache,id=simrun-uv,target=/root/.cache/uv UV_CACHE_DIR=/root/.cache/uv uv pip install --no-deps --compile-bytecode /tmp/simrun-0.4.0-py3-none-any.whl /tmp/simrun_bin-0.4.0-py3-none-musllinux_1_2_aarch64.whl && rm /tmp/simrun-0.4.0-py3-none-any.whl /tmp/simrun_bin-0.4.0-py3-none-musllinux_1_2_aarch64.whl\n",
+   "image_ref": "r.example:5000/simrun-env:af7faefd85a9cfe9"
+  },
+  {
+   "requirements": "--index-url https://pypi.org/simple\n--extra-index-url https://matthiaskoenig.github.io/roadrunner-wheels/simple/\nlibroadrunner==2.12.0.dev714 \\\n    --hash=sha256:00\n",
+   "lock_sha256": "c9452b3f4cfb19395c70d29df860e5bea3f2eae54400a05b8566111d40995b9c",
+   "python": "3.14",
+   "base_image": "localhost:5000/astral-sh/uv:0.13.7",
+   "wheel": "simrun-0.4.0-py3-none-any.whl",
+   "system_packages": [],
+   "bin_wheel": "simrun_bin-0.4.0-py3-none-musllinux_1_2_aarch64.whl",
+   "harness_image": "ghcr.io/matthiaskoenig/simrun-service:0.4.0@sha256:ab",
+   "registry": "localhost:5000",
+   "dockerfile": "FROM localhost:5000/astral-sh/uv:0.13.7\nENV UV_PYTHON_DOWNLOADS=never UV_LINK_MODE=copy VIRTUAL_ENV=/opt/venv PATH=\"/opt/venv/bin:$PATH\"\nRUN uv venv /opt/venv --python 3.14\nRUN cat > /tmp/requirements.txt <<'SIMRUN_REQUIREMENTS'\n--index-url https://pypi.org/simple\n--extra-index-url https://matthiaskoenig.github.io/roadrunner-wheels/simple/\nlibroadrunner==2.12.0.dev714 \\\n    --hash=sha256:00\nSIMRUN_REQUIREMENTS\nRUN --mount=type=cache,id=simrun-uv,target=/root/.cache/uv UV_CACHE_DIR=/root/.cache/uv uv pip install --no-deps --compile-bytecode --index-strategy unsafe-best-match -r /tmp/requirements.txt && rm /tmp/requirements.txt\nCOPY --from=ghcr.io/matthiaskoenig/simrun-service:0.4.0@sha256:ab /opt/simrun/simrun-0.4.0-py3-none-any.whl /opt/simrun/simrun_bin-0.4.0-py3-none-musllinux_1_2_aarch64.whl /tmp/\nRUN --mount=type=cache,id=simrun-uv,target=/root/.cache/uv UV_CACHE_DIR=/root/.cache/uv uv pip install --no-deps --compile-bytecode /tmp/simrun-0.4.0-py3-none-any.whl /tmp/simrun_bin-0.4.0-py3-none-musllinux_1_2_aarch64.whl && rm /tmp/simrun-0.4.0-py3-none-any.whl /tmp/simrun_bin-0.4.0-py3-none-musllinux_1_2_aarch64.whl\n",
+   "image_ref": "localhost:5000/simrun-env:238f57cdcbca34a0"
+  },
+  {
+   "requirements": "--index-url https://pypi.org/simple\n--extra-index-url https://matthiaskoenig.github.io/roadrunner-wheels/simple/\nlibroadrunner==2.12.0.dev714 \\\n    --hash=sha256:00\n",
+   "lock_sha256": "e56963936a08dff78b8a0a69c3d8c123fe3fb494182fb7aa5ef59aa0bfbd9b4d",
+   "python": "3.14",
+   "base_image": "ghcr.io/astral-sh/uv:0.13",
+   "wheel": "w.whl",
+   "system_packages": [
+    "libexpat1"
+   ],
+   "bin_wheel": "b.whl",
+   "harness_image": "localhost:5000/simrun-service:0.1.0",
+   "registry": "reg:5000",
+   "dockerfile": "FROM ghcr.io/astral-sh/uv:0.13\nRUN apt-get update && apt-get install -y --no-install-recommends libexpat1 && rm -rf /var/lib/apt/lists/*\nENV UV_PYTHON_DOWNLOADS=never UV_LINK_MODE=copy VIRTUAL_ENV=/opt/venv PATH=\"/opt/venv/bin:$PATH\"\nRUN uv venv /opt/venv --python 3.14\nRUN cat > /tmp/requirements.txt <<'SIMRUN_REQUIREMENTS'\n--index-url https://pypi.org/simple\n--extra-index-url https://matthiaskoenig.github.io/roadrunner-wheels/simple/\nlibroadrunner==2.12.0.dev714 \\\n    --hash=sha256:00\nSIMRUN_REQUIREMENTS\nRUN --mount=type=cache,id=simrun-uv,target=/root/.cache/uv UV_CACHE_DIR=/root/.cache/uv uv pip install --no-deps --compile-bytecode --index-strategy unsafe-best-match -r /tmp/requirements.txt && rm /tmp/requirements.txt\nCOPY --from=localhost:5000/simrun-service:0.1.0 /opt/simrun/w.whl /opt/simrun/b.whl /tmp/\nRUN --mount=type=cache,id=simrun-uv,target=/root/.cache/uv UV_CACHE_DIR=/root/.cache/uv uv pip install --no-deps --compile-bytecode /tmp/w.whl /tmp/b.whl && rm /tmp/w.whl /tmp/b.whl\n",
+   "image_ref": "reg:5000/simrun-env:65604fa81a5ef7ee"
+  },
+  {
+   "requirements": "--index-url https://pypi.org/simple\n--extra-index-url https://matthiaskoenig.github.io/roadrunner-wheels/simple/\nlibroadrunner==2.12.0.dev714 \\\n    --hash=sha256:00\n",
+   "lock_sha256": "d141ceeb5179b50d810c78e6a6554af60f9f7620471298daf000272029964169",
+   "python": "3.14",
+   "base_image": "localhost/uv:1",
+   "wheel": "simrun-0.4.0-py3-none-any.whl",
+   "system_packages": [
+    "libexpat1",
+    "zlib1g"
+   ],
+   "bin_wheel": "simrun_bin-0.4.0-py3-none-musllinux_1_2_aarch64.whl",
+   "harness_image": "ghcr.io/matthiaskoenig/simrun-service:0.4.0@sha256:ab",
+   "registry": "reg:5000",
+   "dockerfile": "FROM localhost/uv:1\nRUN apt-get update && apt-get install -y --no-install-recommends libexpat1 zlib1g && rm -rf /var/lib/apt/lists/*\nENV UV_PYTHON_DOWNLOADS=never UV_LINK_MODE=copy VIRTUAL_ENV=/opt/venv PATH=\"/opt/venv/bin:$PATH\"\nRUN uv venv /opt/venv --python 3.14\nRUN cat > /tmp/requirements.txt <<'SIMRUN_REQUIREMENTS'\n--index-url https://pypi.org/simple\n--extra-index-url https://matthiaskoenig.github.io/roadrunner-wheels/simple/\nlibroadrunner==2.12.0.dev714 \\\n    --hash=sha256:00\nSIMRUN_REQUIREMENTS\nRUN --mount=type=cache,id=simrun-uv,target=/root/.cache/uv UV_CACHE_DIR=/root/.cache/uv uv pip install --no-deps --compile-bytecode --index-strategy unsafe-best-match -r /tmp/requirements.txt && rm /tmp/requirements.txt\nCOPY --from=ghcr.io/matthiaskoenig/simrun-service:0.4.0@sha256:ab /opt/simrun/simrun-0.4.0-py3-none-any.whl /opt/simrun/simrun_bin-0.4.0-py3-none-musllinux_1_2_aarch64.whl /tmp/\nRUN --mount=type=cache,id=simrun-uv,target=/root/.cache/uv UV_CACHE_DIR=/root/.cache/uv uv pip install --no-deps --compile-bytecode /tmp/simrun-0.4.0-py3-none-any.whl /tmp/simrun_bin-0.4.0-py3-none-musllinux_1_2_aarch64.whl && rm /tmp/simrun-0.4.0-py3-none-any.whl /tmp/simrun_bin-0.4.0-py3-none-musllinux_1_2_aarch64.whl\n",
+   "image_ref": "reg:5000/simrun-env:f6c92423645a4bd5"
+  },
+  {
+   "requirements": "--index-url https://pypi.org/simple\n--extra-index-url https://matthiaskoenig.github.io/roadrunner-wheels/simple/\nlibroadrunner==2.12.0.dev714 \\\n    --hash=sha256:00\n",
+   "lock_sha256": "704877c70f8e59b01c9eafbbaa3a418a140098a90eb3ad7f81fa003efb4f8482",
+   "python": "3.14",
+   "base_image": "host:5000/uv@sha256:00",
+   "wheel": "simrun-0.4.0-py3-none-any.whl",
+   "system_packages": [
+    "git"
+   ],
+   "bin_wheel": "simrun_bin-0.4.0-py3-none-musllinux_1_2_aarch64.whl",
+   "harness_image": "ghcr.io/matthiaskoenig/simrun-service:0.4.0@sha256:ab",
+   "registry": "r.example:5000",
+   "dockerfile": "FROM host:5000/uv@sha256:00\nRUN apt-get update && apt-get install -y --no-install-recommends git && rm -rf /var/lib/apt/lists/*\nENV UV_PYTHON_DOWNLOADS=never UV_LINK_MODE=copy VIRTUAL_ENV=/opt/venv PATH=\"/opt/venv/bin:$PATH\"\nRUN uv venv /opt/venv --python 3.14\nRUN cat > /tmp/requirements.txt <<'SIMRUN_REQUIREMENTS'\n--index-url https://pypi.org/simple\n--extra-index-url https://matthiaskoenig.github.io/roadrunner-wheels/simple/\nlibroadrunner==2.12.0.dev714 \\\n    --hash=sha256:00\nSIMRUN_REQUIREMENTS\nRUN --mount=type=cache,id=simrun-uv,target=/root/.cache/uv UV_CACHE_DIR=/root/.cache/uv uv pip install --no-deps --compile-bytecode --index-strategy unsafe-best-match -r /tmp/requirements.txt && rm /tmp/requirements.txt\nCOPY --from=ghcr.io/matthiaskoenig/simrun-service:0.4.0@sha256:ab /opt/simrun/simrun-0.4.0-py3-none-any.whl /opt/simrun/simrun_bin-0.4.0-py3-none-musllinux_1_2_aarch64.whl /tmp/\nRUN --mount=type=cache,id=simrun-uv,target=/root/.cache/uv UV_CACHE_DIR=/root/.cache/uv uv pip install --no-deps --compile-bytecode /tmp/simrun-0.4.0-py3-none-any.whl /tmp/simrun_bin-0.4.0-py3-none-musllinux_1_2_aarch64.whl && rm /tmp/simrun-0.4.0-py3-none-any.whl /tmp/simrun_bin-0.4.0-py3-none-musllinux_1_2_aarch64.whl\n",
+   "image_ref": "r.example:5000/simrun-env:923fcbd7b0a1d37e"
+  },
+  {
+   "requirements": "--index-url https://pypi.org/simple\n--extra-index-url https://matthiaskoenig.github.io/roadrunner-wheels/simple/\nlibroadrunner==2.12.0.dev714 \\\n    --hash=sha256:00\n",
+   "lock_sha256": "10343b99004e81d05a055ac1435f410aafa59c492d33b00a1730bc56889af50d",
+   "python": "3.14",
+   "base_image": "reg:5000/uv",
+   "wheel": "w.whl",
+   "system_packages": [
+    "libexpat1",
+    "git",
+    "libgomp1"
+   ],
+   "bin_wheel": "b.whl",
+   "harness_image": "localhost:5000/simrun-service:0.1.0",
+   "registry": "reg:5000",
+   "dockerfile": "FROM reg:5000/uv\nRUN apt-get update && apt-get install -y --no-install-recommends libexpat1 git libgomp1 && rm -rf /var/lib/apt/lists/*\nENV UV_PYTHON_DOWNLOADS=never UV_LINK_MODE=copy VIRTUAL_ENV=/opt/venv PATH=\"/opt/venv/bin:$PATH\"\nRUN uv venv /opt/venv --python 3.14\nRUN cat > /tmp/requirements.txt <<'SIMRUN_REQUIREMENTS'\n--index-url https://pypi.org/simple\n--extra-index-url https://matthiaskoenig.github.io/roadrunner-wheels/simple/\nlibroadrunner==2.12.0.dev714 \\\n    --hash=sha256:00\nSIMRUN_REQUIREMENTS\nRUN --mount=type=cache,id=simrun-uv,target=/root/.cache/uv UV_CACHE_DIR=/root/.cache/uv uv pip install --no-deps --compile-bytecode --index-strategy unsafe-best-match -r /tmp/requirements.txt && rm /tmp/requirements.txt\nCOPY --from=localhost:5000/simrun-service:0.1.0 /opt/simrun/w.whl /opt/simrun/b.whl /tmp/\nRUN --mount=type=cache,id=simrun-uv,target=/root/.cache/uv UV_CACHE_DIR=/root/.cache/uv uv pip install --no-deps --compile-bytecode /tmp/w.whl /tmp/b.whl && rm /tmp/w.whl /tmp/b.whl\n",
+   "image_ref": "reg:5000/simrun-env:ea54a14794e10fc3"
+  },
+  {
+   "requirements": "--index-url https://pypi.org/simple\n--extra-index-url https://matthiaskoenig.github.io/roadrunner-wheels/simple/\nlibroadrunner==2.12.0.dev714 \\\n    --hash=sha256:00\n",
+   "lock_sha256": "da4ababcb42d764c97dc8ece674b9cac636afb615886522e4f298a02b704e1f2",
+   "python": "3.15",
+   "base_image": "localhost:5000/astral-sh/uv:0.13.7",
+   "wheel": "w.whl",
+   "system_packages": [],
+   "bin_wheel": "b.whl",
+   "harness_image": "localhost:5000/simrun-service:0.1.0",
+   "registry": "localhost:5000",
+   "dockerfile": "FROM localhost:5000/astral-sh/uv:0.13.7\nENV UV_PYTHON_DOWNLOADS=never UV_LINK_MODE=copy VIRTUAL_ENV=/opt/venv PATH=\"/opt/venv/bin:$PATH\"\nRUN uv venv /opt/venv --python 3.15\nRUN cat > /tmp/requirements.txt <<'SIMRUN_REQUIREMENTS'\n--index-url https://pypi.org/simple\n--extra-index-url https://matthiaskoenig.github.io/roadrunner-wheels/simple/\nlibroadrunner==2.12.0.dev714 \\\n    --hash=sha256:00\nSIMRUN_REQUIREMENTS\nRUN --mount=type=cache,id=simrun-uv,target=/root/.cache/uv UV_CACHE_DIR=/root/.cache/uv uv pip install --no-deps --compile-bytecode --index-strategy unsafe-best-match -r /tmp/requirements.txt && rm /tmp/requirements.txt\nCOPY --from=localhost:5000/simrun-service:0.1.0 /opt/simrun/w.whl /opt/simrun/b.whl /tmp/\nRUN --mount=type=cache,id=simrun-uv,target=/root/.cache/uv UV_CACHE_DIR=/root/.cache/uv uv pip install --no-deps --compile-bytecode /tmp/w.whl /tmp/b.whl && rm /tmp/w.whl /tmp/b.whl\n",
+   "image_ref": "localhost:5000/simrun-env:c86feea162ebf752"
+  },
+  {
+   "requirements": "--index-url https://pypi.org/simple\n--extra-index-url https://matthiaskoenig.github.io/roadrunner-wheels/simple/\nlibroadrunner==2.12.0.dev714 \\\n    --hash=sha256:00\n",
+   "lock_sha256": "ba111310726470067edd83abcd3f0e3b486e3f361d664cb0bda29ac413f065d7",
+   "python": "3.15",
+   "base_image": "ghcr.io/astral-sh/uv:0.13",
+   "wheel": "simrun-0.4.0-py3-none-any.whl",
+   "system_packages": [
+    "libexpat1"
+   ],
+   "bin_wheel": "simrun_bin-0.4.0-py3-none-musllinux_1_2_aarch64.whl",
+   "harness_image": "ghcr.io/matthiaskoenig/simrun-service:0.4.0@sha256:ab",
+   "registry": "reg:5000",
+   "dockerfile": "FROM ghcr.io/astral-sh/uv:0.13\nRUN apt-get update && apt-get install -y --no-install-recommends libexpat1 && rm -rf /var/lib/apt/lists/*\nENV UV_PYTHON_DOWNLOADS=never UV_LINK_MODE=copy VIRTUAL_ENV=/opt/venv PATH=\"/opt/venv/bin:$PATH\"\nRUN uv venv /opt/venv --python 3.15\nRUN cat > /tmp/requirements.txt <<'SIMRUN_REQUIREMENTS'\n--index-url https://pypi.org/simple\n--extra-index-url https://matthiaskoenig.github.io/roadrunner-wheels/simple/\nlibroadrunner==2.12.0.dev714 \\\n    --hash=sha256:00\nSIMRUN_REQUIREMENTS\nRUN --mount=type=cache,id=simrun-uv,target=/root/.cache/uv UV_CACHE_DIR=/root/.cache/uv uv pip install --no-deps --compile-bytecode --index-strategy unsafe-best-match -r /tmp/requirements.txt && rm /tmp/requirements.txt\nCOPY --from=ghcr.io/matthiaskoenig/simrun-service:0.4.0@sha256:ab /opt/simrun/simrun-0.4.0-py3-none-any.whl /opt/simrun/simrun_bin-0.4.0-py3-none-musllinux_1_2_aarch64.whl /tmp/\nRUN --mount=type=cache,id=simrun-uv,target=/root/.cache/uv UV_CACHE_DIR=/root/.cache/uv uv pip install --no-deps --compile-bytecode /tmp/simrun-0.4.0-py3-none-any.whl /tmp/simrun_bin-0.4.0-py3-none-musllinux_1_2_aarch64.whl && rm /tmp/simrun-0.4.0-py3-none-any.whl /tmp/simrun_bin-0.4.0-py3-none-musllinux_1_2_aarch64.whl\n",
+   "image_ref": "reg:5000/simrun-env:605f259981fe4b7d"
+  },
+  {
+   "requirements": "--index-url https://pypi.org/simple\n--extra-index-url https://matthiaskoenig.github.io/roadrunner-wheels/simple/\nlibroadrunner==2.12.0.dev714 \\\n    --hash=sha256:00\n",
+   "lock_sha256": "c66f17530d068623ebdd1ef603da85c4c4567c443d8cdf8c4f66724ae4cfea11",
+   "python": "3.15",
+   "base_image": "localhost/uv:1",
+   "wheel": "w.whl",
+   "system_packages": [
+    "libexpat1",
+    "zlib1g"
+   ],
+   "bin_wheel": "b.whl",
+   "harness_image": "localhost:5000/simrun-service:0.1.0",
+   "registry": "reg:5000",
+   "dockerfile": "FROM localhost/uv:1\nRUN apt-get update && apt-get install -y --no-install-recommends libexpat1 zlib1g && rm -rf /var/lib/apt/lists/*\nENV UV_PYTHON_DOWNLOADS=never UV_LINK_MODE=copy VIRTUAL_ENV=/opt/venv PATH=\"/opt/venv/bin:$PATH\"\nRUN uv venv /opt/venv --python 3.15\nRUN cat > /tmp/requirements.txt <<'SIMRUN_REQUIREMENTS'\n--index-url https://pypi.org/simple\n--extra-index-url https://matthiaskoenig.github.io/roadrunner-wheels/simple/\nlibroadrunner==2.12.0.dev714 \\\n    --hash=sha256:00\nSIMRUN_REQUIREMENTS\nRUN --mount=type=cache,id=simrun-uv,target=/root/.cache/uv UV_CACHE_DIR=/root/.cache/uv uv pip install --no-deps --compile-bytecode --index-strategy unsafe-best-match -r /tmp/requirements.txt && rm /tmp/requirements.txt\nCOPY --from=localhost:5000/simrun-service:0.1.0 /opt/simrun/w.whl /opt/simrun/b.whl /tmp/\nRUN --mount=type=cache,id=simrun-uv,target=/root/.cache/uv UV_CACHE_DIR=/root/.cache/uv uv pip install --no-deps --compile-bytecode /tmp/w.whl /tmp/b.whl && rm /tmp/w.whl /tmp/b.whl\n",
+   "image_ref": "reg:5000/simrun-env:eee6e3ff20cbb918"
+  },
+  {
+   "requirements": "--index-url https://pypi.org/simple\n--extra-index-url https://matthiaskoenig.github.io/roadrunner-wheels/simple/\nlibroadrunner==2.12.0.dev714 \\\n    --hash=sha256:00\n",
+   "lock_sha256": "a41ef5d64b6d8709c8a6461f383a8c862742d88d61739860df4afb3f8abe8045",
+   "python": "3.15",
+   "base_image": "host:5000/uv@sha256:00",
+   "wheel": "simrun-0.4.0-py3-none-any.whl",
+   "system_packages": [
+    "git"
+   ],
+   "bin_wheel": "simrun_bin-0.4.0-py3-none-musllinux_1_2_aarch64.whl",
+   "harness_image": "ghcr.io/matthiaskoenig/simrun-service:0.4.0@sha256:ab",
+   "registry": "r.example:5000",
+   "dockerfile": "FROM host:5000/uv@sha256:00\nRUN apt-get update && apt-get install -y --no-install-recommends git && rm -rf /var/lib/apt/lists/*\nENV UV_PYTHON_DOWNLOADS=never UV_LINK_MODE=copy VIRTUAL_ENV=/opt/venv PATH=\"/opt/venv/bin:$PATH\"\nRUN uv venv /opt/venv --python 3.15\nRUN cat > /tmp/requirements.txt <<'SIMRUN_REQUIREMENTS'\n--index-url https://pypi.org/simple\n--extra-index-url https://matthiaskoenig.github.io/roadrunner-wheels/simple/\nlibroadrunner==2.12.0.dev714 \\\n    --hash=sha256:00\nSIMRUN_REQUIREMENTS\nRUN --mount=type=cache,id=simrun-uv,target=/root/.cache/uv UV_CACHE_DIR=/root/.cache/uv uv pip install --no-deps --compile-bytecode --index-strategy unsafe-best-match -r /tmp/requirements.txt && rm /tmp/requirements.txt\nCOPY --from=ghcr.io/matthiaskoenig/simrun-service:0.4.0@sha256:ab /opt/simrun/simrun-0.4.0-py3-none-any.whl /opt/simrun/simrun_bin-0.4.0-py3-none-musllinux_1_2_aarch64.whl /tmp/\nRUN --mount=type=cache,id=simrun-uv,target=/root/.cache/uv UV_CACHE_DIR=/root/.cache/uv uv pip install --no-deps --compile-bytecode /tmp/simrun-0.4.0-py3-none-any.whl /tmp/simrun_bin-0.4.0-py3-none-musllinux_1_2_aarch64.whl && rm /tmp/simrun-0.4.0-py3-none-any.whl /tmp/simrun_bin-0.4.0-py3-none-musllinux_1_2_aarch64.whl\n",
+   "image_ref": "r.example:5000/simrun-env:027333c55710e2d9"
+  },
+  {
+   "requirements": "--index-url https://pypi.org/simple\n--extra-index-url https://matthiaskoenig.github.io/roadrunner-wheels/simple/\nlibroadrunner==2.12.0.dev714 \\\n    --hash=sha256:00\n",
+   "lock_sha256": "f600c3a0cb306c4e43770a2b1b79b1db03230cefe6ab4bc6beac7c58dd2406b1",
+   "python": "3.15",
+   "base_image": "reg:5000/uv",
+   "wheel": "simrun-0.4.0-py3-none-any.whl",
+   "system_packages": [
+    "libexpat1",
+    "git",
+    "libgomp1"
+   ],
+   "bin_wheel": "simrun_bin-0.4.0-py3-none-musllinux_1_2_aarch64.whl",
+   "harness_image": "ghcr.io/matthiaskoenig/simrun-service:0.4.0@sha256:ab",
+   "registry": "reg:5000",
+   "dockerfile": "FROM reg:5000/uv\nRUN apt-get update && apt-get install -y --no-install-recommends libexpat1 git libgomp1 && rm -rf /var/lib/apt/lists/*\nENV UV_PYTHON_DOWNLOADS=never UV_LINK_MODE=copy VIRTUAL_ENV=/opt/venv PATH=\"/opt/venv/bin:$PATH\"\nRUN uv venv /opt/venv --python 3.15\nRUN cat > /tmp/requirements.txt <<'SIMRUN_REQUIREMENTS'\n--index-url https://pypi.org/simple\n--extra-index-url https://matthiaskoenig.github.io/roadrunner-wheels/simple/\nlibroadrunner==2.12.0.dev714 \\\n    --hash=sha256:00\nSIMRUN_REQUIREMENTS\nRUN --mount=type=cache,id=simrun-uv,target=/root/.cache/uv UV_CACHE_DIR=/root/.cache/uv uv pip install --no-deps --compile-bytecode --index-strategy unsafe-best-match -r /tmp/requirements.txt && rm /tmp/requirements.txt\nCOPY --from=ghcr.io/matthiaskoenig/simrun-service:0.4.0@sha256:ab /opt/simrun/simrun-0.4.0-py3-none-any.whl /opt/simrun/simrun_bin-0.4.0-py3-none-musllinux_1_2_aarch64.whl /tmp/\nRUN --mount=type=cache,id=simrun-uv,target=/root/.cache/uv UV_CACHE_DIR=/root/.cache/uv uv pip install --no-deps --compile-bytecode /tmp/simrun-0.4.0-py3-none-any.whl /tmp/simrun_bin-0.4.0-py3-none-musllinux_1_2_aarch64.whl && rm /tmp/simrun-0.4.0-py3-none-any.whl /tmp/simrun_bin-0.4.0-py3-none-musllinux_1_2_aarch64.whl\n",
+   "image_ref": "reg:5000/simrun-env:3e36ef4d7a849dc7"
+  },
+  {
+   "requirements": "--index-url https://pypi.org/simple\n--extra-index-url https://matthiaskoenig.github.io/roadrunner-wheels/simple/\nlibroadrunner==2.12.0.dev714 \\\n    --hash=sha256:00\n",
+   "lock_sha256": "11daf3aa366fdcf57d20fb8641db4f94660d49b307ec495b1e63fff68f01ea2c",
+   "python": "3.13",
+   "base_image": "localhost:5000/astral-sh/uv:0.13.7",
+   "wheel": "simrun-0.4.0-py3-none-any.whl",
+   "system_packages": [],
+   "bin_wheel": "simrun_bin-0.4.0-py3-none-manylinux_2_28_x86_64.whl",
+   "harness_image": "reg:5000/simrun-service:0.4.0",
+   "registry": "localhost:5000",
+   "dockerfile": "FROM localhost:5000/astral-sh/uv:0.13.7\nENV UV_PYTHON_DOWNLOADS=never UV_LINK_MODE=copy VIRTUAL_ENV=/opt/venv PATH=\"/opt/venv/bin:$PATH\"\nRUN uv venv /opt/venv --python 3.13\nRUN cat > /tmp/requirements.txt <<'SIMRUN_REQUIREMENTS'\n--index-url https://pypi.org/simple\n--extra-index-url https://matthiaskoenig.github.io/roadrunner-wheels/simple/\nlibroadrunner==2.12.0.dev714 \\\n    --hash=sha256:00\nSIMRUN_REQUIREMENTS\nRUN --mount=type=cache,id=simrun-uv,target=/root/.cache/uv UV_CACHE_DIR=/root/.cache/uv uv pip install --no-deps --compile-bytecode --index-strategy unsafe-best-match -r /tmp/requirements.txt && rm /tmp/requirements.txt\nCOPY --from=reg:5000/simrun-service:0.4.0 /opt/simrun/simrun-0.4.0-py3-none-any.whl /opt/simrun/simrun_bin-0.4.0-py3-none-manylinux_2_28_x86_64.whl /tmp/\nRUN --mount=type=cache,id=simrun-uv,target=/root/.cache/uv UV_CACHE_DIR=/root/.cache/uv uv pip install --no-deps --compile-bytecode /tmp/simrun-0.4.0-py3-none-any.whl /tmp/simrun_bin-0.4.0-py3-none-manylinux_2_28_x86_64.whl && rm /tmp/simrun-0.4.0-py3-none-any.whl /tmp/simrun_bin-0.4.0-py3-none-manylinux_2_28_x86_64.whl\n",
+   "image_ref": "localhost:5000/simrun-env:c2fd9c05e99d59a1"
+  },
+  {
+   "requirements": "--index-url https://pypi.org/simple\n--extra-index-url https://matthiaskoenig.github.io/roadrunner-wheels/simple/\nlibroadrunner==2.12.0.dev714 \\\n    --hash=sha256:00\n",
+   "lock_sha256": "dac01b5c194cb772275d5176228a673be3e5c63e2ceccefec39725634691dc46",
+   "python": "3.13",
+   "base_image": "ghcr.io/astral-sh/uv:0.13",
+   "wheel": "simrun-0.4.0-py3-none-any.whl",
+   "system_packages": [
+    "libexpat1"
+   ],
+   "bin_wheel": "simrun_bin-0.4.0-py3-none-musllinux_1_2_aarch64.whl",
+   "harness_image": "ghcr.io/matthiaskoenig/simrun-service:0.4.0@sha256:ab",
+   "registry": "reg:5000",
+   "dockerfile": "FROM ghcr.io/astral-sh/uv:0.13\nRUN apt-get update && apt-get install -y --no-install-recommends libexpat1 && rm -rf /var/lib/apt/lists/*\nENV UV_PYTHON_DOWNLOADS=never UV_LINK_MODE=copy VIRTUAL_ENV=/opt/venv PATH=\"/opt/venv/bin:$PATH\"\nRUN uv venv /opt/venv --python 3.13\nRUN cat > /tmp/requirements.txt <<'SIMRUN_REQUIREMENTS'\n--index-url https://pypi.org/simple\n--extra-index-url https://matthiaskoenig.github.io/roadrunner-wheels/simple/\nlibroadrunner==2.12.0.dev714 \\\n    --hash=sha256:00\nSIMRUN_REQUIREMENTS\nRUN --mount=type=cache,id=simrun-uv,target=/root/.cache/uv UV_CACHE_DIR=/root/.cache/uv uv pip install --no-deps --compile-bytecode --index-strategy unsafe-best-match -r /tmp/requirements.txt && rm /tmp/requirements.txt\nCOPY --from=ghcr.io/matthiaskoenig/simrun-service:0.4.0@sha256:ab /opt/simrun/simrun-0.4.0-py3-none-any.whl /opt/simrun/simrun_bin-0.4.0-py3-none-musllinux_1_2_aarch64.whl /tmp/\nRUN --mount=type=cache,id=simrun-uv,target=/root/.cache/uv UV_CACHE_DIR=/root/.cache/uv uv pip install --no-deps --compile-bytecode /tmp/simrun-0.4.0-py3-none-any.whl /tmp/simrun_bin-0.4.0-py3-none-musllinux_1_2_aarch64.whl && rm /tmp/simrun-0.4.0-py3-none-any.whl /tmp/simrun_bin-0.4.0-py3-none-musllinux_1_2_aarch64.whl\n",
+   "image_ref": "reg:5000/simrun-env:718ea0c832678d34"
+  },
+  {
+   "requirements": "--index-url https://pypi.org/simple\n--extra-index-url https://matthiaskoenig.github.io/roadrunner-wheels/simple/\nlibroadrunner==2.12.0.dev714 \\\n    --hash=sha256:00\n",
+   "lock_sha256": "b1c72a6be6129bba6b7c18e1e473c14953c8af1b984d751937b1525ecb0d9af2",
+   "python": "3.13",
+   "base_image": "localhost/uv:1",
+   "wheel": "simrun-0.4.0-py3-none-any.whl",
+   "system_packages": [
+    "libexpat1",
+    "zlib1g"
+   ],
+   "bin_wheel": "simrun_bin-0.4.0-py3-none-manylinux_2_28_x86_64.whl",
+   "harness_image": "reg:5000/simrun-service:0.4.0",
+   "registry": "reg:5000",
+   "dockerfile": "FROM localhost/uv:1\nRUN apt-get update && apt-get install -y --no-install-recommends libexpat1 zlib1g && rm -rf /var/lib/apt/lists/*\nENV UV_PYTHON_DOWNLOADS=never UV_LINK_MODE=copy VIRTUAL_ENV=/opt/venv PATH=\"/opt/venv/bin:$PATH\"\nRUN uv venv /opt/venv --python 3.13\nRUN cat > /tmp/requirements.txt <<'SIMRUN_REQUIREMENTS'\n--index-url https://pypi.org/simple\n--extra-index-url https://matthiaskoenig.github.io/roadrunner-wheels/simple/\nlibroadrunner==2.12.0.dev714 \\\n    --hash=sha256:00\nSIMRUN_REQUIREMENTS\nRUN --mount=type=cache,id=simrun-uv,target=/root/.cache/uv UV_CACHE_DIR=/root/.cache/uv uv pip install --no-deps --compile-bytecode --index-strategy unsafe-best-match -r /tmp/requirements.txt && rm /tmp/requirements.txt\nCOPY --from=reg:5000/simrun-service:0.4.0 /opt/simrun/simrun-0.4.0-py3-none-any.whl /opt/simrun/simrun_bin-0.4.0-py3-none-manylinux_2_28_x86_64.whl /tmp/\nRUN --mount=type=cache,id=simrun-uv,target=/root/.cache/uv UV_CACHE_DIR=/root/.cache/uv uv pip install --no-deps --compile-bytecode /tmp/simrun-0.4.0-py3-none-any.whl /tmp/simrun_bin-0.4.0-py3-none-manylinux_2_28_x86_64.whl && rm /tmp/simrun-0.4.0-py3-none-any.whl /tmp/simrun_bin-0.4.0-py3-none-manylinux_2_28_x86_64.whl\n",
+   "image_ref": "reg:5000/simrun-env:fa82a64e0e137a99"
+  },
+  {
+   "requirements": "--index-url https://pypi.org/simple\n--extra-index-url https://matthiaskoenig.github.io/roadrunner-wheels/simple/\nlibroadrunner==2.12.0.dev714 \\\n    --hash=sha256:00\n",
+   "lock_sha256": "743cf8ec9d5976e4f6d1f99852a8e243738b02ee7ce0ab6f92b57aa89caae43f",
+   "python": "3.13",
+   "base_image": "host:5000/uv@sha256:00",
+   "wheel": "w.whl",
+   "system_packages": [
+    "git"
+   ],
+   "bin_wheel": "b.whl",
+   "harness_image": "localhost:5000/simrun-service:0.1.0",
+   "registry": "r.example:5000",
+   "dockerfile": "FROM host:5000/uv@sha256:00\nRUN apt-get update && apt-get install -y --no-install-recommends git && rm -rf /var/lib/apt/lists/*\nENV UV_PYTHON_DOWNLOADS=never UV_LINK_MODE=copy VIRTUAL_ENV=/opt/venv PATH=\"/opt/venv/bin:$PATH\"\nRUN uv venv /opt/venv --python 3.13\nRUN cat > /tmp/requirements.txt <<'SIMRUN_REQUIREMENTS'\n--index-url https://pypi.org/simple\n--extra-index-url https://matthiaskoenig.github.io/roadrunner-wheels/simple/\nlibroadrunner==2.12.0.dev714 \\\n    --hash=sha256:00\nSIMRUN_REQUIREMENTS\nRUN --mount=type=cache,id=simrun-uv,target=/root/.cache/uv UV_CACHE_DIR=/root/.cache/uv uv pip install --no-deps --compile-bytecode --index-strategy unsafe-best-match -r /tmp/requirements.txt && rm /tmp/requirements.txt\nCOPY --from=localhost:5000/simrun-service:0.1.0 /opt/simrun/w.whl /opt/simrun/b.whl /tmp/\nRUN --mount=type=cache,id=simrun-uv,target=/root/.cache/uv UV_CACHE_DIR=/root/.cache/uv uv pip install --no-deps --compile-bytecode /tmp/w.whl /tmp/b.whl && rm /tmp/w.whl /tmp/b.whl\n",
+   "image_ref": "r.example:5000/simrun-env:d5ff0a829fd93651"
+  },
+  {
+   "requirements": "--index-url https://pypi.org/simple\n--extra-index-url https://matthiaskoenig.github.io/roadrunner-wheels/simple/\nlibroadrunner==2.12.0.dev714 \\\n    --hash=sha256:00\n",
+   "lock_sha256": "23a7cff5d275459aab5448513895cb681cec1f9c882c703a2d661ddfccf616f6",
+   "python": "3.13",
+   "base_image": "reg:5000/uv",
+   "wheel": "simrun-0.4.0-py3-none-any.whl",
+   "system_packages": [
+    "libexpat1",
+    "git",
+    "libgomp1"
+   ],
+   "bin_wheel": "simrun_bin-0.4.0-py3-none-manylinux_2_28_x86_64.whl",
+   "harness_image": "reg:5000/simrun-service:0.4.0",
+   "registry": "reg:5000",
+   "dockerfile": "FROM reg:5000/uv\nRUN apt-get update && apt-get install -y --no-install-recommends libexpat1 git libgomp1 && rm -rf /var/lib/apt/lists/*\nENV UV_PYTHON_DOWNLOADS=never UV_LINK_MODE=copy VIRTUAL_ENV=/opt/venv PATH=\"/opt/venv/bin:$PATH\"\nRUN uv venv /opt/venv --python 3.13\nRUN cat > /tmp/requirements.txt <<'SIMRUN_REQUIREMENTS'\n--index-url https://pypi.org/simple\n--extra-index-url https://matthiaskoenig.github.io/roadrunner-wheels/simple/\nlibroadrunner==2.12.0.dev714 \\\n    --hash=sha256:00\nSIMRUN_REQUIREMENTS\nRUN --mount=type=cache,id=simrun-uv,target=/root/.cache/uv UV_CACHE_DIR=/root/.cache/uv uv pip install --no-deps --compile-bytecode --index-strategy unsafe-best-match -r /tmp/requirements.txt && rm /tmp/requirements.txt\nCOPY --from=reg:5000/simrun-service:0.4.0 /opt/simrun/simrun-0.4.0-py3-none-any.whl /opt/simrun/simrun_bin-0.4.0-py3-none-manylinux_2_28_x86_64.whl /tmp/\nRUN --mount=type=cache,id=simrun-uv,target=/root/.cache/uv UV_CACHE_DIR=/root/.cache/uv uv pip install --no-deps --compile-bytecode /tmp/simrun-0.4.0-py3-none-any.whl /tmp/simrun_bin-0.4.0-py3-none-manylinux_2_28_x86_64.whl && rm /tmp/simrun-0.4.0-py3-none-any.whl /tmp/simrun_bin-0.4.0-py3-none-manylinux_2_28_x86_64.whl\n",
+   "image_ref": "reg:5000/simrun-env:77db8f03e0b6d5f8"
+  },
+  {
+   "requirements": "pydantic==2.14.1 # not --extra-index-url x\n --extra-index-url y\n",
+   "lock_sha256": "46511b1aa5c54932c51612d1905fbd117736f2b65a0077759667ead0390c83ee",
+   "python": "3.14",
+   "base_image": "ghcr.io/astral-sh/uv:0.13",
+   "wheel": "w.whl",
+   "system_packages": [],
+   "bin_wheel": "b.whl",
+   "harness_image": "localhost:5000/simrun-service:0.1.0",
+   "registry": "reg:5000",
+   "dockerfile": "FROM ghcr.io/astral-sh/uv:0.13\nENV UV_PYTHON_DOWNLOADS=never UV_LINK_MODE=copy VIRTUAL_ENV=/opt/venv PATH=\"/opt/venv/bin:$PATH\"\nRUN uv venv /opt/venv --python 3.14\nRUN cat > /tmp/requirements.txt <<'SIMRUN_REQUIREMENTS'\npydantic==2.14.1 # not --extra-index-url x\n --extra-index-url y\nSIMRUN_REQUIREMENTS\nRUN --mount=type=cache,id=simrun-uv,target=/root/.cache/uv UV_CACHE_DIR=/root/.cache/uv uv pip install --no-deps --compile-bytecode -r /tmp/requirements.txt && rm /tmp/requirements.txt\nCOPY --from=localhost:5000/simrun-service:0.1.0 /opt/simrun/w.whl /opt/simrun/b.whl /tmp/\nRUN --mount=type=cache,id=simrun-uv,target=/root/.cache/uv UV_CACHE_DIR=/root/.cache/uv uv pip install --no-deps --compile-bytecode /tmp/w.whl /tmp/b.whl && rm /tmp/w.whl /tmp/b.whl\n",
+   "image_ref": "reg:5000/simrun-env:b7034909eaf9e6c5"
+  },
+  {
+   "requirements": "pydantic==2.14.1 # not --extra-index-url x\n --extra-index-url y\n",
+   "lock_sha256": "bcb2814439cf6d61e9a356cd91caf68631507579dac1ccc6989a8afad68c27b5",
+   "python": "3.14",
+   "base_image": "localhost/uv:1",
+   "wheel": "simrun-0.4.0-py3-none-any.whl",
+   "system_packages": [
+    "libexpat1"
+   ],
+   "bin_wheel": "simrun_bin-0.4.0-py3-none-musllinux_1_2_aarch64.whl",
+   "harness_image": "ghcr.io/matthiaskoenig/simrun-service:0.4.0@sha256:ab",
+   "registry": "reg:5000",
+   "dockerfile": "FROM localhost/uv:1\nRUN apt-get update && apt-get install -y --no-install-recommends libexpat1 && rm -rf /var/lib/apt/lists/*\nENV UV_PYTHON_DOWNLOADS=never UV_LINK_MODE=copy VIRTUAL_ENV=/opt/venv PATH=\"/opt/venv/bin:$PATH\"\nRUN uv venv /opt/venv --python 3.14\nRUN cat > /tmp/requirements.txt <<'SIMRUN_REQUIREMENTS'\npydantic==2.14.1 # not --extra-index-url x\n --extra-index-url y\nSIMRUN_REQUIREMENTS\nRUN --mount=type=cache,id=simrun-uv,target=/root/.cache/uv UV_CACHE_DIR=/root/.cache/uv uv pip install --no-deps --compile-bytecode -r /tmp/requirements.txt && rm /tmp/requirements.txt\nCOPY --from=ghcr.io/matthiaskoenig/simrun-service:0.4.0@sha256:ab /opt/simrun/simrun-0.4.0-py3-none-any.whl /opt/simrun/simrun_bin-0.4.0-py3-none-musllinux_1_2_aarch64.whl /tmp/\nRUN --mount=type=cache,id=simrun-uv,target=/root/.cache/uv UV_CACHE_DIR=/root/.cache/uv uv pip install --no-deps --compile-bytecode /tmp/simrun-0.4.0-py3-none-any.whl /tmp/simrun_bin-0.4.0-py3-none-musllinux_1_2_aarch64.whl && rm /tmp/simrun-0.4.0-py3-none-any.whl /tmp/simrun_bin-0.4.0-py3-none-musllinux_1_2_aarch64.whl\n",
+   "image_ref": "reg:5000/simrun-env:e5938683a7490a0c"
+  },
+  {
+   "requirements": "pydantic==2.14.1 # not --extra-index-url x\n --extra-index-url y\n",
+   "lock_sha256": "eb128e8b1e96a578bfa88e5a93b76ea3fb9a6c6965848d673e79a025682937aa",
+   "python": "3.14",
+   "base_image": "host:5000/uv@sha256:00",
+   "wheel": "simrun-0.4.0-py3-none-any.whl",
+   "system_packages": [
+    "libexpat1",
+    "zlib1g"
+   ],
+   "bin_wheel": "simrun_bin-0.4.0-py3-none-manylinux_2_28_x86_64.whl",
+   "harness_image": "reg:5000/simrun-service:0.4.0",
+   "registry": "r.example:5000",
+   "dockerfile": "FROM host:5000/uv@sha256:00\nRUN apt-get update && apt-get install -y --no-install-recommends libexpat1 zlib1g && rm -rf /var/lib/apt/lists/*\nENV UV_PYTHON_DOWNLOADS=never UV_LINK_MODE=copy VIRTUAL_ENV=/opt/venv PATH=\"/opt/venv/bin:$PATH\"\nRUN uv venv /opt/venv --python 3.14\nRUN cat > /tmp/requirements.txt <<'SIMRUN_REQUIREMENTS'\npydantic==2.14.1 # not --extra-index-url x\n --extra-index-url y\nSIMRUN_REQUIREMENTS\nRUN --mount=type=cache,id=simrun-uv,target=/root/.cache/uv UV_CACHE_DIR=/root/.cache/uv uv pip install --no-deps --compile-bytecode -r /tmp/requirements.txt && rm /tmp/requirements.txt\nCOPY --from=reg:5000/simrun-service:0.4.0 /opt/simrun/simrun-0.4.0-py3-none-any.whl /opt/simrun/simrun_bin-0.4.0-py3-none-manylinux_2_28_x86_64.whl /tmp/\nRUN --mount=type=cache,id=simrun-uv,target=/root/.cache/uv UV_CACHE_DIR=/root/.cache/uv uv pip install --no-deps --compile-bytecode /tmp/simrun-0.4.0-py3-none-any.whl /tmp/simrun_bin-0.4.0-py3-none-manylinux_2_28_x86_64.whl && rm /tmp/simrun-0.4.0-py3-none-any.whl /tmp/simrun_bin-0.4.0-py3-none-manylinux_2_28_x86_64.whl\n",
+   "image_ref": "r.example:5000/simrun-env:36b3c4452f0f2e53"
+  },
+  {
+   "requirements": "pydantic==2.14.1 # not --extra-index-url x\n --extra-index-url y\n",
+   "lock_sha256": "40cb53e5a5269f4f7fbda64dcdbfbd115d2ba1ec50a4dda7e724ebd408c7c90b",
+   "python": "3.14",
+   "base_image": "reg:5000/uv",
+   "wheel": "simrun-0.4.0-py3-none-any.whl",
+   "system_packages": [
+    "git"
+   ],
+   "bin_wheel": "simrun_bin-0.4.0-py3-none-musllinux_1_2_aarch64.whl",
+   "harness_image": "ghcr.io/matthiaskoenig/simrun-service:0.4.0@sha256:ab",
+   "registry": "reg:5000",
+   "dockerfile": "FROM reg:5000/uv\nRUN apt-get update && apt-get install -y --no-install-recommends git && rm -rf /var/lib/apt/lists/*\nENV UV_PYTHON_DOWNLOADS=never UV_LINK_MODE=copy VIRTUAL_ENV=/opt/venv PATH=\"/opt/venv/bin:$PATH\"\nRUN uv venv /opt/venv --python 3.14\nRUN cat > /tmp/requirements.txt <<'SIMRUN_REQUIREMENTS'\npydantic==2.14.1 # not --extra-index-url x\n --extra-index-url y\nSIMRUN_REQUIREMENTS\nRUN --mount=type=cache,id=simrun-uv,target=/root/.cache/uv UV_CACHE_DIR=/root/.cache/uv uv pip install --no-deps --compile-bytecode -r /tmp/requirements.txt && rm /tmp/requirements.txt\nCOPY --from=ghcr.io/matthiaskoenig/simrun-service:0.4.0@sha256:ab /opt/simrun/simrun-0.4.0-py3-none-any.whl /opt/simrun/simrun_bin-0.4.0-py3-none-musllinux_1_2_aarch64.whl /tmp/\nRUN --mount=type=cache,id=simrun-uv,target=/root/.cache/uv UV_CACHE_DIR=/root/.cache/uv uv pip install --no-deps --compile-bytecode /tmp/simrun-0.4.0-py3-none-any.whl /tmp/simrun_bin-0.4.0-py3-none-musllinux_1_2_aarch64.whl && rm /tmp/simrun-0.4.0-py3-none-any.whl /tmp/simrun_bin-0.4.0-py3-none-musllinux_1_2_aarch64.whl\n",
+   "image_ref": "reg:5000/simrun-env:9936ebe92939911b"
+  },
+  {
+   "requirements": "pydantic==2.14.1 # not --extra-index-url x\n --extra-index-url y\n",
+   "lock_sha256": "9568c8f55f5a4427966d7818b6739109864617b55c5292da4da70eb0606e40f0",
+   "python": "3.14",
+   "base_image": "reg:5000/astral-sh/uv:0.13.7-python3.14-trixie-slim@sha256:e80c05a310400cfc90af00b5b7271ef9ad24816e3265e1162af8a678e1aad099",
+   "wheel": "w.whl",
+   "system_packages": [
+    "libexpat1",
+    "git",
+    "libgomp1"
+   ],
+   "bin_wheel": "b.whl",
+   "harness_image": "localhost:5000/simrun-service:0.1.0",
+   "registry": "reg:5000",
+   "dockerfile": "FROM reg:5000/astral-sh/uv:0.13.7-python3.14-trixie-slim@sha256:e80c05a310400cfc90af00b5b7271ef9ad24816e3265e1162af8a678e1aad099\nRUN apt-get update && apt-get install -y --no-install-recommends libexpat1 git libgomp1 && rm -rf /var/lib/apt/lists/*\nENV UV_PYTHON_DOWNLOADS=never UV_LINK_MODE=copy VIRTUAL_ENV=/opt/venv PATH=\"/opt/venv/bin:$PATH\"\nRUN uv venv /opt/venv --python 3.14\nRUN cat > /tmp/requirements.txt <<'SIMRUN_REQUIREMENTS'\npydantic==2.14.1 # not --extra-index-url x\n --extra-index-url y\nSIMRUN_REQUIREMENTS\nRUN --mount=type=cache,id=simrun-uv,target=/root/.cache/uv UV_CACHE_DIR=/root/.cache/uv uv pip install --no-deps --compile-bytecode -r /tmp/requirements.txt && rm /tmp/requirements.txt\nCOPY --from=localhost:5000/simrun-service:0.1.0 /opt/simrun/w.whl /opt/simrun/b.whl /tmp/\nRUN --mount=type=cache,id=simrun-uv,target=/root/.cache/uv UV_CACHE_DIR=/root/.cache/uv uv pip install --no-deps --compile-bytecode /tmp/w.whl /tmp/b.whl && rm /tmp/w.whl /tmp/b.whl\n",
+   "image_ref": "reg:5000/simrun-env:124113ff43c5b9f0"
+  },
+  {
+   "requirements": "pydantic==2.14.1 # not --extra-index-url x\n --extra-index-url y\n",
+   "lock_sha256": "aa1f233e96e345be4a339a3d4e0ecb182e05a0bd96ca7f4fa3a3dabf69475b18",
+   "python": "3.15",
+   "base_image": "ghcr.io/astral-sh/uv:0.13",
+   "wheel": "simrun-0.4.0-py3-none-any.whl",
+   "system_packages": [],
+   "bin_wheel": "simrun_bin-0.4.0-py3-none-manylinux_2_28_x86_64.whl",
+   "harness_image": "reg:5000/simrun-service:0.4.0",
+   "registry": "reg:5000",
+   "dockerfile": "FROM ghcr.io/astral-sh/uv:0.13\nENV UV_PYTHON_DOWNLOADS=never UV_LINK_MODE=copy VIRTUAL_ENV=/opt/venv PATH=\"/opt/venv/bin:$PATH\"\nRUN uv venv /opt/venv --python 3.15\nRUN cat > /tmp/requirements.txt <<'SIMRUN_REQUIREMENTS'\npydantic==2.14.1 # not --extra-index-url x\n --extra-index-url y\nSIMRUN_REQUIREMENTS\nRUN --mount=type=cache,id=simrun-uv,target=/root/.cache/uv UV_CACHE_DIR=/root/.cache/uv uv pip install --no-deps --compile-bytecode -r /tmp/requirements.txt && rm /tmp/requirements.txt\nCOPY --from=reg:5000/simrun-service:0.4.0 /opt/simrun/simrun-0.4.0-py3-none-any.whl /opt/simrun/simrun_bin-0.4.0-py3-none-manylinux_2_28_x86_64.whl /tmp/\nRUN --mount=type=cache,id=simrun-uv,target=/root/.cache/uv UV_CACHE_DIR=/root/.cache/uv uv pip install --no-deps --compile-bytecode /tmp/simrun-0.4.0-py3-none-any.whl /tmp/simrun_bin-0.4.0-py3-none-manylinux_2_28_x86_64.whl && rm /tmp/simrun-0.4.0-py3-none-any.whl /tmp/simrun_bin-0.4.0-py3-none-manylinux_2_28_x86_64.whl\n",
+   "image_ref": "reg:5000/simrun-env:08ba74a1aa63c002"
+  },
+  {
+   "requirements": "pydantic==2.14.1 # not --extra-index-url x\n --extra-index-url y\n",
+   "lock_sha256": "936592ba5dcf08012910f46e937a09cbe39281db75fd344e1aa30dcc3d970bd0",
+   "python": "3.15",
+   "base_image": "localhost/uv:1",
+   "wheel": "w.whl",
+   "system_packages": [
+    "libexpat1"
+   ],
+   "bin_wheel": "b.whl",
+   "harness_image": "localhost:5000/simrun-service:0.1.0",
+   "registry": "reg:5000",
+   "dockerfile": "FROM localhost/uv:1\nRUN apt-get update && apt-get install -y --no-install-recommends libexpat1 && rm -rf /var/lib/apt/lists/*\nENV UV_PYTHON_DOWNLOADS=never UV_LINK_MODE=copy VIRTUAL_ENV=/opt/venv PATH=\"/opt/venv/bin:$PATH\"\nRUN uv venv /opt/venv --python 3.15\nRUN cat > /tmp/requirements.txt <<'SIMRUN_REQUIREMENTS'\npydantic==2.14.1 # not --extra-index-url x\n --extra-index-url y\nSIMRUN_REQUIREMENTS\nRUN --mount=type=cache,id=simrun-uv,target=/root/.cache/uv UV_CACHE_DIR=/root/.cache/uv uv pip install --no-deps --compile-bytecode -r /tmp/requirements.txt && rm /tmp/requirements.txt\nCOPY --from=localhost:5000/simrun-service:0.1.0 /opt/simrun/w.whl /opt/simrun/b.whl /tmp/\nRUN --mount=type=cache,id=simrun-uv,target=/root/.cache/uv UV_CACHE_DIR=/root/.cache/uv uv pip install --no-deps --compile-bytecode /tmp/w.whl /tmp/b.whl && rm /tmp/w.whl /tmp/b.whl\n",
+   "image_ref": "reg:5000/simrun-env:89e2c5df69d64a4a"
+  },
+  {
+   "requirements": "pydantic==2.14.1 # not --extra-index-url x\n --extra-index-url y\n",
+   "lock_sha256": "6ecf504d7422991212517a8953e0680fccf6fcf577fa8f63f66ac897ad5a5540",
+   "python": "3.15",
+   "base_image": "host:5000/uv@sha256:00",
+   "wheel": "w.whl",
+   "system_packages": [
+    "libexpat1",
+    "zlib1g"
+   ],
+   "bin_wheel": "b.whl",
+   "harness_image": "localhost:5000/simrun-service:0.1.0",
+   "registry": "r.example:5000",
+   "dockerfile": "FROM host:5000/uv@sha256:00\nRUN apt-get update && apt-get install -y --no-install-recommends libexpat1 zlib1g && rm -rf /var/lib/apt/lists/*\nENV UV_PYTHON_DOWNLOADS=never UV_LINK_MODE=copy VIRTUAL_ENV=/opt/venv PATH=\"/opt/venv/bin:$PATH\"\nRUN uv venv /opt/venv --python 3.15\nRUN cat > /tmp/requirements.txt <<'SIMRUN_REQUIREMENTS'\npydantic==2.14.1 # not --extra-index-url x\n --extra-index-url y\nSIMRUN_REQUIREMENTS\nRUN --mount=type=cache,id=simrun-uv,target=/root/.cache/uv UV_CACHE_DIR=/root/.cache/uv uv pip install --no-deps --compile-bytecode -r /tmp/requirements.txt && rm /tmp/requirements.txt\nCOPY --from=localhost:5000/simrun-service:0.1.0 /opt/simrun/w.whl /opt/simrun/b.whl /tmp/\nRUN --mount=type=cache,id=simrun-uv,target=/root/.cache/uv UV_CACHE_DIR=/root/.cache/uv uv pip install --no-deps --compile-bytecode /tmp/w.whl /tmp/b.whl && rm /tmp/w.whl /tmp/b.whl\n",
+   "image_ref": "r.example:5000/simrun-env:4778b05eef15c5ce"
+  },
+  {
+   "requirements": "pydantic==2.14.1 # not --extra-index-url x\n --extra-index-url y\n",
+   "lock_sha256": "6f1c4e6f7b276ec810932b349b748c151bc60a57e292c8bfdbbd33bc030ba1b1",
+   "python": "3.15",
+   "base_image": "reg:5000/uv",
+   "wheel": "w.whl",
+   "system_packages": [
+    "git"
+   ],
+   "bin_wheel": "b.whl",
+   "harness_image": "localhost:5000/simrun-service:0.1.0",
+   "registry": "reg:5000",
+   "dockerfile": "FROM reg:5000/uv\nRUN apt-get update && apt-get install -y --no-install-recommends git && rm -rf /var/lib/apt/lists/*\nENV UV_PYTHON_DOWNLOADS=never UV_LINK_MODE=copy VIRTUAL_ENV=/opt/venv PATH=\"/opt/venv/bin:$PATH\"\nRUN uv venv /opt/venv --python 3.15\nRUN cat > /tmp/requirements.txt <<'SIMRUN_REQUIREMENTS'\npydantic==2.14.1 # not --extra-index-url x\n --extra-index-url y\nSIMRUN_REQUIREMENTS\nRUN --mount=type=cache,id=simrun-uv,target=/root/.cache/uv UV_CACHE_DIR=/root/.cache/uv uv pip install --no-deps --compile-bytecode -r /tmp/requirements.txt && rm /tmp/requirements.txt\nCOPY --from=localhost:5000/simrun-service:0.1.0 /opt/simrun/w.whl /opt/simrun/b.whl /tmp/\nRUN --mount=type=cache,id=simrun-uv,target=/root/.cache/uv UV_CACHE_DIR=/root/.cache/uv uv pip install --no-deps --compile-bytecode /tmp/w.whl /tmp/b.whl && rm /tmp/w.whl /tmp/b.whl\n",
+   "image_ref": "reg:5000/simrun-env:d0a20c7e823f52d5"
+  },
+  {
+   "requirements": "pydantic==2.14.1 # not --extra-index-url x\n --extra-index-url y\n",
+   "lock_sha256": "83df6a8dd3610debf9fe6dbcbb68ade0d48e617806a36271a3c589940f0dc13a",
+   "python": "3.15",
+   "base_image": "reg:5000/astral-sh/uv:0.13.7-python3.14-trixie-slim@sha256:e80c05a310400cfc90af00b5b7271ef9ad24816e3265e1162af8a678e1aad099",
+   "wheel": "simrun-0.4.0-py3-none-any.whl",
+   "system_packages": [
+    "libexpat1",
+    "git",
+    "libgomp1"
+   ],
+   "bin_wheel": "simrun_bin-0.4.0-py3-none-musllinux_1_2_aarch64.whl",
+   "harness_image": "ghcr.io/matthiaskoenig/simrun-service:0.4.0@sha256:ab",
+   "registry": "reg:5000",
+   "dockerfile": "FROM reg:5000/astral-sh/uv:0.13.7-python3.14-trixie-slim@sha256:e80c05a310400cfc90af00b5b7271ef9ad24816e3265e1162af8a678e1aad099\nRUN apt-get update && apt-get install -y --no-install-recommends libexpat1 git libgomp1 && rm -rf /var/lib/apt/lists/*\nENV UV_PYTHON_DOWNLOADS=never UV_LINK_MODE=copy VIRTUAL_ENV=/opt/venv PATH=\"/opt/venv/bin:$PATH\"\nRUN uv venv /opt/venv --python 3.15\nRUN cat > /tmp/requirements.txt <<'SIMRUN_REQUIREMENTS'\npydantic==2.14.1 # not --extra-index-url x\n --extra-index-url y\nSIMRUN_REQUIREMENTS\nRUN --mount=type=cache,id=simrun-uv,target=/root/.cache/uv UV_CACHE_DIR=/root/.cache/uv uv pip install --no-deps --compile-bytecode -r /tmp/requirements.txt && rm /tmp/requirements.txt\nCOPY --from=ghcr.io/matthiaskoenig/simrun-service:0.4.0@sha256:ab /opt/simrun/simrun-0.4.0-py3-none-any.whl /opt/simrun/simrun_bin-0.4.0-py3-none-musllinux_1_2_aarch64.whl /tmp/\nRUN --mount=type=cache,id=simrun-uv,target=/root/.cache/uv UV_CACHE_DIR=/root/.cache/uv uv pip install --no-deps --compile-bytecode /tmp/simrun-0.4.0-py3-none-any.whl /tmp/simrun_bin-0.4.0-py3-none-musllinux_1_2_aarch64.whl && rm /tmp/simrun-0.4.0-py3-none-any.whl /tmp/simrun_bin-0.4.0-py3-none-musllinux_1_2_aarch64.whl\n",
+   "image_ref": "reg:5000/simrun-env:bea39a542ea5d36d"
+  },
+  {
+   "requirements": "pydantic==2.14.1 # not --extra-index-url x\n --extra-index-url y\n",
+   "lock_sha256": "880e4c8c7ae39fa02dfef2dee91e15f9291c29a35cc94c96ff87ad5559ee80e1",
+   "python": "3.13",
+   "base_image": "ghcr.io/astral-sh/uv:0.13",
+   "wheel": "simrun-0.4.0-py3-none-any.whl",
+   "system_packages": [],
+   "bin_wheel": "simrun_bin-0.4.0-py3-none-musllinux_1_2_aarch64.whl",
+   "harness_image": "ghcr.io/matthiaskoenig/simrun-service:0.4.0@sha256:ab",
+   "registry": "reg:5000",
+   "dockerfile": "FROM ghcr.io/astral-sh/uv:0.13\nENV UV_PYTHON_DOWNLOADS=never UV_LINK_MODE=copy VIRTUAL_ENV=/opt/venv PATH=\"/opt/venv/bin:$PATH\"\nRUN uv venv /opt/venv --python 3.13\nRUN cat > /tmp/requirements.txt <<'SIMRUN_REQUIREMENTS'\npydantic==2.14.1 # not --extra-index-url x\n --extra-index-url y\nSIMRUN_REQUIREMENTS\nRUN --mount=type=cache,id=simrun-uv,target=/root/.cache/uv UV_CACHE_DIR=/root/.cache/uv uv pip install --no-deps --compile-bytecode -r /tmp/requirements.txt && rm /tmp/requirements.txt\nCOPY --from=ghcr.io/matthiaskoenig/simrun-service:0.4.0@sha256:ab /opt/simrun/simrun-0.4.0-py3-none-any.whl /opt/simrun/simrun_bin-0.4.0-py3-none-musllinux_1_2_aarch64.whl /tmp/\nRUN --mount=type=cache,id=simrun-uv,target=/root/.cache/uv UV_CACHE_DIR=/root/.cache/uv uv pip install --no-deps --compile-bytecode /tmp/simrun-0.4.0-py3-none-any.whl /tmp/simrun_bin-0.4.0-py3-none-musllinux_1_2_aarch64.whl && rm /tmp/simrun-0.4.0-py3-none-any.whl /tmp/simrun_bin-0.4.0-py3-none-musllinux_1_2_aarch64.whl\n",
+   "image_ref": "reg:5000/simrun-env:32adc0ac088ab5ff"
+  },
+  {
+   "requirements": "pydantic==2.14.1 # not --extra-index-url x\n --extra-index-url y\n",
+   "lock_sha256": "a69aa181d104aa9b58c4f8d0079c792d1d6b9dec997e67e0962f2a4367f7d8ab",
+   "python": "3.13",
+   "base_image": "localhost/uv:1",
+   "wheel": "simrun-0.4.0-py3-none-any.whl",
+   "system_packages": [
+    "libexpat1"
+   ],
+   "bin_wheel": "simrun_bin-0.4.0-py3-none-manylinux_2_28_x86_64.whl",
+   "harness_image": "reg:5000/simrun-service:0.4.0",
+   "registry": "reg:5000",
+   "dockerfile": "FROM localhost/uv:1\nRUN apt-get update && apt-get install -y --no-install-recommends libexpat1 && rm -rf /var/lib/apt/lists/*\nENV UV_PYTHON_DOWNLOADS=never UV_LINK_MODE=copy VIRTUAL_ENV=/opt/venv PATH=\"/opt/venv/bin:$PATH\"\nRUN uv venv /opt/venv --python 3.13\nRUN cat > /tmp/requirements.txt <<'SIMRUN_REQUIREMENTS'\npydantic==2.14.1 # not --extra-index-url x\n --extra-index-url y\nSIMRUN_REQUIREMENTS\nRUN --mount=type=cache,id=simrun-uv,target=/root/.cache/uv UV_CACHE_DIR=/root/.cache/uv uv pip install --no-deps --compile-bytecode -r /tmp/requirements.txt && rm /tmp/requirements.txt\nCOPY --from=reg:5000/simrun-service:0.4.0 /opt/simrun/simrun-0.4.0-py3-none-any.whl /opt/simrun/simrun_bin-0.4.0-py3-none-manylinux_2_28_x86_64.whl /tmp/\nRUN --mount=type=cache,id=simrun-uv,target=/root/.cache/uv UV_CACHE_DIR=/root/.cache/uv uv pip install --no-deps --compile-bytecode /tmp/simrun-0.4.0-py3-none-any.whl /tmp/simrun_bin-0.4.0-py3-none-manylinux_2_28_x86_64.whl && rm /tmp/simrun-0.4.0-py3-none-any.whl /tmp/simrun_bin-0.4.0-py3-none-manylinux_2_28_x86_64.whl\n",
+   "image_ref": "reg:5000/simrun-env:dc5348ad5617c3c6"
+  },
+  {
+   "requirements": "pydantic==2.14.1 # not --extra-index-url x\n --extra-index-url y\n",
+   "lock_sha256": "859f31829bc1fdb8ec478683d45cc660407f21dc89573702bc3bf9199cce47b3",
+   "python": "3.13",
+   "base_image": "host:5000/uv@sha256:00",
+   "wheel": "simrun-0.4.0-py3-none-any.whl",
+   "system_packages": [
+    "libexpat1",
+    "zlib1g"
+   ],
+   "bin_wheel": "simrun_bin-0.4.0-py3-none-manylinux_2_28_x86_64.whl",
+   "harness_image": "reg:5000/simrun-service:0.4.0",
+   "registry": "r.example:5000",
+   "dockerfile": "FROM host:5000/uv@sha256:00\nRUN apt-get update && apt-get install -y --no-install-recommends libexpat1 zlib1g && rm -rf /var/lib/apt/lists/*\nENV UV_PYTHON_DOWNLOADS=never UV_LINK_MODE=copy VIRTUAL_ENV=/opt/venv PATH=\"/opt/venv/bin:$PATH\"\nRUN uv venv /opt/venv --python 3.13\nRUN cat > /tmp/requirements.txt <<'SIMRUN_REQUIREMENTS'\npydantic==2.14.1 # not --extra-index-url x\n --extra-index-url y\nSIMRUN_REQUIREMENTS\nRUN --mount=type=cache,id=simrun-uv,target=/root/.cache/uv UV_CACHE_DIR=/root/.cache/uv uv pip install --no-deps --compile-bytecode -r /tmp/requirements.txt && rm /tmp/requirements.txt\nCOPY --from=reg:5000/simrun-service:0.4.0 /opt/simrun/simrun-0.4.0-py3-none-any.whl /opt/simrun/simrun_bin-0.4.0-py3-none-manylinux_2_28_x86_64.whl /tmp/\nRUN --mount=type=cache,id=simrun-uv,target=/root/.cache/uv UV_CACHE_DIR=/root/.cache/uv uv pip install --no-deps --compile-bytecode /tmp/simrun-0.4.0-py3-none-any.whl /tmp/simrun_bin-0.4.0-py3-none-manylinux_2_28_x86_64.whl && rm /tmp/simrun-0.4.0-py3-none-any.whl /tmp/simrun_bin-0.4.0-py3-none-manylinux_2_28_x86_64.whl\n",
+   "image_ref": "r.example:5000/simrun-env:668104a2e8e42861"
+  },
+  {
+   "requirements": "pydantic==2.14.1 # not --extra-index-url x\n --extra-index-url y\n",
+   "lock_sha256": "9e8337bd00c0f431f1f8fd73b5e53f995c694bd662de1268c8116ebbd4f7b5e2",
+   "python": "3.13",
+   "base_image": "reg:5000/uv",
+   "wheel": "w.whl",
+   "system_packages": [
+    "git"
+   ],
+   "bin_wheel": "b.whl",
+   "harness_image": "localhost:5000/simrun-service:0.1.0",
+   "registry": "reg:5000",
+   "dockerfile": "FROM reg:5000/uv\nRUN apt-get update && apt-get install -y --no-install-recommends git && rm -rf /var/lib/apt/lists/*\nENV UV_PYTHON_DOWNLOADS=never UV_LINK_MODE=copy VIRTUAL_ENV=/opt/venv PATH=\"/opt/venv/bin:$PATH\"\nRUN uv venv /opt/venv --python 3.13\nRUN cat > /tmp/requirements.txt <<'SIMRUN_REQUIREMENTS'\npydantic==2.14.1 # not --extra-index-url x\n --extra-index-url y\nSIMRUN_REQUIREMENTS\nRUN --mount=type=cache,id=simrun-uv,target=/root/.cache/uv UV_CACHE_DIR=/root/.cache/uv uv pip install --no-deps --compile-bytecode -r /tmp/requirements.txt && rm /tmp/requirements.txt\nCOPY --from=localhost:5000/simrun-service:0.1.0 /opt/simrun/w.whl /opt/simrun/b.whl /tmp/\nRUN --mount=type=cache,id=simrun-uv,target=/root/.cache/uv UV_CACHE_DIR=/root/.cache/uv uv pip install --no-deps --compile-bytecode /tmp/w.whl /tmp/b.whl && rm /tmp/w.whl /tmp/b.whl\n",
+   "image_ref": "reg:5000/simrun-env:6486bde02a70ef9b"
+  },
+  {
+   "requirements": "pydantic==2.14.1 # not --extra-index-url x\n --extra-index-url y\n",
+   "lock_sha256": "09ab11e35a494f9ac9033be5d91041787e7025de2ccd77ad4cc479d06b0a3d10",
+   "python": "3.13",
+   "base_image": "reg:5000/astral-sh/uv:0.13.7-python3.14-trixie-slim@sha256:e80c05a310400cfc90af00b5b7271ef9ad24816e3265e1162af8a678e1aad099",
+   "wheel": "w.whl",
+   "system_packages": [
+    "libexpat1",
+    "git",
+    "libgomp1"
+   ],
+   "bin_wheel": "b.whl",
+   "harness_image": "localhost:5000/simrun-service:0.1.0",
+   "registry": "reg:5000",
+   "dockerfile": "FROM reg:5000/astral-sh/uv:0.13.7-python3.14-trixie-slim@sha256:e80c05a310400cfc90af00b5b7271ef9ad24816e3265e1162af8a678e1aad099\nRUN apt-get update && apt-get install -y --no-install-recommends libexpat1 git libgomp1 && rm -rf /var/lib/apt/lists/*\nENV UV_PYTHON_DOWNLOADS=never UV_LINK_MODE=copy VIRTUAL_ENV=/opt/venv PATH=\"/opt/venv/bin:$PATH\"\nRUN uv venv /opt/venv --python 3.13\nRUN cat > /tmp/requirements.txt <<'SIMRUN_REQUIREMENTS'\npydantic==2.14.1 # not --extra-index-url x\n --extra-index-url y\nSIMRUN_REQUIREMENTS\nRUN --mount=type=cache,id=simrun-uv,target=/root/.cache/uv UV_CACHE_DIR=/root/.cache/uv uv pip install --no-deps --compile-bytecode -r /tmp/requirements.txt && rm /tmp/requirements.txt\nCOPY --from=localhost:5000/simrun-service:0.1.0 /opt/simrun/w.whl /opt/simrun/b.whl /tmp/\nRUN --mount=type=cache,id=simrun-uv,target=/root/.cache/uv UV_CACHE_DIR=/root/.cache/uv uv pip install --no-deps --compile-bytecode /tmp/w.whl /tmp/b.whl && rm /tmp/w.whl /tmp/b.whl\n",
+   "image_ref": "reg:5000/simrun-env:65dd879dbff8d2f7"
   }
  ],
  "bases": [

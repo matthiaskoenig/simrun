@@ -599,6 +599,24 @@ fn dockerfile_installs_git_for_a_git_dependency() {
 }
 
 #[test]
+fn an_extra_index_is_searched_for_every_package() {
+    // a lock with a package of another index, e.g. the develop builds of
+    // libroadrunner which sbmlsim takes from its own index, installs from it
+    let install = |requirements: &str| {
+        let text = docker(&plain(requirements), "w.whl", &[]);
+        text.lines()
+            .find(|l| l.contains("/tmp/requirements.txt &&"))
+            .unwrap()
+            .to_owned()
+    };
+    let pypi = "--index-url https://pypi.org/simple\npydantic==2.14.1\n";
+    assert!(!install(pypi).contains("--index-strategy"));
+    let extra = "--index-url https://pypi.org/simple\n--extra-index-url https://example.org/simple/\n\
+                 libroadrunner==2.12.0.dev714\n";
+    assert!(install(extra).contains("--index-strategy unsafe-best-match -r /tmp/requirements.txt"));
+}
+
+#[test]
 fn dockerfile_compiles_bytecode_and_caches_the_downloads() {
     // a pod imports from bytecode compiled in the image, not compiled anew in every
     // pod (about 20 s for the scientific stack); the wheels uv downloads stay in a

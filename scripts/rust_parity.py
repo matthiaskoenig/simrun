@@ -1657,6 +1657,11 @@ ENV_REQUIREMENTS = [
     "numpy==2.3.5 ; python_full_version >= '3.14'\npandas==2.3.3\n",
     "pkpdsim @ git+https://github.com/matthiaskoenig/pkpdsim@9065f38\npydantic==2.14.1\n",
     "name-with-ü==1.0\n\x1c",
+    "--index-url https://pypi.org/simple\npydantic==2.14.1 \\\n    --hash=sha256:00\n",
+    "--index-url https://pypi.org/simple\n"
+    "--extra-index-url https://matthiaskoenig.github.io/roadrunner-wheels/simple/\n"
+    "libroadrunner==2.12.0.dev714 \\\n    --hash=sha256:00\n",
+    "pydantic==2.14.1 # not --extra-index-url x\n --extra-index-url y\n",
 ]
 ENV_SYSTEM_PACKAGES: list[list[str]] = [
     [],

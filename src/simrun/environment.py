@@ -322,6 +322,8 @@ def resolve_environment(
                 "--no-default-groups",
                 "--no-header",
                 "--no-annotate",
+                # the indexes of the lock, e.g. one of develop builds beside PyPI
+                "--emit-index-url",
                 "--python",
                 python,
                 *skipped,
@@ -365,6 +367,14 @@ _UV_RUN = (
 HARNESS_DIR = "/opt/simrun"
 # a requirement locked from a git repository, e.g. `pkpdsim @ git+https://...`
 GIT_REQUIREMENT = re.compile(r"@ git\+", re.MULTILINE)
+# a requirement of an index beside the first one (`uv export --emit-index-url`)
+EXTRA_INDEX = re.compile(r"^--extra-index-url ", re.MULTILINE)
+# uv takes a package from the first index which has it, the extra indexes first, so
+# a package of PyPI which an extra index also has (e.g. `certifi` of the index of
+# PyTorch) would be refused at its pinned version; every requirement is pinned with
+# its hashes, so the version is looked for on every index without the risk of a
+# substitute
+INDEX_STRATEGY = "--index-strategy unsafe-best-match "
 
 
 def dockerfile(
@@ -409,6 +419,7 @@ def dockerfile(
     packages = list(system_packages)
     if GIT_REQUIREMENT.search(env.requirements) and "git" not in packages:
         packages.append("git")  # uv clones a dependency locked from git
+    strategy = INDEX_STRATEGY if EXTRA_INDEX.search(env.requirements) else ""
     system = ""
     if packages:
         system = (
@@ -424,7 +435,7 @@ def dockerfile(
         "RUN cat > /tmp/requirements.txt <<'SIMRUN_REQUIREMENTS'\n"
         f"{env.requirements.rstrip()}\n"
         "SIMRUN_REQUIREMENTS\n"
-        f"{_UV_RUN} uv pip install --no-deps --compile-bytecode "
+        f"{_UV_RUN} uv pip install --no-deps --compile-bytecode {strategy}"
         "-r /tmp/requirements.txt && rm /tmp/requirements.txt\n"
         f"COPY --from={harness_image} {HARNESS_DIR}/{wheel} {HARNESS_DIR}/{bin_wheel} "
         "/tmp/\n"
