@@ -18,6 +18,7 @@ pub mod manifest;
 pub mod planner;
 pub mod podspec;
 pub mod pyfmt;
+pub mod pyjson;
 pub mod resources;
 pub mod schema;
 pub mod store;

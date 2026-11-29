@@ -11,8 +11,9 @@
 <script setup lang="ts">
 import { computed, nextTick, onScopeDispose, ref, watch } from "vue";
 import { api, ApiError } from "../api/client";
+import { browserRuns } from "../stores/browser";
 
-const props = defineProps<{ runId: string; taskId: string; live: boolean }>();
+const props = defineProps<{ runId: string; taskId: string; live: boolean; browser?: boolean }>();
 
 const REFRESH_MS = 5000;
 // how close to its bottom the block counts as at its bottom
@@ -32,13 +33,13 @@ let timer: ReturnType<typeof setTimeout> | null = null;
 
 async function load(own: number): Promise<void> {
   try {
-    const found = await api.logs(props.runId, props.taskId);
+    const found = props.browser ? await browserRuns.logs(props.runId, props.taskId) : await api.logs(props.runId, props.taskId);
     if (own !== generation) return;
     text.value = found;
     error.value = null;
   } catch (cause) {
     if (own !== generation) return;
-    error.value = cause instanceof ApiError ? cause.message : "The service cannot be reached.";
+    error.value = cause instanceof ApiError ? cause.message : props.browser ? "The store of this browser cannot be read." : "The service cannot be reached.";
   }
   if (stick) {
     await nextTick();

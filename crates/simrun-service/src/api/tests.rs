@@ -890,6 +890,11 @@ async fn the_web_app_is_served_without_a_token() {
     let index = get("/ui/").await;
     assert_eq!(index.status(), StatusCode::OK);
     assert_eq!(index.headers()["content-type"], "text/html; charset=utf-8");
+    assert_eq!(index.headers()["cross-origin-opener-policy"], "same-origin");
+    assert_eq!(
+        index.headers()["cross-origin-embedder-policy"],
+        "require-corp"
+    );
     assert_eq!(
         get("/ui/assets/a.js").await.headers()["content-type"],
         "text/javascript; charset=utf-8"

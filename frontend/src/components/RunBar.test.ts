@@ -103,4 +103,27 @@ describe("RunBar", () => {
     expect(wrapper.find("[data-percent]").exists()).toBe(false);
     wrapper.unmount();
   });
+
+  it("has the actions of a run of this browser", async () => {
+    const ended = mount(RunBar, { props: { record: runRecord({ state: "succeeded" }), progress: {}, browser: { interrupted: false, uploaded: false } } });
+    expect(ended.get("[data-browser-run]").attributes("aria-label")).toBe("in this browser");
+    expect(ended.get("[data-download-run]").attributes("aria-label")).toBe("Download");
+    expect(ended.get("[data-upload]").attributes("disabled")).toBeUndefined();
+    expect(ended.find("[data-remove]").exists()).toBe(true);
+    expect(ended.find("[data-resume]").exists()).toBe(false);
+    expect(ended.find("[data-stop]").exists()).toBe(false);
+    const uploaded = mount(RunBar, { props: { record: runRecord({ state: "succeeded" }), progress: {}, browser: { interrupted: false, uploaded: true } } });
+    expect(uploaded.get("[data-upload]").attributes("disabled")).toBeDefined();
+    expect(uploaded.get("[data-upload]").attributes("title")).toBe("The service has this run");
+    // a run whose page was closed: resumed or stopped here, neither uploaded nor removed while active
+    const interrupted = mount(RunBar, { props: { record: runRecord({ state: "running" }), progress: {}, browser: { interrupted: true, uploaded: false } } });
+    expect(interrupted.get("[data-browser-run]").text()).toBe("interrupted");
+    expect(interrupted.find("[data-resume]").exists()).toBe(true);
+    expect(interrupted.find("[data-stop]").exists()).toBe(true);
+    expect(interrupted.find("[data-upload]").exists()).toBe(false);
+    expect(interrupted.find("[data-remove]").exists()).toBe(false);
+    // a run of the service has none of them
+    const service = mount(RunBar, { props: { record: runRecord({ state: "succeeded" }), progress: {} } });
+    expect(service.find("[data-browser-actions]").exists()).toBe(false);
+  });
 });

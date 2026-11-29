@@ -11,6 +11,7 @@ import type { components } from "./schema";
 export { ApiError };
 
 type Schemas = components["schemas"];
+export type BackendView = Schemas["BackendView"];
 export type EditSession = Schemas["EditSession"];
 export type EstimateContext = Schemas["EstimateContext"];
 export type Identity = Schemas["Identity"];
@@ -99,6 +100,11 @@ export const api = {
     json("/estimate", post({ workflow, sources })),
   /** What `/estimate` plans with for these sources besides the workflow, for the estimate in the browser. */
   estimateContext: (sources: SourceProvenance[]): Promise<EstimateContext> => json("/estimate/context", post({ sources })),
+  /** The backends which run the runs of the service. */
+  backends: (): Promise<BackendView[]> => json("/backends"),
+  /** Takes a run of this browser into the service: an uncompressed tar of its directory. */
+  importRun: (archive: Uint8Array<ArrayBuffer>): Promise<RunSummary> =>
+    json("/runs/import", { method: "POST", headers: { "Content-Type": "application/x-tar" }, body: archive }),
   /** The YAML of a workflow as a save writes it. */
   workflowYaml: async (workflow: Workflow): Promise<string> => (await call("/workflows/yaml", post(workflow))).text(),
 };

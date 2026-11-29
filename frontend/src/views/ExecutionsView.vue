@@ -3,7 +3,8 @@
   center with its run bar above and the servers below, from the live streams
   of the service, the inspector of the run or its selected task on the right.
   The route `/runs/:id` selects a run, a click on a task of the canvas
-  selects the task for the inspector.
+  selects the task for the inspector. The runs of this browser (`stores/browser.ts`)
+  are listed with those of the service and followed in the page.
 -->
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
@@ -16,6 +17,8 @@ import RunCanvas from "../components/RunCanvas.vue";
 import RunList from "../components/RunList.vue";
 import ServerStrip from "../components/ServerStrip.vue";
 import TopBar from "../components/TopBar.vue";
+import { mergeRuns } from "../lib/filters";
+import { browserReady, useBrowserRun, useBrowserRuns } from "../stores/browser";
 import { useLive } from "../stores/live";
 import { useRun } from "../stores/run";
 
@@ -24,13 +27,29 @@ const props = defineProps<{ id?: string }>();
 const router = useRouter();
 const live = useLive();
 
+const browserRuns = useBrowserRuns();
+const browserIds = computed<ReadonlySet<string>>(() => new Set(browserRuns.value.map((r) => r.id)));
+const runs = computed(() => mergeRuns(live.runs.value, browserRuns.value));
+
 const selectedId = computed(() => props.id ?? null);
-const selectedRun = computed(() => live.runs.value.find((r) => r.id === selectedId.value) ?? null);
-const run = useRun(selectedId);
+const selectedRun = computed(() => runs.value.find((r) => r.id === selectedId.value) ?? null);
+// a run of this browser is followed in the page, any other through the service, once the store of the browser was read
+const inBrowser = computed(() => selectedId.value !== null && browserIds.value.has(selectedId.value));
+const serviceId = computed(() => (browserReady.value && !inBrowser.value ? selectedId.value : null));
+const serviceRun = useRun(serviceId);
+const browserRun = useBrowserRun(computed(() => (inBrowser.value ? selectedId.value : null)));
+const run = computed(() => (inBrowser.value ? browserRun : serviceRun));
+const notFound = computed(() => !inBrowser.value && serviceRun.notFound.value);
 
 /** The task selected on the canvas, which the inspector shows; another run clears it. */
 const selectedTask = ref<string | null>(null);
 watch(selectedId, () => (selectedTask.value = null));
+
+// a run of the browser which was removed (here or in another tab) leaves the selection
+watch(browserIds, (ids, before) => {
+  const id = selectedId.value;
+  if (id !== null && before?.has(id) && !ids.has(id) && !live.runs.value.some((r) => r.id === id)) void router.push({ name: "executions" });
+});
 
 function select(id: string): void {
   void router.push({ name: "run", params: { id } });
@@ -41,13 +60,13 @@ function select(id: string): void {
   <div class="flex h-full flex-col bg-white text-gray-900">
     <TopBar
       :identity="auth.identity.value"
-      :runs="live.runs.value"
+      :runs="runs"
       :servers="live.servers.value"
       :connected="live.connected.value"
       :workflow="selectedRun?.workflow ?? null"
     />
     <div class="flex min-h-0 flex-1">
-      <RunList :runs="live.runs.value" :selected="selectedId" :identity="auth.identity.value" @select="select" />
+      <RunList :runs="runs" :selected="selectedId" :identity="auth.identity.value" :browser="browserIds" @select="select" />
 
       <main class="relative flex min-w-0 flex-1 flex-col">
         <RunCanvas
@@ -58,14 +77,18 @@ function select(id: string): void {
           :progress="run.progress.value"
           :workers="run.workers.value"
         >
-          <RunBar :record="run.record.value" :progress="run.progress.value" />
+          <RunBar
+            :record="run.record.value"
+            :progress="run.progress.value"
+            :browser="inBrowser ? { interrupted: browserRun.interrupted.value, uploaded: live.runs.value.some((r) => r.id === selectedId) } : null"
+          />
         </RunCanvas>
         <div v-else data-canvas class="relative grid min-h-0 flex-1 place-items-center bg-gray-50">
           <div v-if="selectedId === null" class="text-center">
             <div class="text-sm font-medium text-gray-700">Select a run</div>
             <div class="mt-1 text-xs text-gray-500">Its tasks and their progress show here.</div>
           </div>
-          <div v-else-if="run.notFound.value" data-not-found class="text-center">
+          <div v-else-if="notFound" data-not-found class="text-center">
             <div class="text-sm font-medium text-gray-700">Run not found</div>
             <div class="mt-1 text-xs text-gray-500">
               The service knows no run <span class="font-mono">#{{ selectedId }}</span>; it may have been deleted.
@@ -76,7 +99,7 @@ function select(id: string): void {
             <span class="font-mono">#{{ selectedId }}</span>
           </div>
         </div>
-        <ServerStrip :servers="live.servers.value" :selected="run.notFound.value ? null : selectedId" />
+        <ServerStrip :servers="live.servers.value" :selected="notFound || inBrowser ? null : selectedId" />
       </main>
 
       <Inspector
@@ -85,10 +108,11 @@ function select(id: string): void {
         :progress="run.progress.value"
         :workers="run.workers.value"
         :task="selectedTask"
+        :browser="inBrowser"
       />
       <!-- the column of the inspector while the run loads, so that the canvas keeps its width -->
       <aside
-        v-else-if="selectedId !== null && !run.notFound.value"
+        v-else-if="selectedId !== null && !notFound"
         class="w-[352px] shrink-0 border-l border-gray-200 bg-white"
         aria-hidden="true"
       ></aside>

@@ -21,7 +21,8 @@ pub mod kit;
 pub mod ledger_fs;
 pub mod log;
 pub mod memory;
-pub mod pyjson;
+/// JSON as python's `json.dumps` writes it, `simrun_core::pyjson`.
+pub use simrun_core::pyjson;
 pub mod registry;
 pub mod report;
 pub mod services;

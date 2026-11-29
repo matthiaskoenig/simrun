@@ -7,6 +7,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
 import type { ResourceOverride, TaskEstimate, TaskSpec, TaskTypeView, Workflow } from "../api/client";
+import type { BrowserFit } from "../stores/targets";
 import { NEW_INPUT, anyInputs, disconnect, inputPorts, removeTask, renameTask } from "../lib/edit-graph";
 import { formatDuration, formatGb, formatPlacement } from "../lib/format";
 import { kindOf } from "../lib/kinds";
@@ -22,6 +23,8 @@ const props = defineProps<{
   /** What the panel says without an estimate, a refusal of the estimate in amber. */
   noEstimate?: { text: string; refused: boolean };
   errors: string[];
+  /** Whether the task runs in the browser, while the draft runs there; null otherwise. */
+  browser?: BrowserFit | null;
 }>();
 const emit = defineEmits<{
   change: [workflow: Workflow];
@@ -210,6 +213,26 @@ function remove(): void {
             </select>
           </label>
         </div>
+      </section>
+
+      <section v-if="browser" data-browser-fit class="space-y-2">
+        <h3 class="flex items-center justify-between text-xs font-semibold tracking-wide text-gray-500 uppercase">
+          In this browser
+          <span
+            class="rounded px-1.5 py-0.5 text-[10px] font-medium tracking-normal normal-case"
+            :class="browser.runs ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-800'"
+            >{{ browser.runs ? "runs" : "does not run" }}</span
+          >
+        </h3>
+        <p v-if="browser.runs" class="text-xs text-gray-600">
+          Its units run in web workers of this page, with the implementation <span class="font-mono text-gray-800">{{ browser.implementation }}</span>.
+        </p>
+        <template v-else>
+          <p class="text-xs text-gray-600">No implementation of <span class="font-mono text-gray-800">{{ task.type }}</span> runs in the browser:</p>
+          <ul data-browser-why class="list-disc space-y-0.5 pl-4 text-xs text-amber-800">
+            <li v-for="line in browser.why" :key="line">{{ line }}</li>
+          </ul>
+        </template>
       </section>
 
       <button type="button" data-remove-task class="rounded-md border border-gray-300 px-3 py-1.5 text-xs text-gray-700 hover:border-red-300 hover:text-red-700" @click="remove">Remove task</button>

@@ -96,4 +96,14 @@ describe("RunList", () => {
     await wrapper.get('[data-run="r4"]').trigger("click");
     expect(wrapper.emitted("select")).toEqual([["r4"]]);
   });
+
+  it("marks the runs of this browser and filters them with a chip of their own", async () => {
+    const plain = mountList();
+    expect(plain.find('[data-filter="browser"]').exists()).toBe(false);
+    const wrapper = mount(RunList, { props: { runs, selected: null, identity: mk, browser: new Set(["r5", "r2"]) } });
+    expect(wrapper.get('[data-run="r5"] [data-browser]').text()).toBe("browser");
+    expect(wrapper.find('[data-run="r6"] [data-browser]').exists()).toBe(false);
+    await wrapper.get('[data-filter="browser"]').trigger("click");
+    expect(cardIds(wrapper)).toEqual(["r5", "r2"]);
+  });
 });

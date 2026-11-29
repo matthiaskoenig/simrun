@@ -2,18 +2,27 @@
   The bar of a run above its canvas, the canvas header of the mockup in its
   execution mode: the run, who submitted it, when it started, its state and
   its progress (`lib/progress.ts`); "Stop" cancels a run which is not over, after a
-  confirmation in the bar itself.
+  confirmation in the bar itself. A run of this browser says so and has its
+  own actions: "Resume" for a run whose page was closed, "Download" (a zip of
+  its directory), "Upload" to the service (once it is over), "Remove" from the
+  store of the browser.
 -->
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from "vue";
 import { api, ApiError, type RunRecord, type TaskProgress } from "../api/client";
 import { ACTIVE_STATES } from "../lib/filters";
+import { browserRuns } from "../stores/browser";
 import { formatTime, shortRun } from "../lib/format";
 import { FINISHED_TASK_STATES, runPercent } from "../lib/progress";
 import AppIcon from "./AppIcon.vue";
 import StatusPill from "./StatusPill.vue";
 
-const props = defineProps<{ record: RunRecord; progress: Record<string, TaskProgress> }>();
+const props = defineProps<{
+  record: RunRecord;
+  progress: Record<string, TaskProgress>;
+  /** A run of this browser: whether its page was closed while it ran, and whether the service has it. */
+  browser?: { interrupted: boolean; uploaded: boolean } | null;
+}>();
 
 const agent = computed(() => props.record.agent !== null);
 const who = computed(() => props.record.agent ?? props.record.submitted_by);
@@ -35,7 +44,10 @@ const detail = computed(() => {
   return parts.join(", ");
 });
 
+// a run of the browser whose page was closed is stopped here as well
 const stoppable = computed(() => ACTIVE_STATES.has(props.record.state));
+const iconAction =
+  "inline-flex items-center gap-1.5 rounded-md px-2 py-1.5 text-xs font-medium whitespace-nowrap text-gray-700 hover:bg-gray-100 disabled:opacity-50 disabled:hover:bg-transparent";
 const confirming = ref(false);
 const stopping = ref(false);
 const error = ref<string | null>(null);
@@ -56,12 +68,30 @@ async function stop(): Promise<void> {
   stopping.value = true;
   error.value = null;
   try {
-    await api.cancel(props.record.id);
+    if (props.browser) await browserRuns.cancel(props.record.id);
+    else await api.cancel(props.record.id);
     confirming.value = false;
   } catch (cause) {
     error.value = cause instanceof ApiError ? cause.message : "The service cannot be reached.";
   } finally {
     stopping.value = false;
+  }
+}
+
+// the actions of a run of this browser, and why the last one failed
+const busy = ref<"download" | "upload" | "resume" | "remove" | null>(null);
+const actionError = ref<string | null>(null);
+const over = computed(() => !ACTIVE_STATES.has(props.record.state));
+
+async function act(action: "download" | "upload" | "resume" | "remove"): Promise<void> {
+  busy.value = action;
+  actionError.value = null;
+  try {
+    await browserRuns[action](props.record.id);
+  } catch (cause) {
+    actionError.value = cause instanceof ApiError ? `${action === "upload" ? "Upload" : "The action"} failed: ${cause.message}` : String(cause);
+  } finally {
+    busy.value = null;
   }
 }
 
@@ -90,6 +120,14 @@ watch(stoppable, (value) => {
       <span data-started class="shrink-0 text-gray-500" :title="`submitted ${formatTime(record.created)}`">started {{ formatTime(started) }}</span>
       <StatusPill :status="record.state" small />
       <span
+        v-if="browser"
+        data-browser-run
+        class="inline-flex shrink-0 items-center gap-1 rounded bg-sky-50 px-1 py-0.5 font-medium text-sky-700"
+        :aria-label="browser.interrupted ? 'interrupted' : 'in this browser'"
+        :title="browser.interrupted ? 'Its page was closed while it ran: resume it here' : 'Runs in this browser, its files in the store of the browser'"
+        ><AppIcon name="app-window" class="size-3.5" /><span v-if="browser.interrupted" class="pr-0.5">interrupted</span></span
+      >
+      <span
         v-if="record.state === 'running'"
         data-percent
         class="shrink-0 text-gray-600 tabular-nums"
@@ -99,6 +137,29 @@ watch(stoppable, (value) => {
     </div>
 
     <div class="pointer-events-auto relative flex shrink-0 items-center gap-2">
+      <div v-if="browser" data-browser-actions class="flex items-center gap-1 rounded-lg border border-gray-200 bg-white p-0.5 shadow-sm">
+        <button v-if="browser.interrupted" type="button" data-resume :class="iconAction" :disabled="busy !== null" title="Resume the run in this page, from the units it has done" @click="act('resume')">
+          <AppIcon name="play" class="size-3.5" /><span>Resume</span>
+        </button>
+        <button type="button" data-download-run :class="iconAction" :disabled="busy !== null" aria-label="Download" title="Download a zip of the files of the run" @click="act('download')">
+          <AppIcon name="download" class="size-3.5" />
+        </button>
+        <button
+          v-if="over"
+          type="button"
+          data-upload
+          :class="iconAction"
+          :disabled="busy !== null || browser.uploaded"
+          :aria-label="browser.uploaded ? 'Uploaded' : 'Upload'"
+          :title="browser.uploaded ? 'The service has this run' : 'Upload the run to the service, with its outputs and logs'"
+          @click="act('upload')"
+        >
+          <AppIcon :name="browser.uploaded ? 'check' : busy === 'upload' ? 'loader-circle' : 'upload'" class="size-3.5" :class="busy === 'upload' ? 'animate-spin' : ''" />
+        </button>
+        <button v-if="over" type="button" data-remove :class="iconAction" :disabled="busy !== null" aria-label="Remove" title="Remove the run from the store of this browser" @click="act('remove')">
+          <AppIcon name="trash-2" class="size-3.5" />
+        </button>
+      </div>
       <a
         data-rerun
         :href="`#/runs/${encodeURIComponent(record.id)}/edit`"
@@ -117,6 +178,9 @@ watch(stoppable, (value) => {
         <AppIcon name="square" class="size-3.5" />Stop
       </button>
 
+      <div v-if="actionError" data-action-error role="alert" class="absolute top-full right-0 z-20 mt-2 w-72 rounded-lg border border-red-200 bg-white p-3 text-xs leading-snug text-red-700 shadow-lg">
+        {{ actionError }}
+      </div>
       <template v-if="stoppable && confirming">
         <!-- a click beside the confirmation dismisses it -->
         <div class="fixed inset-0 z-10" aria-hidden="true" @click="dismiss"></div>
@@ -129,7 +193,7 @@ watch(stoppable, (value) => {
         >
           <div id="stop-title" class="font-semibold text-gray-900">Stop this run?</div>
           <div class="mt-1 leading-snug text-gray-500">
-            Its pods stop and the run ends as cancelled.
+            {{ browser ? "Its web workers stop" : "Its pods stop" }} and the run ends as cancelled.
           </div>
           <div v-if="error" data-stop-error class="mt-2 leading-snug text-red-700">{{ error }}</div>
           <div class="mt-3 flex justify-end gap-2">

@@ -2,6 +2,8 @@
   The Editor: the draft of a workflow of an edit session (`#/edit/:id`) or of a
   run (`#/runs/:id/edit`). The palette, the canvas, the inspector and the bar
   plug into the three columns; this view owns the draft and the page chrome.
+  The bar runs the draft where it is chosen to run (`stores/targets.ts`): in
+  this browser, or on the backend of the service.
 -->
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from "vue";
@@ -16,13 +18,16 @@ import TopBar from "../components/TopBar.vue";
 import { addTask } from "../lib/edit-graph";
 import { fileOf, shortRun } from "../lib/format";
 import type { TaskTypeView, Workflow } from "../api/client";
+import { browserRuns } from "../stores/browser";
 import { useEdit } from "../stores/edit";
 import { useLive } from "../stores/live";
+import { useTargets } from "../stores/targets";
 
 const props = defineProps<{ id: string; run?: boolean }>();
 
 const live = useLive();
 const edit = useEdit();
+const runTargets = useTargets(edit.draft);
 
 // the selected task, which the inspector shows
 const selected = ref<string | null>(null);
@@ -84,8 +89,14 @@ async function runDraft(): Promise<void> {
   running.value = true;
   failure.value = null;
   try {
-    const summary = await edit.run({});
-    await router.push({ name: "run", params: { id: summary.id } });
+    const target = runTargets.target.value;
+    let id: string;
+    if (target?.kind === "browser") {
+      const workflow = edit.draft.value;
+      if (workflow === null) throw new Error("there is no workflow to run");
+      id = (await browserRuns.submit(workflow, edit.group.value)).id;
+    } else id = (await edit.run({})).id;
+    await router.push({ name: "run", params: { id } });
   } catch (cause) {
     failure.value = describe(cause);
   } finally {
@@ -158,11 +169,21 @@ onBeforeUnmount(() => controller?.abort());
           :running="running"
           :error="failure"
           :run="run ? id : null"
+          :targets="runTargets.targets.value"
+          :target="runTargets.target.value"
+          @choose="(target) => (runTargets.chosen.value = target)"
           @save="save"
           @reload="edit.reload()"
           @run="runDraft"
           @download="download"
         >
+          <p
+            v-if="runTargets.target.value?.unavailable && edit.valid.value !== false"
+            data-not-in-browser
+            class="pointer-events-auto max-w-xl self-end rounded-md bg-amber-50 px-3 py-2 text-xs whitespace-pre-line text-amber-800 shadow-sm ring-1 ring-amber-200"
+          >
+            {{ runTargets.target.value.unavailable }}
+          </p>
           <p
             v-if="refused"
             data-refused
@@ -200,6 +221,7 @@ onBeforeUnmount(() => controller?.abort());
           :task-errors="edit.taskErrors.value"
           :errors="edit.errors.value"
           :tree="tree"
+          :browser="runTargets.target.value?.kind === 'browser' ? runTargets.fits.value : null"
           @change="(workflow) => ((refused = null), edit.change(workflow))"
           @rename="rename"
         />

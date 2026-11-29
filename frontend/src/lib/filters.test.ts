@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { mk, runs } from "../test/fixtures";
-import { filterRuns, groupsOf } from "./filters";
+import { filterRuns, groupsOf, mergeRuns } from "./filters";
 
 const ids = (filtered: { id: string }[]): string[] => filtered.map((r) => r.id);
 
@@ -29,6 +29,23 @@ describe("filterRuns", () => {
   it("keeps the runs of a group, with the filter", () => {
     expect(ids(filterRuns(runs, "all", mk, "fits"))).toEqual(["r6", "r3"]);
     expect(ids(filterRuns(runs, "agents", mk, "fits"))).toEqual(["r6"]);
+  });
+});
+
+describe("the runs of this browser", () => {
+  it("keeps the runs of the browser for browser", () => {
+    expect(ids(filterRuns(runs, "browser", mk, null, new Set(["r2", "r5"])))).toEqual(["r5", "r2"]);
+    expect(filterRuns(runs, "browser", mk, null)).toEqual([]);
+  });
+
+  it("merges them with the runs of the service, newest first, an uploaded one once", () => {
+    const browser = [
+      { ...runs[0]!, id: "b1", created: "2099-01-01T00:00:00Z" },
+      { ...runs[1]!, workflow: "uploaded copy" },
+    ];
+    const merged = mergeRuns(runs, browser);
+    expect(ids(merged)).toEqual(["b1", ...ids(runs)]);
+    expect(merged.find((r) => r.id === runs[1]!.id)?.workflow).toBe(runs[1]!.workflow);
   });
 });
 

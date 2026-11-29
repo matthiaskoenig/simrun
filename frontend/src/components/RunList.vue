@@ -1,11 +1,17 @@
-<!-- The left column of the executions: the filter chips, the group and a card per run. -->
+<!-- The left column of the executions: the filter chips, the group and a card per run, those of this browser marked. -->
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
 import type { Identity, RunItem } from "../api/client";
-import { filterRuns, groupsOf, RUN_FILTERS, type RunFilter } from "../lib/filters";
+import { BROWSER_FILTER, filterRuns, groupsOf, RUN_FILTERS, type RunFilter } from "../lib/filters";
 import RunCard from "./RunCard.vue";
 
-const props = defineProps<{ runs: RunItem[]; selected: string | null; identity: Identity | null }>();
+const props = defineProps<{
+  runs: RunItem[];
+  selected: string | null;
+  identity: Identity | null;
+  /** The ids of the runs of this browser. */
+  browser?: ReadonlySet<string>;
+}>();
 defineEmits<{ select: [id: string] }>();
 
 const filter = ref<RunFilter>("all");
@@ -17,7 +23,14 @@ watch(groups, (names) => {
   if (group.value !== null && !names.includes(group.value)) group.value = null;
 });
 
-const visible = computed(() => filterRuns(props.runs, filter.value, props.identity, group.value));
+const browserIds = computed<ReadonlySet<string>>(() => props.browser ?? new Set());
+// the chip of the browser while it has runs
+const filters = computed(() => (browserIds.value.size > 0 ? [...RUN_FILTERS, BROWSER_FILTER] : RUN_FILTERS));
+watch(filters, (chips) => {
+  if (!chips.some((chip) => chip.id === filter.value)) filter.value = "all";
+});
+
+const visible = computed(() => filterRuns(props.runs, filter.value, props.identity, group.value, browserIds.value));
 </script>
 
 <template>
@@ -26,7 +39,7 @@ const visible = computed(() => filterRuns(props.runs, filter.value, props.identi
       <div class="mb-2 text-sm font-semibold">Executions</div>
       <div class="flex flex-wrap gap-1">
         <button
-          v-for="f in RUN_FILTERS"
+          v-for="f in filters"
           :key="f.id"
           type="button"
           :data-filter="f.id"
@@ -59,6 +72,7 @@ const visible = computed(() => filterRuns(props.runs, filter.value, props.identi
         :key="run.id"
         :run="run"
         :selected="run.id === selected"
+        :browser="browserIds.has(run.id)"
         @select="$emit('select', $event)"
       />
       <div v-if="visible.length === 0" class="px-2.5 py-2 text-xs text-gray-500">

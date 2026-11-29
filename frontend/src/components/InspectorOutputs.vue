@@ -1,15 +1,17 @@
 <!--
   The outputs of a task in the inspector: its files with their sizes, under
-  their directory in the store, read again when the task changes its state.
+  their directory in the store (of the service, or of this browser for a run
+  of the browser), read again when the task changes its state.
   A task of many units writes many files: the first `MAX_FILES` are listed.
 -->
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
 import { api, ApiError, type OutputFile, type TaskState } from "../api/client";
 import { formatBytes } from "../lib/format";
+import { browserRuns } from "../stores/browser";
 import AppIcon from "./AppIcon.vue";
 
-const props = defineProps<{ runId: string; taskId: string; state: TaskState }>();
+const props = defineProps<{ runId: string; taskId: string; state: TaskState; browser?: boolean }>();
 
 const MAX_FILES = 200;
 
@@ -20,13 +22,13 @@ let request = 0;
 async function load(): Promise<void> {
   const own = ++request;
   try {
-    const found = await api.outputs(props.runId, props.taskId);
+    const found = props.browser ? await browserRuns.outputs(props.runId, props.taskId) : await api.outputs(props.runId, props.taskId);
     if (own !== request) return;
     files.value = found;
     error.value = null;
   } catch (cause) {
     if (own !== request) return;
-    error.value = cause instanceof ApiError ? cause.message : "The service cannot be reached.";
+    error.value = cause instanceof ApiError ? cause.message : props.browser ? "The store of this browser cannot be read." : "The service cannot be reached.";
   }
 }
 
@@ -72,7 +74,7 @@ const total = computed(() => (files.value ?? []).reduce((sum, f) => sum + f.byte
     </div>
     <div v-else-if="files.length === 0" data-outputs-empty class="text-xs text-gray-400 italic">Nothing written yet.</div>
     <template v-else>
-      <div class="mb-2 text-xs text-gray-500">In the store of the service, from its root:</div>
+      <div class="mb-2 text-xs text-gray-500">In the store of {{ browser ? "this browser" : "the service" }}, from its root:</div>
       <div data-out-dir class="truncate-start mb-3 rounded-md bg-gray-50 px-2 py-1.5 font-mono text-[11px] text-gray-700" :title="dir">
         <bdi>{{ dir }}</bdi>
       </div>

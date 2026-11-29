@@ -5,6 +5,7 @@
 <script setup lang="ts">
 import { computed } from "vue";
 import type { TaskEstimate, TaskTypeView, Workflow } from "../api/client";
+import type { BrowserFit } from "../stores/targets";
 import EditTaskPanel from "./EditTaskPanel.vue";
 import EditWorkflowPanel, { type TreeInfo } from "./EditWorkflowPanel.vue";
 
@@ -21,6 +22,8 @@ const props = defineProps<{
   group: string | null;
   tree: TreeInfo[];
   selected: string | null;
+  /** Whether each task runs in the browser, while the browser is where the draft runs; null otherwise. */
+  browser?: Record<string, BrowserFit> | null;
 }>();
 const emit = defineEmits<{
   change: [workflow: Workflow];
@@ -52,6 +55,7 @@ const noEstimate = computed((): { text: string; refused: boolean } => {
       :estimate="estimate[task.id] ?? null"
       :no-estimate="noEstimate"
       :errors="taskErrors[task.id] ?? []"
+      :browser="browser ? (browser[task.id] ?? null) : null"
       @change="(next) => emit('change', next)"
       @rename="(from, to, next) => emit('rename', from, to, next)"
       @removed="emit('update:selected', null)"

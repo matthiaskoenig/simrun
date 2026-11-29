@@ -49,6 +49,7 @@ from pydantic import (
 )
 from starlette.datastructures import UploadFile
 from starlette.formparsers import MultiPartException, MultiPartParser
+from starlette.types import Scope
 
 from simrun.argo import workflow_name
 from simrun.config import ClusterConfig
@@ -2226,9 +2227,38 @@ def create_app(
 
     if settings.web is not None:
         # the dependencies of the app apply to its routes only, not to a mount
-        app.mount("/ui", StaticFiles(directory=settings.web, html=True), name="ui")
+        app.mount(
+            "/ui", IsolatedStaticFiles(directory=settings.web, html=True), name="ui"
+        )
 
     return app
+
+
+# the headers which make the page of the web app cross-origin isolated: a unit
+# which sleeps in a web worker of the browser backend waits with `Atomics.wait`
+# on a `SharedArrayBuffer`, which only an isolated page has
+ISOLATION_HEADERS = {
+    "Cross-Origin-Opener-Policy": "same-origin",
+    "Cross-Origin-Embedder-Policy": "require-corp",
+}
+
+
+class IsolatedStaticFiles(StaticFiles):
+    """The files of the web app, served with the headers of cross-origin isolation."""
+
+    async def get_response(self, path: str, scope: Scope) -> Response:
+        """The response of a file, with `ISOLATION_HEADERS`.
+
+        Args:
+            path: The path of the file below the directory.
+            scope: The ASGI scope of the request.
+
+        Returns:
+            The response of `StaticFiles`, with the headers.
+        """
+        response = await super().get_response(path, scope)
+        response.headers.update(ISOLATION_HEADERS)
+        return response
 
 
 def openapi_document() -> dict[str, Any]:

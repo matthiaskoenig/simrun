@@ -141,4 +141,26 @@ describe("EditBar", () => {
   it("reads Run workflow as the mockup", () => {
     expect(mountBar().get("[data-run]").text()).toBe("Run workflow");
   });
+
+  it("runs where it is chosen, a target which cannot run the draft says why", async () => {
+    const targets = [
+      { id: "local", kind: "local" as const, label: "On this machine", unavailable: null },
+      { id: "browser", kind: "browser" as const, label: "In this browser", unavailable: "task 'c': command has no implementation which runs in the browser" },
+    ];
+    const local = mount(EditBar, { props: { ...defaults, targets, target: targets[0] } });
+    expect(local.get("[data-run]").text()).toBe("Run on this machine");
+    expect(local.get("[data-run]").attributes("disabled")).toBeUndefined();
+    await local.get("[data-targets]").trigger("click");
+    const items = local.findAll("[data-target]");
+    expect(items.map((i) => i.attributes("aria-checked"))).toEqual(["true", "false"]);
+    expect(items[1]!.get("[data-unavailable]").text()).toBe("task 'c': command has no implementation which runs in the browser");
+    await items[1]!.trigger("click");
+    expect(local.emitted("choose")).toEqual([["browser"]]);
+    expect(local.find("[data-target-menu]").exists()).toBe(false);
+
+    const browser = mount(EditBar, { props: { ...defaults, targets, target: targets[1] } });
+    expect(browser.get("[data-run]").text()).toBe("Run in this browser");
+    expect(browser.get("[data-run]").attributes("disabled")).toBeDefined();
+    expect(browser.get("[data-run]").attributes("title")).toContain("command has no implementation");
+  });
 });

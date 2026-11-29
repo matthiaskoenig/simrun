@@ -14,7 +14,13 @@
 //! JSON.parse(simrun.estimate(JSON.stringify({workflow}), JSON.stringify(context)));
 //! simrun.workflowYaml(JSON.stringify(workflow));           // /workflows/yaml
 //! JSON.parse(simrun.plan(JSON.stringify(request)));        // {plan, warnings}
+//! JSON.parse(simrun.browserTasks(JSON.stringify({workflow, services, natives})));
 //! ```
+//!
+//! The browser backend of the web app (`frontend/src/browser/`) asks the core
+//! which implementation of a task runs in the page ([`browser`]) and writes the
+//! summaries, reports and progress lines with [`python_json`], as the local
+//! service writes them.
 
 use serde::Deserialize;
 use serde_json::{Value as Json, json};
@@ -25,6 +31,8 @@ use simrun_core::value::Value;
 use simrun_core::workflow::{Priority, SplitMode, Workflow, workflow_yaml};
 use simrun_core::{validate, yaml};
 use wasm_bindgen::prelude::*;
+
+pub mod browser;
 
 /// The task types the browser knows, with the functions on them.
 #[wasm_bindgen]
@@ -246,6 +254,39 @@ impl Simrun {
     pub fn task_types(&self) -> String {
         self.task_types_json()
     }
+
+    /// The tasks of a workflow as the browser runs them, see
+    /// [`browser::browser_tasks`]: the request `{workflow, services, natives}`
+    /// and the answer `{ok, errors, tasks}` as JSON.
+    ///
+    /// # Errors
+    ///
+    /// The request is not valid.
+    #[wasm_bindgen(js_name = browserTasks)]
+    pub fn browser_tasks(&self, request: &str) -> Result<String, JsError> {
+        let request: browser::BrowserRequest =
+            serde_json::from_str(request).map_err(|e| JsError::new(&e.to_string()))?;
+        Ok(browser::browser_tasks(&self.registry, &request).to_string())
+    }
+}
+
+/// JSON text as python's `json.dumps` writes it, with an indent when given;
+/// with `field`, the value of that field of the object of the text (the
+/// summary in the answer `{"ok": ...}` of a merge).
+///
+/// # Errors
+///
+/// The text is no JSON, or no object with the field.
+#[wasm_bindgen(js_name = pythonJson)]
+// wasm-bindgen takes an optional text by value only
+#[allow(clippy::needless_pass_by_value)]
+pub fn python_json(
+    text: &str,
+    indent: Option<u32>,
+    field: Option<String>,
+) -> Result<String, JsError> {
+    browser::python_json(text, indent.map(|i| i as usize), field.as_deref())
+        .map_err(|e| JsError::new(&e))
 }
 
 #[cfg(test)]

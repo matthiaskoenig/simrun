@@ -1,6 +1,8 @@
 //! The built web app at `/ui/`, without a token, as Starlette's `StaticFiles` with
 //! `html=True` serves it: `index.html` of a directory, `/ui` redirected to
-//! `/ui/`, `404.html` (or `Not Found`) for a missing file.
+//! `/ui/`, `404.html` (or `Not Found`) for a missing file. Every file is served
+//! cross-origin isolated ([`ISOLATION`]), as `simrun.service.app` serves it, so
+//! that the web workers of the browser backend can block (`Atomics.wait`).
 
 use std::path::{Component, Path, PathBuf};
 use std::sync::Arc;
@@ -40,6 +42,14 @@ fn content_type(path: &Path) -> &'static str {
     }
 }
 
+/// The headers which make the page of the app cross-origin isolated: a unit
+/// which sleeps in a web worker waits with `Atomics.wait` on a
+/// `SharedArrayBuffer`, which only an isolated page has.
+pub const ISOLATION: [(&str, &str); 2] = [
+    ("cross-origin-opener-policy", "same-origin"),
+    ("cross-origin-embedder-policy", "require-corp"),
+];
+
 fn file(path: &Path, status: StatusCode) -> Option<Response> {
     let data = std::fs::read(path).ok()?;
     let mut response = Response::new(Body::from(data));
@@ -48,6 +58,11 @@ fn file(path: &Path, status: StatusCode) -> Option<Response> {
         header::CONTENT_TYPE,
         HeaderValue::from_static(content_type(path)),
     );
+    for (name, value) in ISOLATION {
+        response
+            .headers_mut()
+            .insert(name, HeaderValue::from_static(value));
+    }
     Some(response)
 }
 

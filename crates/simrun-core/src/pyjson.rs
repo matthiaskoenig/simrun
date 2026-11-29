@@ -3,8 +3,8 @@
 //! The files the python harness writes (reports, progress lines, summaries)
 //! are written byte for byte as it writes them.
 
+use crate::pyfmt::repr_float;
 use serde_json::Value as Json;
-use simrun_core::pyfmt::repr_float;
 
 /// `json.dumps(value)`.
 pub fn dumps(value: &Json) -> String {

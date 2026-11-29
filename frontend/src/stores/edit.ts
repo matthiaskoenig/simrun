@@ -18,6 +18,7 @@ import { ApiError, api } from "../api/client";
 import type { EditSession, EstimateContext, RunSummary, SourceProvenance, TaskEstimate, TaskTypeView, ValidationResult, Workflow } from "../api/client";
 import { stream } from "../api/sse";
 import { createCore, type Core } from "../wasm/simrun";
+import { browserRuns } from "./browser";
 
 /** How long after the last change the service validates the draft, when the core of the browser is not loaded. */
 export const VALIDATE_DEBOUNCE_MS = 400;
@@ -337,7 +338,8 @@ export function useEdit(): Edit {
     loadCore();
     let record;
     try {
-      record = await api.run(id);
+      // a run of this browser, else one of the service
+      record = (await browserRuns.record(id).catch(() => null)) ?? (await api.run(id));
     } catch (error) {
       if (mine === opening) loadError.value = error instanceof Error ? error.message : String(error);
       return;
