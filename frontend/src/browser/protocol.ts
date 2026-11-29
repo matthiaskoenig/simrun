@@ -11,6 +11,9 @@
  * outputs are stored.
  */
 
+/** The most memory an instance may grow to, in GiB: the 32 bit memory of a module. */
+export const MAX_INSTANCE_GB = 4;
+
 /** Where the worker finds the store: the directory of OPFS, or the page (a store in memory). */
 export type StoreSpec = { kind: "opfs"; root: string } | { kind: "page" };
 
@@ -46,7 +49,7 @@ export type FromWorker =
   /** The instance broke (`id` null: it did not start); `texts` the answers before, whose outputs are stored. */
   | { type: "broken"; id: number | null; message: string; memory: boolean; texts?: string[] }
   /** The answers of a call, as many as were answered: the last one is an error when there are fewer than requests. */
-  | { type: "result"; id: number; texts: string[]; memory: number }
+  | { type: "result"; id: number; texts: string[] }
   | { type: "ask"; id: number; service: string; requests: unknown[] }
   | { type: "progress"; id: number; unit: number | null; text: string }
   | { type: "log"; stream: "stdout" | "stderr"; line: string }

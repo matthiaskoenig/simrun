@@ -63,6 +63,42 @@ describe("ServerStrip", () => {
     expect(legend).not.toContain("checkpointing");
   });
 
+  it("names the selected run by its short id, the full one in its title", () => {
+    const strip = mount(ServerStrip, { props: { servers, selected: "20261129-221253-96947e" } });
+    const legend = strip.get("[data-selected]");
+    expect(legend.text()).toBe("run #96947e");
+    expect(legend.attributes("title")).toBe("run #20261129-221253-96947e");
+  });
+
+  it("shows this browser for a run of the browser: its cores and the web workers of its runs", () => {
+    const usage = [
+      { runId: "20261129-221253-96947e", taskId: "squares", workers: 6 },
+      { runId: "20261129-221216-225ab5", taskId: "fit", workers: 2 },
+    ];
+    const wrapper = mount(ServerStrip, { props: { servers, selected: "20261129-221253-96947e", browser: { cores: 16, usage } } });
+    expect(wrapper.text()).toContain("This browser");
+    expect(wrapper.findAll("[data-server]")).toEqual([]);
+    expect(wrapper.get("[data-legend]").text()).not.toContain("reserved");
+    const tile = wrapper.get("[data-browser]");
+    expect(tile.get("[data-name]").text()).toBe("this browser");
+    expect(tile.get("[data-capacity]").text()).toBe("16 c");
+    expect(tile.get("[data-used-cores]").text()).toBe("8/16 cores");
+    expect(tile.text()).not.toMatch(/pod|GB/);
+    expect(tile.classes()).toContain("border-blue-200");
+    const segments = tile.findAll("[data-use]");
+    expect(segments.map((s) => s.attributes("style"))).toEqual(["width: 37.5%;", "width: 12.5%;"]);
+    expect(segments[0]?.classes()).toContain("bg-blue-500");
+    expect(segments[0]?.attributes("title")).toBe("#20261129-221253-96947e squares: 6 web workers");
+    expect(segments[1]?.classes()).toContain("bg-slate-300");
+  });
+
+  it("shows this browser idle once the run is over", () => {
+    const tile = mount(ServerStrip, { props: { servers: [], selected: "r6", browser: { cores: 4, usage: [] } } }).get("[data-browser]");
+    expect(tile.get("[data-used-cores]").text()).toBe("0/4 cores");
+    expect(tile.findAll("[data-use]")).toEqual([]);
+    expect(tile.classes()).not.toContain("border-blue-200");
+  });
+
   it("says when the cluster has no servers", () => {
     expect(mount(ServerStrip, { props: { servers: [], selected: null } }).text()).toContain("No servers");
   });

@@ -14,6 +14,7 @@
  * first unit.
  */
 import type { RunRecord, TaskProgress, TaskSpec, TaskState, WorkerView } from "../api/client";
+import { MAX_INSTANCE_GB } from "../browser/protocol";
 import { formatCores, formatGb } from "./format";
 import { OVER_TASK_STATES } from "./workers";
 
@@ -132,6 +133,26 @@ export function resourceNote(plan: unknown): string | null {
   const parts = [`Requested ${formatGb(memoryGb)} and ${formatCores(cores)} ${cores === 1 ? "core" : "cores"} per pod for ${what}${each}${spread}.`];
   if (retryMemoryGb !== null && retryPerWorkerGb !== null && perWorkerGb !== null && retryPerWorkerGb > perWorkerGb) {
     parts.push(`A pod out of memory is retried with ${fine(retryPerWorkerGb)} per process and ${formatGb(retryMemoryGb)} per pod.`);
+  }
+  return parts.join(" ");
+}
+
+/**
+ * What the plan of a task of a run of this browser gave it, one or two
+ * sentences; null without a plan. A web worker holds one core of the browser
+ * (`cores`, `navigator.hardwareConcurrency`) and its instance of the module
+ * may grow to the memory per worker of the plan, at most `MAX_INSTANCE_GB`.
+ */
+export function browserResourceNote(plan: unknown, cores: number): string | null {
+  const shape = plannedShape(plan);
+  if (shape === null) return null;
+  const { processes, perWorkerGb, retryPerWorkerGb } = shape;
+  const cap = (gb: number): number => Math.min(gb, MAX_INSTANCE_GB);
+  const workers = `${processes} ${processes === 1 ? "web worker" : "web workers"}`;
+  const each = perWorkerGb === null ? "" : `, each module up to ${fine(cap(perWorkerGb))}`;
+  const parts = [`Planned ${workers} on ${processes} of the ${cores} ${cores === 1 ? "core" : "cores"} of this browser${each}.`];
+  if (retryPerWorkerGb !== null && perWorkerGb !== null && cap(retryPerWorkerGb) > cap(perWorkerGb)) {
+    parts.push(`A web worker out of memory is tried again with ${fine(cap(retryPerWorkerGb))}.`);
   }
   return parts.join(" ");
 }

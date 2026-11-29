@@ -21,7 +21,7 @@ import type { Identity, RunRecord, RunState, TaskProgress, TaskState, WorkerView
 import type { BrowserTask, Core } from "../wasm/simrun";
 import { logTime, newRunId, nowMicros, pydanticJson, pythonTime, Raw, rawEntries, rawFields, recordTime } from "./formats";
 import { MemoryLedger, type LedgerCounts } from "./ledger";
-import type { FromWorker, StoreSpec, ToWorker, WorkerLike } from "./protocol";
+import { MAX_INSTANCE_GB, type FromWorker, type StoreSpec, type ToWorker, type WorkerLike } from "./protocol";
 import { readText, type Store } from "./store";
 import type { Services } from "./services";
 import { PlanRefusal, planTasks, type CallPlan } from "./plans";
@@ -117,11 +117,20 @@ interface LiveRun {
   workers: Record<string, WorkerView[]>;
   /** The workers which run, to end them on a cancel. */
   live: Set<TaskWorker>;
+  /** The cores (web workers) the tasks which run hold, by task. */
+  held: Map<string, number>;
   cancelled: boolean;
   /** A task failed: the others end. */
   stopping: boolean;
   running: boolean;
   saving: Promise<void>;
+}
+
+/** The web workers a task of a run of the page holds, one core each. */
+export interface CoreUse {
+  runId: string;
+  taskId: string;
+  workers: number;
 }
 
 /** What the page shows of the runs: a change of the list, or of one run. */
@@ -154,7 +163,6 @@ class TaskWorker {
   private next = 0;
   private readonly waiting = new Map<number, (message: FromWorker) => void>();
   private ready: Promise<void>;
-  peakMemory = 0;
   broken: { message: string; memory: boolean } | null = null;
   private readonly handlers: WorkerHandlers;
   private notReady: (error: Error) => void = () => {};
@@ -190,7 +198,6 @@ class TaskWorker {
           else this.settle(message.id, message);
           return;
         case "result":
-          this.peakMemory = Math.max(this.peakMemory, message.memory);
           this.settle(message.id, message);
           return;
         case "loaded":
@@ -365,7 +372,7 @@ export class BrowserBackend {
     } catch {
       return;
     }
-    const run: LiveRun = own ?? { record, view: view(record), progress: {}, workers: {}, live: new Set(), cancelled: false, stopping: false, running: false, saving: Promise.resolve() };
+    const run: LiveRun = own ?? { record, view: view(record), progress: {}, workers: {}, live: new Set(), held: new Map(), cancelled: false, stopping: false, running: false, saving: Promise.resolve() };
     run.record = record;
     run.view = view(record);
     this.runs.set(id, run);
@@ -415,6 +422,11 @@ export class BrowserBackend {
   /** The records of the runs of the page, newest first. */
   list(): RunRecord[] {
     return [...this.runs.values()].map((r) => r.view).sort((a, b) => (a.created < b.created ? 1 : a.created > b.created ? -1 : 0));
+  }
+
+  /** The web workers of the tasks which run in the page, by run and task. */
+  usage(): CoreUse[] {
+    return [...this.runs.values()].flatMap((run) => [...run.held].map(([taskId, workers]) => ({ runId: run.record.id, taskId, workers })));
   }
 
   /** Whether the page has a run. */
@@ -498,7 +510,7 @@ export class BrowserBackend {
       pending_logs: false,
       local_commands: null,
     };
-    const run: LiveRun = { record, view: view(record), progress: {}, workers: {}, live: new Set(), cancelled: false, stopping: false, running: true, saving: Promise.resolve() };
+    const run: LiveRun = { record, view: view(record), progress: {}, workers: {}, live: new Set(), held: new Map(), cancelled: false, stopping: false, running: true, saving: Promise.resolve() };
     this.runs.set(id, run);
     const store = this.options.store;
     for (const task of planned.tasks) {
@@ -713,7 +725,7 @@ export class BrowserBackend {
       units_done: unitsDone.length,
       attempts: 1,
       memory_limit_gb: (processes * perWorkerGb) + task.resources.memory_base_gb,
-      peak_memory_gb: workers.reduce((sum, w) => sum + w.peakMemory, 0) / 2 ** 30,
+      peak_memory_gb: null,
       oom_killed: false,
     });
     const changed = () => {
@@ -725,7 +737,7 @@ export class BrowserBackend {
     const halted = () => run.cancelled || run.stopping;
     const spawn = async (memoryGb: number): Promise<TaskWorker> => {
       if (halted()) throw new Cancelled();
-      const memoryBytes = Math.min(memoryGb * 2 ** 30, 4 * 2 ** 30);
+      const memoryBytes = Math.min(memoryGb, MAX_INSTANCE_GB) * 2 ** 30;
       const module = await this.module(task, memoryBytes);
       const inputs = Object.fromEntries(Object.entries(task.inputs).map(([port, [from, out]]) => [port, `${taskDir(id, from)}/out/${out}`]));
       const instance: TaskWorker = new TaskWorker(
@@ -767,6 +779,7 @@ export class BrowserBackend {
         const shape = plan(null).shape;
         held = 1;
         this.busyCores += held;
+        run.held.set(task.id, held);
         perWorkerGb = shape.per_worker_gb;
         await this.save(run);
         const first = await spawn(perWorkerGb);
@@ -786,6 +799,7 @@ export class BrowserBackend {
         processes = Math.max(1, Math.min(shape.processes, units || 1));
         held = processes;
         this.busyCores += held;
+        run.held.set(task.id, held);
         await this.save(run);
         await store.write(`${dir}/units/size`, String(units));
         await store.write(`${dir}/units/heartbeats/${worker}`, "");
@@ -898,6 +912,7 @@ export class BrowserBackend {
       throw error;
     } finally {
       this.busyCores -= held;
+      run.held.delete(task.id);
       clearInterval(flusher);
       for (const instance of workers) {
         instance.end();
@@ -909,7 +924,12 @@ export class BrowserBackend {
         processes,
         units_done: [...unitsDone].sort((a, b) => a - b),
         seconds: (performance.now() - started) / 1000,
-        peak_memory_bytes: workers.reduce((sum, w) => sum + w.peakMemory, 0),
+        // not measured: the browser gives no peak of the memory of a web worker
+        // (`performance.measureUserAgentSpecificMemory` samples the whole page
+        // and its workers at its next garbage collection, no peak of a task),
+        // and the memory of a module (its linear memory) is only a part of it;
+        // null is a report without a measurement, which learns no memory
+        peak_memory_bytes: null,
         memory_limit_bytes: Math.round((processes * perWorkerGb + task.resources.memory_base_gb) * 2 ** 30),
         per_worker_gb: perWorkerGb,
         oom_kills: 0,

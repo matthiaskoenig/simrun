@@ -139,8 +139,6 @@ export class UnitInstance {
   private readonly memoryLimit: number | undefined;
   /** Why the instance is broken, null while it works. */
   broken: string | null = null;
-  /** The largest memory of the instance in bytes. */
-  peakMemory = 0;
   /** Whether the module reported an allocation which failed, before it trapped. */
   allocationFailed = false;
 
@@ -148,7 +146,6 @@ export class UnitInstance {
     this.exports = exports;
     this.wasi = wasi;
     this.memoryLimit = memoryLimit;
-    this.peakMemory = exports.memory.buffer.byteLength;
   }
 
   /**
@@ -213,7 +210,6 @@ export class UnitInstance {
     } catch (error) {
       this.wasi.flush();
       const size = this.exports.memory.buffer.byteLength;
-      this.peakMemory = Math.max(this.peakMemory, size);
       if (error instanceof UnitBroken) {
         this.broken = error.message;
         throw error;
@@ -230,11 +226,6 @@ export class UnitInstance {
     }
   }
 
-  /** The memory of the instance now, in bytes. */
-  memoryBytes(): number {
-    return this.exports.memory.buffer.byteLength;
-  }
-
   /** One message of the ABI, answered as its text: `{"ok"}`, `{"error"}` or `{"ask"}`. */
   callText(request: string): string {
     return this.guard(() => {
@@ -247,7 +238,6 @@ export class UnitInstance {
       const text = decoder.decode(new Uint8Array(this.exports.memory.buffer, responsePtr, responseLen));
       this.exports.simrun_free(responsePtr, responseLen);
       this.wasi.flush();
-      this.peakMemory = Math.max(this.peakMemory, this.exports.memory.buffer.byteLength);
       return text;
     });
   }

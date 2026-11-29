@@ -31,6 +31,8 @@ const props = defineProps<{
   progress: Record<string, TaskProgress>;
   workers: Record<string, WorkerView[]>;
   selected: string | null;
+  /** Whether the run is a run of this browser, whose workers are web workers of the page. */
+  browser?: boolean;
 }>();
 const emit = defineEmits<{ "update:selected": [task: string | null] }>();
 
@@ -108,6 +110,7 @@ const minimapColor = (node: GraphNode): string => kindOf(String(node.data?.type 
           :progress="progress[id] ?? null"
           :workers="workers[id] ?? []"
           :selected="selected === id"
+          :browser="browser"
         >
           <Handle v-if="targets.has(id)" type="target" :position="Position.Left" :connectable="false" />
           <Handle v-if="sources.has(id)" type="source" :position="Position.Right" :connectable="false" />

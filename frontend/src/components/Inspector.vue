@@ -105,6 +105,7 @@ const live = computed(
         :progress="progress[spec.id]"
         :workers="workers[spec.id] ?? []"
         :live="live"
+        :browser="browser"
       />
       <InspectorOutputs v-else-if="tab === 'outputs'" :run-id="record.id" :task-id="spec.id" :state="state" :browser="browser" />
       <InspectorLogs v-else :run-id="record.id" :task-id="spec.id" :live="live" :browser="browser" />
