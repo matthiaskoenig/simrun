@@ -1,0 +1,101 @@
+{
+  "QUEUE_LABEL": "kueue.x-k8s.io/queue-name",
+  "PRIORITY_LABEL": "kueue.x-k8s.io/priority-class",
+  "TOPOLOGY_ANNOTATION": "kueue.x-k8s.io/podset-required-topology",
+  "TOPOLOGY_LEVEL": "kubernetes.io/hostname",
+  "RESERVED_KEY": "simrun/reserved",
+  "RUN_LABEL": "simrun/run",
+  "GROUP_LABEL": "simrun/group",
+  "GPU_RESOURCE": "nvidia.com/gpu",
+  "LABEL_MAX": 63,
+  "LABEL_HASH": 8,
+  "RETRY_LIMIT": 100,
+  "RETRY_EXIT_CODES": [
+    "-1",
+    "137",
+    "143"
+  ],
+  "RETRY_EXPRESSION": "lastRetry.exitCode == '-1' || lastRetry.exitCode == '137' || lastRetry.exitCode == '143'",
+  "GRACE_MARGIN_S": 30,
+  "WORKER_PARAMETERS": [
+    "worker",
+    "priority",
+    "task",
+    "role"
+  ],
+  "ENTRYPOINT": "dag",
+  "CONTAINER": "main",
+  "STORE_VOLUME": "store",
+  "SCRATCH_VOLUME": "scratch",
+  "GROUP": "argoproj.io",
+  "VERSION": "v1alpha1",
+  "PLURAL": "workflows",
+  "WORKFLOW_LABEL": "workflows.argoproj.io/workflow",
+  "WATCH_TIMEOUT_S": 300,
+  "WATCH_RETRY_S": 5.0,
+  "NODE_ANNOTATION": "workflows.argoproj.io/node-name",
+  "WORKER_LABEL": "simrun/worker",
+  "OFF_WORKERS": {
+    "nodeAffinity": {
+      "requiredDuringSchedulingIgnoredDuringExecution": {
+        "nodeSelectorTerms": [
+          {
+            "matchExpressions": [
+              {
+                "key": "simrun/worker",
+                "operator": "DoesNotExist"
+              }
+            ]
+          }
+        ]
+      }
+    }
+  },
+  "EXECUTOR_CPU": 0.1,
+  "EXECUTOR_MEMORY_GB": 0.25,
+  "GIB": 1073741824,
+  "OOM_REASON": "OOMKilled",
+  "EXECUTOR_CONTAINERS": [
+    "init: ",
+    "wait: "
+  ],
+  "REGISTRY_AUTH_SECRET": "simrun-registry-auth",
+  "MAX_CONTEXT_BYTES": 1000000,
+  "BUILD_TIMEOUT_S": 3600.0,
+  "BUILD_POLL_S": 2.0,
+  "BUILD_TTL_S": 600,
+  "LOG_LIMIT_BYTES": 8388608,
+  "MANIFEST_TYPES": [
+    "application/vnd.oci.image.index.v1+json",
+    "application/vnd.oci.image.manifest.v1+json",
+    "application/vnd.docker.distribution.manifest.list.v2+json",
+    "application/vnd.docker.distribution.manifest.v2+json"
+  ],
+  "GROUP_TYPES": [
+    "DAG",
+    "StepGroup",
+    "Steps",
+    "TaskGroup"
+  ],
+  "FAILED_PHASES": [
+    "Error",
+    "Failed"
+  ],
+  "log_failures": [
+    {
+      "status": 400,
+      "reason": "Bad Request",
+      "text": "(the pod has not started)\n"
+    },
+    {
+      "status": 403,
+      "reason": "Forbidden",
+      "text": "(no logs: Forbidden)\n"
+    },
+    {
+      "status": 500,
+      "reason": null,
+      "text": "(no logs: None)\n"
+    }
+  ]
+}

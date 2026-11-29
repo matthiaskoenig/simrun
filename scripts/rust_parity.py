@@ -12,8 +12,10 @@ of date.
 The corpus is the YAML of the examples, of the smoke workflows and of the
 documentation, the cases of `tests/test_workflow.py` and `tests/test_planner.py`,
 mutations of them (every field with a palette of values) and a seeded sweep of
-random plans, a seeded sequence of the transitions of a ledger, and records
-of runs over many field values and the scenarios of the tests of the service. The goldens
+random plans, a seeded sequence of the transitions of a ledger, records
+of runs over many field values and the scenarios of the tests of the service,
+and the Argo workflows, statuses, nodes, pods, reservations and builds of the
+Argo backend (`crates/simrun-backend-argo/tests/data/`). The goldens
 of the task types of sbmlsim, and their manifests,
 need sbmlsim installed; without it they are left as they are:
 
@@ -36,15 +38,19 @@ import re
 import sys
 import tempfile
 import time
+import unittest.mock
+import uuid
 from collections.abc import Callable, Iterator
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import pydantic_core
 import yaml
+from kubernetes import client
 from pydantic import BaseModel, ValidationError
 
-from simrun import podspec
+from simrun import argo, podspec
 from simrun.admission import Candidate, admit
 from simrun.config import ClusterConfig
 from simrun.demo import SQUARES
@@ -58,7 +64,14 @@ from simrun.environment import (
 )
 from simrun.ledger import Ledger
 from simrun.manifest import manifest_of
-from simrun.planner import Node, PlanError, PodShape, TaskPlan, plan_task
+from simrun.planner import (
+    PRIORITY_VALUES,
+    Node,
+    PlanError,
+    PodShape,
+    TaskPlan,
+    plan_task,
+)
 from simrun.plugins import ResourceHint, TaskType, load_task_types
 from simrun.plugins_builtin import COMMAND
 from simrun.resources import (
@@ -68,7 +81,9 @@ from simrun.resources import (
     resolve_observations,
     resource_key,
 )
+from simrun.service import argo_backend
 from simrun.service.app import TaskTypeView, _errors, validate_workflow
+from simrun.service.argo_backend import ArgoBackend
 from simrun.service.index import TERMINAL, _row
 from simrun.service.local_backend import LocalBackend
 from simrun.snapshot import SourceProvenance
@@ -1859,6 +1874,1228 @@ def local_backend_squares() -> dict[str, Any]:
     return {"settings": LOCAL_SQUARES, "files": files}
 
 
+# the Argo backend
+
+ARGO_DATA = ROOT / "crates" / "simrun-backend-argo" / "tests" / "data"
+ARGO_RUN = "20261105-120000-abc123"
+ARGO_WF = "simrun-r1"
+_REPORT_TYPE = PODSPEC_TYPES["demo.report"]
+ARGO_TYPES = {
+    **BUILTIN,
+    "demo.report": _REPORT_TYPE,
+    "demo.boxed": PODSPEC_TYPES["demo.boxed"],
+    "demo.boxsplit": dataclasses.replace(
+        SQUARES,
+        name="demo.boxsplit",
+        image="registry:5000/split:3",
+        hint=ResourceHint(memory_base_gb=1.75, memory_per_worker_gb=0.5),
+    ),
+    "plot": TaskType(
+        name="plot",
+        settings=SQUARES.settings,
+        inputs=("a", "b"),
+        command="plot --input={input} --settings {settings} {input} --out {out}",
+        image="localhost:5000/plot:2",
+    ),
+    "plot.simple": TaskType(
+        name="plot.simple",
+        settings=SQUARES.settings,
+        command="plot --settings {settings} --out {out}",
+        image="localhost:5000/plot:2",
+    ),
+}
+ARGO_CONFIG = ClusterConfig(registry="localhost:5000")
+_TEST_SHAPES = {
+    "squares": PodShape(4, 3, 4, 0.5, 5, 0.75, 2.0, 1),
+    "report": PodShape(2, 3, 1, 3.0, 5, 5.0, 0.0, 0),
+}
+ARGO_PLANS = {
+    "squares": TaskPlan(
+        "squares",
+        3,
+        _TEST_SHAPES["squares"],
+        "simrun-owner-base",
+        "simrun-owner-extra",
+        10,
+    ),
+    "report": TaskPlan(
+        "report",
+        1,
+        _TEST_SHAPES["report"],
+        "simrun-owner-base",
+        "simrun-owner-extra",
+        None,
+    ),
+}
+
+
+def _argo_record(
+    tasks: list[dict[str, Any]],
+    sources: list[dict[str, Any]],
+    image: str | None = "localhost:5000/env:1",
+    group: str | None = "g1",
+    reserve: str | None = None,
+    run_id: str = ARGO_RUN,
+) -> RunRecord:
+    """A run of the Argo cases."""
+    return RunRecord(
+        id=run_id,
+        submitted_by="u",
+        owner="o",
+        agent=None,
+        priority=Priority.OWNER,
+        group=group,
+        workflow=Workflow(name="demo", tasks=tasks),
+        sources=[SourceProvenance.model_validate(s) for s in sources],
+        image=image,
+        reserve=reserve,
+        state=RunState.QUEUED,
+        tasks={t["id"]: TaskState.WAITING for t in tasks},
+        plans={},
+        backend_name=None,
+        created=datetime.datetime(2026, 11, 5, 12, 0, tzinfo=datetime.UTC),
+        finished=None,
+        message=None,
+    )
+
+
+_ARGO_SNAPSHOT = _source("sbmlsim") | {"snapshot": "snapshots/sbmlsim/00"}
+_ARGO_REPORT = {
+    "id": "report",
+    "type": "command",
+    "settings": {
+        "image": "localhost:5000/tools:1",
+        "args": ["python", "-m", "report"],
+        "cores": 2,
+        "memory_gb": 3.0,
+    },
+    "inputs": {"sums": "squares.squares"},
+    "stage": ["sums"],
+}
+_ARGO_SQUARES = {"id": "squares", "type": "demo.squares", "settings": {"n": 10}}
+
+
+def _argo_test_cases() -> Iterator[tuple[str, RunRecord, dict[str, TaskPlan], Any]]:
+    """The runs of `tests/test_argo.py`: name, record, plans, cluster."""
+    tasks = [_ARGO_SQUARES, _ARGO_REPORT]
+    plans = ARGO_PLANS
+
+    def record(**fields: Any) -> RunRecord:
+        return _argo_record(fields.pop("tasks", tasks), [_ARGO_SNAPSHOT], **fields)
+
+    yield "test", record(), plans, ARGO_CONFIG
+    yield "reserved", record(reserve="srv-01"), plans, ARGO_CONFIG
+    python = ARGO_CONFIG.model_copy(update={"harness": "python"})
+    yield "python harness", record(), plans, python
+    runner = ARGO_CONFIG.model_copy(update={"service_account": "runner"})
+    yield "service account", record(), plans, runner
+    yield "missing image", record(image=None), plans, ARGO_CONFIG
+    yield "group", record(group="Team A/" + "x" * 80), plans, ARGO_CONFIG
+    yield "group other", record(group="Team A/" + "x" * 79 + "y"), plans, ARGO_CONFIG
+    yield "no group", record(group=None), plans, ARGO_CONFIG
+    merging = {
+        k: dataclasses.replace(p, coordinator_merges=True) for k, p in plans.items()
+    }
+    yield "coordinator merges", record(), merging, ARGO_CONFIG
+    single = {**plans, "squares": dataclasses.replace(plans["squares"], pods=1)}
+    yield "single pod", record(), single, ARGO_CONFIG
+    plain = _source("plain")
+    unedited = _argo_record(tasks, [_ARGO_SNAPSHOT, plain])
+    yield "source without snapshot", unedited, plans, ARGO_CONFIG
+    plot = {"id": "plot", "type": "plot.simple", "settings": {"n": 1}}
+    yield (
+        "unsplit plugin",
+        record(tasks=[plot]),
+        {"plot": dataclasses.replace(plans["report"], task_id="plot")},
+        ARGO_CONFIG,
+    )
+    summing = {
+        "id": "sum",
+        "type": "command",
+        "settings": {
+            "image": "localhost:5000/tools:1",
+            "args": ["sum", "--input={input}", "{out}", "--settings={settings}"],
+            "cores": 1,
+            "memory_gb": 1.0,
+        },
+        "inputs": {"b": "squares.squares", "a": "squares.squares"},
+    }
+    yield (
+        "command args",
+        record(tasks=[_ARGO_SQUARES, summing]),
+        {"squares": plans["squares"], "sum": plans["report"]},
+        ARGO_CONFIG,
+    )
+    repeated = [
+        _ARGO_SQUARES,
+        {
+            "id": "plot",
+            "type": "plot",
+            "settings": {"n": 1},
+            "inputs": {"b": "squares.squares", "a": "other.out"},
+            "stage": ["b"],
+        },
+        {"id": "other", "type": "plot", "settings": {"n": 1}},
+    ]
+    yield (
+        "repeated inputs",
+        record(tasks=repeated),
+        {
+            "squares": plans["squares"],
+            "plot": plans["report"],
+            "other": plans["report"],
+        },
+        ARGO_CONFIG,
+    )
+
+
+ARGO_GROUPS = [
+    None,
+    "g1",
+    "Team A/" + "x" * 80,
+    "UPPER",
+    "a" * 63,
+    "a" * 64,
+    "-lead",
+    "trail.",
+    "café ☕",
+    "",
+    "...",
+]
+ARGO_IMAGES = [
+    None,
+    "localhost:5000/env:1",
+    "localhost:5000/env:1",
+    "registry:5000/env@sha256:00",
+]
+_ARGO_SPLIT_TYPES = ["demo.squares", "demo.boxsplit"]
+_ARGO_UNSPLIT_TYPES = ["command", "demo.report", "demo.boxed", "plot", "plot.simple"]
+
+
+def _argo_task(rng: random.Random, i: int, earlier: list[str]) -> dict[str, Any]:
+    """A task of the sweep: split or unsplit, with inputs from the earlier tasks."""
+    task_type = rng.choice(_ARGO_SPLIT_TYPES + _ARGO_UNSPLIT_TYPES)
+    task: dict[str, Any] = {"id": f"t{i}", "type": task_type}
+    if task_type == "command":
+        args = rng.choice(
+            [
+                ["run", "{input}", "--out={out}", "-s", "{settings}"],
+                ["echo"],
+                [],
+                ["sh", "-c", "cat {settings} > {out}/x"],
+            ]
+        )
+        task["settings"] = {
+            "image": rng.choice(["img:1", "localhost:5000/tools:1"]),
+            "args": args,
+            "cores": rng.randint(1, 8),
+            "memory_gb": rng.choice([1.0, 2.5]),
+        }
+    elif task_type in ("demo.squares", "demo.boxsplit"):
+        task["settings"] = {"n": rng.randint(1, 40)}
+    elif task_type.startswith("plot"):
+        task["settings"] = {"n": 1}
+    if earlier and rng.random() < 0.7:
+        ports = rng.sample(["a", "b", "z", "y"], rng.randint(1, 3))
+        task["inputs"] = {
+            port: f"{rng.choice(earlier)}.{rng.choice(['out', 'squares'])}"
+            for port in ports
+        }
+        staged = [p for p in ports if rng.random() < 0.4]
+        if rng.random() < 0.05:
+            staged.append("nope")
+        if staged:
+            task["stage"] = staged
+    return task
+
+
+def _argo_shape(rng: random.Random) -> PodShape:
+    per_worker = rng.choice([0.5, 0.75, 1.0, 2.75, 1e-05, 3.0])
+    return PodShape(
+        cores=rng.randint(1, 32),
+        memory_gb=rng.randint(1, 200),
+        processes=rng.randint(1, 16),
+        per_worker_gb=per_worker,
+        retry_memory_gb=rng.randint(1, 300),
+        retry_per_worker_gb=rng.choice([per_worker, per_worker * 1.5, 1.25e16]),
+        scratch_gb=rng.choice([0.0, 0.0, 2.0, 0.5, 10.0, 1e-05, 1.25e16]),
+        gpus=rng.choice([0, 0, 0, 1, 2]),
+    )
+
+
+def _argo_config(rng: random.Random) -> ClusterConfig:
+    fields: dict[str, Any] = {"registry": "localhost:5000"}
+    if rng.random() < 0.3:
+        fields["harness"] = "python"
+    if rng.random() < 0.3:
+        fields |= {"namespace": "runs", "local_queue": "q-1", "store_claim": "nfs"}
+    if rng.random() < 0.3:
+        fields |= {"store_mount": "/mnt/store", "scratch_path": "/var/scratch"}
+    if rng.random() < 0.3:
+        fields |= {
+            "grace_s": rng.choice([0, 5, 3600]),
+            "ttl_after_finished_s": rng.choice([0, 60]),
+        }
+    if rng.random() < 0.2:
+        fields["service_account"] = "runner"
+    return ClusterConfig(**fields)
+
+
+def _argo_random_cases(
+    n: int,
+) -> Iterator[tuple[str, RunRecord, dict[str, TaskPlan], Any]]:
+    """A seeded sweep of runs over the kinds of tasks, plans and clusters."""
+    rng = random.Random(6)
+    priorities = list(PRIORITY_VALUES)
+    sources = [
+        [],
+        [_ARGO_SNAPSHOT],
+        [_source("model") | {"path": "/home/u/model"}, _ARGO_SNAPSHOT],
+        [_ARGO_SNAPSHOT, _source("lib") | {"snapshot": "snapshots/lib/2"}],
+    ]
+    for i in range(n):
+        tasks: list[dict[str, Any]] = []
+        for t in range(rng.randint(1, 4)):
+            tasks.append(_argo_task(rng, t, [task["id"] for task in tasks]))
+        plans: dict[str, TaskPlan] = {}
+        for task in tasks:
+            split = ARGO_TYPES[task["type"]].splittable
+            base, extra = rng.choice(priorities), rng.choice(priorities)
+            plans[task["id"]] = TaskPlan(
+                task["id"],
+                rng.choice([1, 2, 8]) if split else 1,
+                _argo_shape(rng),
+                base,
+                extra,
+                rng.randint(1, 40) if split else None,
+                coordinator_merges=split and rng.random() < 0.5,
+            )
+        record = _argo_record(
+            tasks,
+            rng.choice(sources),
+            image=rng.choice(ARGO_IMAGES),
+            group=rng.choice(ARGO_GROUPS),
+            reserve=rng.choice([None, None, "srv-02"]),
+            run_id=rng.choice([ARGO_RUN, "20261129-235959-ffffff"]),
+        )
+        yield f"random {i}", record, plans, _argo_config(rng)
+
+
+def argo_workflow_cases() -> dict[str, Any]:
+    """The manifests `simrun.argo.to_argo` writes, or its refusals."""
+    cases = []
+    for name, record, plans, config in [
+        *_argo_test_cases(),
+        *_argo_random_cases(80),
+    ]:
+        used = sorted({t.type for t in record.workflow.tasks})
+        types = {t: ARGO_TYPES[t] for t in used}
+        case: dict[str, Any] = {
+            "name": name,
+            "record": record.model_dump(mode="json"),
+            "plans": {k: dataclasses.asdict(p) for k, p in plans.items()},
+            "types": used,
+            "config": config.model_dump(mode="json"),
+            "workflow_name": argo.workflow_name(record.id),
+        }
+        try:
+            case["manifest"] = argo.to_argo(record, plans, types, config)
+        except ValueError as error:
+            case["error"] = str(error)
+        cases.append(case)
+    return {
+        "types": {name: manifest_of(t) for name, t in ARGO_TYPES.items()},
+        "cases": cases,
+    }
+
+
+ARGO_LABEL_TEXTS = [
+    *[g for g in ARGO_GROUPS if g is not None],
+    "Team A/" + "x" * 79 + "y",
+    "a" * 54 + "-" * 20,
+    "a.b_c-d",
+    "A.B",
+    "x" * 200,
+    "İstanbul",
+    "ΣΑΣ",
+    "straße",
+    "-",
+    "_x_",
+    "\U0001f600",
+    "a\nb",
+    "0",
+]
+
+
+def argo_label_cases() -> list[dict[str, Any]]:
+    """The label values of `simrun.argo.label_value`."""
+    return [{"text": t, "value": argo.label_value(t)} for t in ARGO_LABEL_TEXTS]
+
+
+def _argo_node(
+    name: str,
+    kind: str | None,
+    phase: str | None,
+    children: list[str] | None = None,
+    worker: str | None = None,
+    message: str | None = None,
+    exit_code: Any = None,
+) -> dict[str, Any]:
+    """A node of the status of a workflow, as `tests/service/test_argo_backend.py`."""
+    node: dict[str, Any] = {
+        "id": name,
+        "name": f"{ARGO_WF}.{name}" if name else ARGO_WF,
+        "type": kind,
+        "phase": phase,
+        "children": children or [],
+    }
+    if worker is not None:
+        node["inputs"] = {"parameters": [{"name": "worker", "value": worker}]}
+    if message is not None:
+        node["message"] = message
+    if exit_code is not None:
+        node["outputs"] = {"exitCode": exit_code}
+    return node
+
+
+def _argo_workflow(*nodes: dict[str, Any], phase: str | None = "Running") -> Any:
+    return {
+        "metadata": {"name": ARGO_WF},
+        "status": {"phase": phase, "nodes": {n["id"]: n for n in nodes}},
+    }
+
+
+_OOM = "main: OOMKilled (exit code 137)"
+
+
+def _argo_status_test_cases() -> Iterator[Any]:
+    """The workflows of the status tests of `tests/service/test_argo_backend.py`."""
+    node, workflow = _argo_node, _argo_workflow
+    yield workflow(
+        node("", "DAG", "Running", ["a-w0", "a-extra"]),
+        node("a-w0", "Retry", "Running", ["a-w0(0)"], "a-w0"),
+        node("a-w0(0)", "Pod", "Running", worker="a-w0"),
+        node("a-extra", "TaskGroup", "Running", ["a-extra(0:1)"]),
+        node("a-extra(0:1)", "Retry", "Running", ["a-extra(0:1)(0)"], "a-w1"),
+        node("a-extra(0:1)(0)", "Pod", "Pending", worker="a-w1"),
+        node("b", "Retry", "Succeeded", ["b(0)"]),
+        node("b(0)", "Pod", "Succeeded"),
+    )
+    yield {"metadata": {"name": ARGO_WF}}
+    evicted = node("a-w0(0)", "Pod", "Error", worker="a-w0", message="pod deleted")
+    yield workflow(
+        node("a-w0", "Retry", "Running", ["a-w0(0)", "a-w0(1)"], "a-w0"),
+        evicted,
+        node("a-w0(1)", "Pod", "Pending", worker="a-w0"),
+    )
+    yield workflow(node("a-w0", "Retry", "Running", ["a-w0(0)"], "a-w0"), evicted)
+    yield workflow(
+        node("a-w0", "Retry", "Running", ["a-w0(0)", "a-w0(1)"], "a-w0"),
+        evicted,
+        node("a-w0(1)", "Pod", "Running", worker="a-w0"),
+    )
+    yield workflow(
+        node("a-w0", "Retry", "Running", ["a-w0(0)", "a-w0(1)"], "a-w0"),
+        node("a-w0(0)", "Pod", "Failed", worker="a-w0", message=_OOM),
+        node("a-w0(1)", "Pod", "Pending", worker="a-w0"),
+        node("a-extra(0:2)", "Retry", "Running", ["x(0)", "x(1)"], "a-w2"),
+        node("x(0)", "Pod", "Failed", worker="a-w2", message=_OOM),
+        node("x(1)", "Pod", "Failed", worker="a-w2", message=_OOM),
+    )
+    for message, exit_code in [
+        ("pod deleted", None),
+        ("Error (exit code 143)", "143"),
+        ("Pod was evicted", None),
+        ("Error (exit code 1)", "1"),
+        ("Error (exit code 137)", "137"),
+        (_OOM, "137"),
+        ("init: OOMKilled (exit code 137)", None),
+    ]:
+        for phase in ("Error", "Failed"):
+            yield workflow(
+                node("a-w0", "Retry", "Running", ["a-w0(0)", "a-w0(1)"], "a-w0"),
+                node("a-w0(0)", "Pod", phase, None, "a-w0", message, exit_code),
+                node("a-w0(1)", "Pod", "Pending", worker="a-w0"),
+            )
+    yield workflow(
+        node("a-w0", "Retry", "Failed", ["a-w0(0)"], "a-w0"),
+        node("a-w0(0)", "Pod", "Failed", worker="a-w0"),
+        phase="Failed",
+    )
+    yield workflow(
+        node("b", "Retry", "Running", ["b(0)", "b(1)"]),
+        node("b(0)", "Pod", "Failed", message=_OOM, exit_code="137"),
+        node("b(1)", "Pod", "Running"),
+        node("a-merge", "Retry", "Running", ["a-merge(0)"]),
+        node("a-merge(0)", "Pod", "Failed", message=_OOM),
+    )
+
+
+_STATUS_PHASES = [
+    None,
+    "",
+    "Pending",
+    "Running",
+    "Succeeded",
+    "Failed",
+    "Error",
+    "Omitted",
+    "Skipped",
+]
+_STATUS_MESSAGES = [
+    None,
+    "",
+    _OOM,
+    "OOMKilled",
+    "init: OOMKilled (exit code 137)",
+    "wait: Error (exit code 2)",
+    "main: Error (exit code 1)",
+    "Error (exit code 143)",
+    "Error (exit code -1)",
+    "pod deleted",
+    "Pod was evicted",
+    "main: Error (exit code 137) after (exit code 3)",
+]
+_STATUS_EXIT_CODES = [None, "137", "143", "1", "0", "-1", 0, 137, 3.0, "x", "", True]
+
+
+def _argo_status_random(rng: random.Random) -> Any:
+    """A workflow of a seeded sweep: DAG, task groups, retries and their pods."""
+    nodes: list[dict[str, Any]] = []
+    tops: list[str] = []
+    for t in range(rng.randint(0, 4)):
+        task = rng.choice(["a", "b-c", "d"]) + str(t)
+        kind = rng.choice(["w0", "extra", "merge", "unsplit"])
+        if kind == "extra":
+            group = f"{task}-extra"
+            items = [f"{group}({i}:{i + 1})" for i in range(rng.randint(1, 3))]
+            nodes.append(_argo_node(group, "TaskGroup", rng.choice(_STATUS_PHASES)))
+            tops.append(group)
+            retried = [(item, f"{task}-w{i + 1}") for i, item in enumerate(items)]
+        else:
+            name = {"w0": f"{task}-w0", "merge": f"{task}-merge"}.get(kind, task)
+            worker = name if kind == "w0" else None
+            retried = [(name, worker)]
+            tops.append(name)
+        for name, worker in retried:
+            attempts = [f"{name}({a})" for a in range(rng.randint(0, 3))]
+            if rng.random() < 0.15:
+                attempts.append(f"{name}(9)-gone")
+            nodes.append(
+                _argo_node(
+                    name,
+                    rng.choice(["Retry", "Retry", "Retry", "Pod", None]),
+                    rng.choice(_STATUS_PHASES),
+                    attempts,
+                    worker if rng.random() < 0.9 else None,
+                )
+            )
+            for attempt in attempts:
+                if attempt.endswith("-gone"):
+                    continue
+                nodes.append(
+                    _argo_node(
+                        attempt,
+                        "Pod",
+                        rng.choice(_STATUS_PHASES),
+                        None,
+                        rng.choice([worker, worker, "", None]),
+                        rng.choice(_STATUS_MESSAGES),
+                        rng.choice(_STATUS_EXIT_CODES),
+                    )
+                )
+    nodes.append(_argo_node("", "DAG", rng.choice(_STATUS_PHASES), tops))
+    if rng.random() < 0.2:
+        outside = _argo_node("x", "Pod", "Failed", message=_OOM)
+        outside["name"] = "simrun-other.x"
+        nodes.append(outside)
+    if rng.random() < 0.1:
+        nodes.append({"id": "bare"})
+    rng.shuffle(nodes)
+    workflow = _argo_workflow(*nodes, phase=rng.choice(_STATUS_PHASES))
+    if rng.random() < 0.05:
+        workflow["status"] = None
+    return workflow
+
+
+def argo_status_cases() -> list[dict[str, Any]]:
+    """The statuses `workflow_status` reads of workflows of Argo."""
+    rng = random.Random(7)
+    workflows = [*_argo_status_test_cases()]
+    workflows += [_argo_status_random(rng) for _ in range(200)]
+    return [
+        {
+            "workflow": w,
+            "status": argo_backend.workflow_status(w).model_dump(mode="json"),
+        }
+        for w in workflows
+    ]
+
+
+def _attempt_any(call: Callable[[], Any]) -> Any:
+    """The answer of a call, or its refusal (ValueError)."""
+    try:
+        return call()
+    except ValueError as error:
+        return {"error": str(error)}
+
+
+ARGO_QUANTITIES = [
+    "0",
+    "1",
+    "20",
+    "250m",
+    "100m",
+    "19500m",
+    "0.5",
+    "1.5",
+    ".5",
+    "5.",
+    "+2",
+    "1e3",
+    "1E3m",
+    "1k",
+    "2M",
+    "1G",
+    "512Mi",
+    "1Gi",
+    "1.5Gi",
+    "6442450Ki",
+    "2Ti",
+    "1Pi",
+    "1Ei",
+    "1mi",
+    "3n",
+    "7u",
+    "12345678901234567890Mi",
+    "0.1",
+    "1_000",
+    " 2 ",
+    7,
+    0.25,
+    "abc",
+    "5ki",
+    "1Qi",
+    "Mi",
+    "",
+    "1.2.3",
+]
+
+
+def _container(requests: dict[str, Any], **extra: Any) -> dict[str, Any]:
+    return {"name": "c", "resources": {"requests": requests}, **extra}
+
+
+def _argo_pod(
+    node: str | None,
+    namespace: str = "kube-system",
+    containers: list[dict[str, Any]] | None = None,
+    init: list[dict[str, Any]] | None = None,
+    labels: dict[str, str] | None = None,
+) -> dict[str, Any]:
+    """A pod as `tests/service/test_argo_backend.py` writes them."""
+    return {
+        "metadata": {"name": "p", "namespace": namespace, "labels": labels or {}},
+        "spec": {
+            "nodeName": node,
+            "containers": containers or [],
+            "initContainers": init or [],
+        },
+    }
+
+
+def _random_requests(rng: random.Random) -> dict[str, Any]:
+    requests: dict[str, Any] = {}
+    if rng.random() < 0.8:
+        requests["cpu"] = rng.choice(ARGO_QUANTITIES[:30])
+    if rng.random() < 0.8:
+        requests["memory"] = rng.choice(ARGO_QUANTITIES[:30])
+    return requests
+
+
+def _random_pod(rng: random.Random, nodes: list[str], namespace: str) -> Any:
+    containers = [_container(_random_requests(rng)) for _ in range(rng.randint(0, 3))]
+    init = []
+    for _ in range(rng.randint(0, 3)):
+        extra = {"restartPolicy": "Always"} if rng.random() < 0.4 else {}
+        init.append(_container(_random_requests(rng), **extra))
+    labels = {"workflows.argoproj.io/workflow": ARGO_WF} if rng.random() < 0.4 else {}
+    pod = _argo_pod(
+        rng.choice([*nodes, None, "elsewhere"]),
+        rng.choice([namespace, "kube-system"]),
+        containers,
+        init,
+        labels,
+    )
+    if rng.random() < 0.3:
+        pod["spec"]["overhead"] = _random_requests(rng)
+    if rng.random() < 0.05:
+        pod["spec"] = None
+    return pod
+
+
+def argo_request_cases() -> list[dict[str, Any]]:
+    """The requests `pod_requests` counts of pods, or its refusals."""
+    pods = [
+        _argo_pod("n1"),
+        _argo_pod(
+            "n1",
+            containers=[
+                _container({"cpu": "250m", "memory": "512Mi"}),
+                _container({"memory": "512Mi"}),
+            ],
+        ),
+        _argo_pod(
+            "n1",
+            containers=[_container({"cpu": "1"})],
+            init=[_container({"cpu": "2", "memory": "1Gi"})],
+        ),
+    ]
+    overhead = json.loads(json.dumps(pods[2]))
+    overhead["spec"]["overhead"] = {"cpu": "100m", "memory": "128Mi"}
+    pods.append(overhead)
+    pods += [
+        _argo_pod("n1", containers=[_container({"cpu": q, "memory": q})])
+        for q in ARGO_QUANTITIES
+    ]
+    pods += [{}, {"spec": {}}, {"spec": {"containers": [{"name": "x"}]}}]
+    rng = random.Random(8)
+    pods += [_random_pod(rng, ["n1"], "simrun") for _ in range(120)]
+    return [
+        {"pod": p, "requests": _attempt_any(lambda p=p: argo_backend.pod_requests(p))}
+        for p in pods
+    ]
+
+
+def _k8s_node(
+    taints: list[dict[str, Any]] | None = None,
+    labels: dict[str, str] | None = None,
+    unschedulable: Any = False,
+    name: str = "n1",
+    **allocatable: Any,
+) -> dict[str, Any]:
+    """A node as `tests/service/test_argo_backend.py` writes them."""
+    return {
+        "metadata": {"name": name, "labels": labels or {}},
+        "spec": {"taints": taints, "unschedulable": unschedulable},
+        "status": {"allocatable": {"cpu": "20", "memory": "6442450Ki", **allocatable}},
+    }
+
+
+_RESERVED = {"key": "simrun/reserved", "value": "r1", "effect": "NoExecute"}
+_TAINTS = [
+    _RESERVED,
+    {"key": "simrun/reserved", "value": "r2", "effect": "NoSchedule"},
+    {"key": "simrun/reserved", "value": "", "effect": "NoExecute"},
+    {"key": "node-role.kubernetes.io/control-plane", "effect": "NoSchedule"},
+    {"key": "x", "effect": "PreferNoSchedule"},
+    {"key": "y", "value": "1", "effect": "NoExecute"},
+    {"key": "z"},
+]
+
+
+def _random_k8s_node(rng: random.Random, name: str) -> dict[str, Any]:
+    taints = rng.sample(_TAINTS, rng.randint(0, 2)) if rng.random() < 0.6 else None
+    labels = rng.choice(
+        [None, {"simrun/reserved": "r3"}, {"simrun/reserved": ""}, {"a": "b"}]
+    )
+    allocatable = {
+        "cpu": rng.choice(["20", "19500m", "4", "0", "100m", "104", "1.5"]),
+        "memory": rng.choice(
+            ["6442450Ki", "1Gi", "256Mi", "1000Gi", "0", "16G", "128974848Ki"]
+        ),
+    }
+    if rng.random() < 0.3:
+        allocatable["nvidia.com/gpu"] = rng.choice(["0", "1", "2", "1.5", "500m"])
+    node = _k8s_node(
+        taints,
+        labels,
+        rng.choice([False, False, False, True, None, "yes", 0]),
+        name,
+        **allocatable,
+    )
+    if rng.random() < 0.05:
+        node["status"] = None
+    return node
+
+
+def argo_node_cases() -> list[dict[str, Any]]:
+    """The nodes of the planner `node_from` makes of Kubernetes nodes."""
+    gpus = _k8s_node(cpu="19500m")
+    gpus["status"]["allocatable"]["nvidia.com/gpu"] = "2"
+    cases: list[tuple[Any, tuple[float, float]]] = [
+        (_k8s_node(), (0.0, 0.0)),
+        (gpus, (0.0, 0.0)),
+        (_k8s_node([_RESERVED]), (0.0, 0.0)),
+        (_k8s_node(labels={"simrun/reserved": "r2"}), (0.0, 0.0)),
+        (_k8s_node([_TAINTS[3]]), (0.0, 0.0)),
+        (_k8s_node([_TAINTS[4]]), (0.0, 0.0)),
+        (_k8s_node(unschedulable=True), (0.0, 0.0)),
+        (_k8s_node(), (0.5, 2.0)),
+        (_k8s_node(cpu="abc"), (0.0, 0.0)),
+        (_k8s_node(), (19.9, 5.89)),
+        (_k8s_node(), (30.0, 10.0)),
+    ]
+    rng = random.Random(9)
+    used = [0.0, 0.5, 1.25, 0.1, 19.9, 0.30000000000000004]
+    for i in range(120):
+        node = _random_k8s_node(rng, f"n{i}")
+        cases.append((node, (rng.choice(used), rng.choice(used))))
+    return [
+        {
+            "node": n,
+            "used": list(u),
+            "result": _attempt_any(
+                lambda n=n, u=u: (
+                    None if (r := argo_backend.node_from(n, u)) is None else asdict(r)
+                )
+            ),
+        }
+        for n, u in cases
+    ]
+
+
+def asdict(value: Any) -> dict[str, Any]:
+    """A dataclass as a dict."""
+    return dataclasses.asdict(value)
+
+
+class _ArgoFake(ArgoBackend):
+    """The Argo backend on answers given: the pods, the nodes, the node to reserve."""
+
+    def __init__(
+        self,
+        config: ClusterConfig,
+        pods: list[Any] | None = None,
+        nodes: list[Any] | None = None,
+        node: Any = None,
+    ) -> None:
+        self.config = config
+        self.api = client.ApiClient()
+        self.patches: list[Any] = []
+        self.sent: dict[str, Any] = {}
+        self._node_answer = node
+        self._pod_answer = pods or []
+
+        def listing(items: list[Any]) -> Callable[..., Any]:
+            return lambda *args, **kwargs: SimpleNamespace(items=items)
+
+        self.core = SimpleNamespace(
+            list_node=listing(nodes or []),
+            list_pod_for_all_namespaces=listing(pods or []),
+            read_namespaced_pod_log=lambda *args, **kwargs: "",
+            create_namespaced_config_map=lambda ns, body: self._send(
+                "config_map", body
+            ),
+        )
+        self.batch = SimpleNamespace(
+            create_namespaced_job=lambda ns, body: (
+                self._send("job", body) or {"metadata": {"uid": "u-1"}}
+            ),
+            read_namespaced_job=lambda *args: {"status": {"succeeded": 1}},
+            delete_namespaced_job=lambda *args, **kwargs: None,
+        )
+
+    def _send(self, what: str, body: Any) -> None:
+        self.sent[what] = self.api.sanitize_for_serialization(body)
+
+    def _pods(self, labels: str, fields: str | None = None) -> list[dict[str, Any]]:
+        return self._pod_answer
+
+    def _node(self, node: str) -> dict[str, Any]:
+        return self._node_answer
+
+    def _patch_node(self, node: str, body: dict[str, Any]) -> None:
+        self.patches.append(body)
+
+
+def argo_cluster_cases() -> list[dict[str, Any]]:
+    """The nodes of `ArgoBackend.nodes` over the nodes and the pods of a cluster."""
+    config = ClusterConfig(registry="localhost:5000")
+    daemon = _argo_pod("n1", containers=[_container({"cpu": "500m", "memory": "1Gi"})])
+    run = _argo_pod(
+        "n1",
+        namespace="simrun",
+        containers=[_container({"cpu": "4", "memory": "4Gi"})],
+        labels={"workflows.argoproj.io/workflow": "simrun-r1"},
+    )
+    elsewhere = _argo_pod("n2", containers=[_container({"cpu": "8", "memory": "8Gi"})])
+    infrastructure = _argo_pod(
+        "n1",
+        namespace="simrun",
+        containers=[_container({"memory": "1Gi"})],
+        labels={"app": "x"},
+    )
+    clusters: list[tuple[list[Any], list[Any]]] = [
+        ([_k8s_node()], [daemon, run, elsewhere, infrastructure]),
+        ([_k8s_node()], []),
+        ([], [daemon]),
+    ]
+    rng = random.Random(10)
+    for _ in range(40):
+        names = [f"n{i}" for i in range(rng.randint(1, 4))]
+        nodes = [_random_k8s_node(rng, name) for name in names]
+        pods = [_random_pod(rng, names, "simrun") for _ in range(rng.randint(0, 8))]
+        clusters.append((nodes, pods))
+    cases = []
+    for nodes, pods in clusters:
+        fake = _ArgoFake(config, pods=pods, nodes=nodes)
+        result = _attempt_any(lambda fake=fake: [asdict(n) for n in fake.nodes()])
+        cases.append(
+            {
+                "namespace": config.namespace,
+                "nodes": nodes,
+                "pods": pods,
+                "result": result,
+            }
+        )
+    return cases
+
+
+def _placement_pod(
+    name: str | None,
+    annotation: str | None,
+    phase: str | None,
+    env: list[dict[str, Any]] | None = None,
+    workflow: str | None = ARGO_WF,
+    node: str | None = "n2",
+) -> dict[str, Any]:
+    pod = _argo_pod(
+        node,
+        namespace="simrun",
+        containers=[{"name": "main", "resources": {"requests": {"cpu": "4"}}}],
+        labels={"workflows.argoproj.io/workflow": workflow} if workflow else {},
+    )
+    if name is not None:
+        pod["metadata"]["name"] = name
+    else:
+        del pod["metadata"]["name"]
+    if annotation is not None:
+        pod["metadata"]["annotations"] = {"workflows.argoproj.io/node-name": annotation}
+    if phase is not None:
+        pod["status"] = {"phase": phase}
+    if env is not None:
+        pod["spec"]["containers"][0]["env"] = env
+    return pod
+
+
+_ENVS = [
+    None,
+    [],
+    [{"name": "SIMRUN_WORKER", "value": "squares-w1"}],
+    [
+        {"name": "SIMRUN_WORKER", "value": "squares-w1"},
+        {"name": "SIMRUN_ATTEMPT", "value": "2"},
+    ],
+    [{"name": "SIMRUN_ATTEMPT", "value": "{{retries}}"}],
+    [{"name": "SIMRUN_ATTEMPT"}],
+    [{"name": "SIMRUN_ATTEMPT", "value": " 3 "}],
+    [{"name": "SIMRUN_ATTEMPT", "value": "-1"}],
+    [{"name": "SIMRUN_ATTEMPT", "value": "1_0"}],
+    [{"name": "SIMRUN_ATTEMPT", "value": "+4"}],
+    [{"name": "SIMRUN_ATTEMPT", "value": "1.0"}],
+    [{"name": "SIMRUN_WORKER"}],
+]
+_ANNOTATIONS = [
+    None,
+    "",
+    f"{ARGO_WF}.squares-extra(0:1)",
+    f"{ARGO_WF}.squares-extra(0:1)(2)",
+    f"{ARGO_WF}.squares-merge",
+    f"{ARGO_WF}.squares-w0(3)",
+    f"{ARGO_WF}.a(b)c",
+    f"{ARGO_WF}.a.b(1)",
+    "no-dot",
+    f"{ARGO_WF}.",
+]
+
+
+def argo_placement_cases() -> list[dict[str, Any]]:
+    """The placements `ArgoBackend.placements` makes of the pods of runs."""
+    config = ClusterConfig(registry="localhost:5000")
+    pods = []
+    for env in _ENVS:
+        for annotation in _ANNOTATIONS[1:4]:
+            pods.append(_placement_pod("p", annotation, "Running", env))
+    for annotation in _ANNOTATIONS:
+        pods.append(_placement_pod("p", annotation, "Pending"))
+    pods.append(_placement_pod(None, _ANNOTATIONS[2], None, workflow=None))
+    pods.append(_placement_pod(None, _ANNOTATIONS[2], None, node=None))
+    other = _placement_pod("p", _ANNOTATIONS[2], "Running", _ENVS[3])
+    other["spec"]["containers"][0]["name"] = "wait"
+    pods.append(other)
+    two = _placement_pod("p", _ANNOTATIONS[2], "Running", [])
+    two["spec"]["containers"].append(
+        {"name": "main", "env": [{"name": "SIMRUN_ATTEMPT", "value": "5"}]}
+    )
+    pods.append(two)
+    pods.append({})
+    cases = []
+    for pod in pods:
+        found = _ArgoFake(config, pods=[pod]).placements()
+        placement = found[0].model_dump(mode="json") if found else None
+        cases.append({"pod": pod, "placement": placement})
+    return cases
+
+
+def _log_pod(name: str, node: str, created: str | None, phase: Any) -> Any:
+    pod: dict[str, Any] = {
+        "metadata": {
+            "name": name,
+            "annotations": {"workflows.argoproj.io/node-name": f"{ARGO_WF}.{node}"},
+        },
+        "status": {"phase": phase},
+    }
+    if created is not None:
+        pod["metadata"]["creationTimestamp"] = created
+    return pod
+
+
+def argo_log_cases() -> list[dict[str, Any]]:
+    """The pods of a task whose logs `ArgoBackend.logs` reads, in their order."""
+    config = ClusterConfig(registry="localhost:5000")
+    names = [
+        "a-w0(0)",
+        "a-extra(1:2)(3)",
+        "a-merge(0)",
+        "a(0)",
+        "a",
+        "ab(0)",
+        "b-w0(0)",
+        "a-extra(0)",
+        "a-w1(0)",
+        "a.b-w0",
+        "a.b-merge(1)",
+        "a-w0",
+        "a-extra(1:2)",
+        "",
+    ]
+    rng = random.Random(11)
+    cases = []
+    for i in range(40):
+        pods = []
+        for j in range(rng.randint(0, 6)):
+            created = rng.choice(
+                [None, "", *(f"2026-01-01T00:00:0{k}Z" for k in "123")]
+            )
+            phase = rng.choice(["Succeeded", "Failed", "Running", "Pending", None])
+            pods.append(_log_pod(f"p{i}-{j}", rng.choice(names), created, phase))
+        if rng.random() < 0.1:
+            pods.append({"metadata": {"name": f"p{i}-bare"}})
+        task = rng.choice(["a", "a.b", "b"])
+        fake = _ArgoFake(config, pods=pods)
+        logs = [
+            {"node": log.node, "pod": log.pod, "done": log.done}
+            for log in fake.logs(ARGO_WF, task)
+        ]
+        cases.append({"workflow": ARGO_WF, "task": task, "pods": pods, "logs": logs})
+    return cases
+
+
+def argo_reservation_cases() -> list[dict[str, Any]]:
+    """The patches of `ArgoBackend.reserve` and `unreserve` of nodes."""
+    config = ClusterConfig(registry="localhost:5000")
+    other = {"key": "other", "value": "x", "effect": "NoSchedule"}
+    nodes: list[Any] = []
+    for taints in (
+        None,
+        [],
+        [other],
+        [_RESERVED],
+        [other, _RESERVED],
+        [_RESERVED, {"key": "simrun/reserved", "value": "r2", "effect": "NoExecute"}],
+        [{"key": "simrun/reserved", "value": "r1", "effect": "NoSchedule"}, other],
+    ):
+        for labels in (None, {}, {"simrun/reserved": "r1"}, {"simrun/reserved": "r2"}):
+            node = _k8s_node(taints, labels)
+            node["metadata"]["resourceVersion"] = "7"
+            if labels is None:
+                del node["metadata"]["labels"]
+            nodes.append(node)
+    bare = {"metadata": {"name": "n1", "resourceVersion": "8"}}
+    nodes.append(bare)
+    cases = []
+    for node in nodes:
+        for run_id in ("r1", "r2"):
+            reserving = _ArgoFake(config, node=node)
+            reserving.reserve("n1", run_id)
+            releasing = _ArgoFake(config, node=node)
+            releasing.unreserve("n1", run_id)
+            cases.append(
+                {
+                    "node": node,
+                    "run": run_id,
+                    "reserve": reserving.patches[0],
+                    "unreserve": releasing.patches[0] if releasing.patches else None,
+                }
+            )
+    return cases
+
+
+_REGISTRY_REFS = [
+    "k3d-simrun-registry:5000/simrun/env:abc",
+    "k3d-simrun-registry:5000/env",
+    "k3d-simrun-registry:5000/env@sha256:00",
+    "k3d-simrun-registry:5000/a/b:c@sha256:01",
+    "k3d-simrun-registry:5000/",
+    "k3d-simrun-registry:5000",
+    "k3d-simrun-registry:5000/env:",
+    "docker.io/library/python:3",
+    "",
+    "localhost:5000/x:1",
+]
+
+
+def argo_image_cases() -> list[dict[str, Any]]:
+    """The URLs of `manifest_url` and the build jobs of `ArgoBackend.build_image`."""
+    base = ClusterConfig(registry="k3d-simrun-registry:5000")
+    configs = [
+        base,
+        base.model_copy(update={"registry_url": "http://localhost:5000/"}),
+        base.model_copy(update={"registry_url": "https://r.example/base//"}),
+        ClusterConfig(
+            registry="localhost:5000",
+            buildkit="tcp://b:1",
+            buildctl_image="moby/buildkit:x",
+            namespace="runs",
+        ),
+    ]
+    cases: list[dict[str, Any]] = []
+    for config in configs:
+        for ref in _REGISTRY_REFS:
+            cases.append(
+                {
+                    "kind": "manifest_url",
+                    "ref": ref,
+                    "config": config.model_dump(mode="json"),
+                    "url": _attempt_any(
+                        lambda r=ref, c=config: argo_backend.manifest_url(r, c)
+                    ),
+                }
+            )
+    contexts: list[list[dict[str, Any]]] = [
+        [{"name": "Dockerfile", "text": "FROM scratch\n"}],
+        [
+            {"name": "uv.lock", "text": "version = 1\n"},
+            {"name": "Dockerfile", "text": "FROM python:3.14 ☕\n"},
+            {"name": "bytes.bin", "fill": "\x00\xff", "size": 3},
+        ],
+        [{"name": "Dockerfile", "text": "x"}, {"name": "sub", "directory": True}],
+        # base64 of more than `MAX_CONTEXT_BYTES`
+        [{"name": "a", "fill": "a", "size": 750_001}],
+    ]
+    for config in configs[::3]:
+        for ref in ("k3d-simrun-registry:5000/x:1", "localhost:5000/env:abc"):
+            for files in contexts:
+                cases.append(_argo_build_case(config, ref, files))
+    return cases
+
+
+def _argo_build_case(
+    config: ClusterConfig, ref: str, files: list[dict[str, Any]]
+) -> dict[str, Any]:
+    """The job and the ConfigMap `build_image` sends for a context, or its refusal."""
+    with tempfile.TemporaryDirectory() as tmp:
+        context = Path(tmp) / "context"
+        context.mkdir()
+        for f in files:
+            path = context / f["name"]
+            if f.get("directory"):
+                path.mkdir()
+            elif "text" in f:
+                path.write_bytes(f["text"].encode())
+            else:
+                fill = f["fill"].encode("latin-1")
+                path.write_bytes((fill * f["size"])[: f["size"]])
+        fake = _ArgoFake(config)
+        fixed = uuid.UUID("0123456789abcdef0123456789abcdef")
+        case: dict[str, Any] = {
+            "kind": "build",
+            "ref": ref,
+            "config": config.model_dump(mode="json"),
+            "files": files,
+            "suffix": fixed.hex[:6],
+        }
+        with unittest.mock.patch.object(argo_backend.uuid, "uuid4", lambda: fixed):
+            try:
+                fake.build_image(context, ref)
+            except ValueError as error:
+                case["error"] = str(error).replace(str(context), "{context}")
+                return case
+    case["job"] = fake.sent["job"]
+    case["config_map"] = fake.sent["config_map"]
+    return case
+
+
+def argo_constants() -> dict[str, Any]:
+    """The constants of `simrun.argo` and `simrun.service.argo_backend`."""
+    from kubernetes.client.exceptions import ApiException
+
+    failures = []
+    for status, reason in ((400, "Bad Request"), (403, "Forbidden"), (500, None)):
+
+        def refuse(*args: Any, status: int = status, reason: Any = reason, **kw: Any):
+            raise ApiException(status=status, reason=reason)
+
+        fake = _ArgoFake(
+            ClusterConfig(registry="localhost:5000"),
+            pods=[_log_pod("p", "a", None, "Running")],
+        )
+        fake.core.read_namespaced_pod_log = refuse
+        (log,) = fake.logs(ARGO_WF, "a")
+        failures.append({"status": status, "reason": reason, "text": log.text})
+    names = [
+        "QUEUE_LABEL",
+        "PRIORITY_LABEL",
+        "TOPOLOGY_ANNOTATION",
+        "TOPOLOGY_LEVEL",
+        "RESERVED_KEY",
+        "RUN_LABEL",
+        "GROUP_LABEL",
+        "GPU_RESOURCE",
+        "LABEL_MAX",
+        "LABEL_HASH",
+        "RETRY_LIMIT",
+        "RETRY_EXIT_CODES",
+        "RETRY_EXPRESSION",
+        "GRACE_MARGIN_S",
+        "WORKER_PARAMETERS",
+        "ENTRYPOINT",
+        "CONTAINER",
+        "STORE_VOLUME",
+        "SCRATCH_VOLUME",
+    ]
+    backend_names = [
+        "GROUP",
+        "VERSION",
+        "PLURAL",
+        "WORKFLOW_LABEL",
+        "WATCH_TIMEOUT_S",
+        "WATCH_RETRY_S",
+        "NODE_ANNOTATION",
+        "WORKER_LABEL",
+        "OFF_WORKERS",
+        "EXECUTOR_CPU",
+        "EXECUTOR_MEMORY_GB",
+        "GIB",
+        "OOM_REASON",
+        "EXECUTOR_CONTAINERS",
+        "REGISTRY_AUTH_SECRET",
+        "MAX_CONTEXT_BYTES",
+        "BUILD_TIMEOUT_S",
+        "BUILD_POLL_S",
+        "BUILD_TTL_S",
+        "LOG_LIMIT_BYTES",
+        "MANIFEST_TYPES",
+    ]
+    constants: dict[str, Any] = {n: getattr(argo, n) for n in names}
+    constants |= {n: getattr(argo_backend, n) for n in backend_names}
+    constants["GROUP_TYPES"] = sorted(argo_backend.GROUP_TYPES)
+    constants["FAILED_PHASES"] = sorted(argo_backend.FAILED_PHASES)
+    constants["log_failures"] = failures
+    return json.loads(json.dumps(constants))
+
+
 # writing
 
 
@@ -2308,6 +3545,17 @@ def outputs(sbmlsim: dict[str, TaskType] | None) -> dict[Path, str]:
     put(PARITY / "podspec.json", podspec_cases())
     put(PARITY / "environment.json", environment_cases(), indent=1)
     put(LOCAL_DATA / "squares.json", local_backend_squares(), indent=2)
+    put(ARGO_DATA / "constants.json", argo_constants(), indent=2)
+    put(ARGO_DATA / "workflows.json", argo_workflow_cases())
+    put(ARGO_DATA / "labels.json", argo_label_cases())
+    put(ARGO_DATA / "status.json", argo_status_cases())
+    put(ARGO_DATA / "requests.json", argo_request_cases())
+    put(ARGO_DATA / "nodes.json", argo_node_cases())
+    put(ARGO_DATA / "cluster-nodes.json", argo_cluster_cases())
+    put(ARGO_DATA / "placements.json", argo_placement_cases())
+    put(ARGO_DATA / "logs.json", argo_log_cases())
+    put(ARGO_DATA / "reservations.json", argo_reservation_cases())
+    put(ARGO_DATA / "images.json", argo_image_cases())
     views = {
         name: TaskTypeView.of(t).model_dump(mode="json") for name, t in BUILTIN.items()
     }
