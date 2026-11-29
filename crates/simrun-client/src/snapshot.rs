@@ -733,7 +733,8 @@ pub fn upload(
             let mut member = member.map_err(|e| unreadable(&e))?;
             let member_name = String::from_utf8_lossy(&member.path_bytes()).into_owned();
             let kind = member.header().entry_type();
-            if !(kind.is_file() || kind.is_contiguous()) {
+            // the regular types of python's `tarfile`, a GNU sparse file among them
+            if !(kind.is_file() || kind.is_contiguous() || kind.is_gnu_sparse()) {
                 return Err(SnapshotError(format!(
                     "member {} is not a regular file",
                     repr_str(&member_name)
@@ -896,6 +897,27 @@ mod tests {
             builder.append_data(&mut header, name, *data).unwrap();
         }
         builder.into_inner().unwrap()
+    }
+
+    #[test]
+    fn an_upload_takes_a_sparse_member() {
+        // a file with holes, e.g. a data file git checked out sparse, which the
+        // archive of the tar crate writes as a GNU sparse member by default
+        let dir = tempfile::tempdir().unwrap();
+        let holes = dir.path().join("holes.bin");
+        let file = std::fs::File::create(&holes).unwrap();
+        file.set_len(1 << 20).unwrap();
+        std::os::unix::fs::FileExt::write_at(&file, b"end", (1 << 20) - 3).unwrap();
+        drop(file);
+        let data = std::fs::read(&holes).unwrap();
+        let mut builder = tar::Builder::new(Vec::new());
+        builder.append_path_with_name(&holes, "holes.bin").unwrap();
+        let archive = builder.into_inner().unwrap();
+        let store = dir.path().join("store");
+        let files = vec![entry("holes.bin", Some(&sha(&data)), None)];
+        let made = upload(&store, "m", &scan(files), &archive[..]).unwrap();
+        let copied = std::fs::read(store.join(&made.snapshot).join("holes.bin")).unwrap();
+        assert_eq!(copied, data);
     }
 
     fn scan(files: Vec<FileEntry>) -> Scan {
