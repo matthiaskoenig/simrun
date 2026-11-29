@@ -11,7 +11,9 @@ publish = false
 
 [dependencies]
 indexmap.workspace = true
-nix.workspace = true
+log.workspace = true
+# the CPUs of the process (`sched`) and its user for `docker run --user` (`user`)
+nix = { workspace = true, features = ["sched", "user"] }
 serde.workspace = true
 serde_json.workspace = true
 simrun-core.workspace = true
