@@ -210,24 +210,38 @@ class IndexedRunStore(RunStore):
         super().__init__(root)
         self.index = index
         self._lock = threading.Lock()
+        # a write and its index row are one step for the readers of this store
+        self._writing = threading.RLock()
         self._unindexed: set[str] = set()
 
     def write(self, record: RunRecord) -> None:
         """Write a record, then index it.
 
-        A failure of the index is logged and the run indexed at the next `reindex`:
-        the record is written, so the caller goes on.
+        A read of this store waits for the index row of a record being written, so
+        a client which saw a state, e.g. the end of a run it waited for, finds the
+        run in the lists of that state. A failure of the index is logged and the run
+        indexed at the next `reindex`: the record is written, so the caller goes on.
         """
-        super().write(record)
-        try:
-            self.index.put(record)
-        except Exception:
-            logger.exception("indexing run %s failed, retried later", record.id)
-            with self._lock:
-                self._unindexed.add(record.id)
-            return
+        with self._writing:
+            super().write(record)
+            try:
+                self.index.put(record)
+            except Exception:
+                logger.exception("indexing run %s failed, retried later", record.id)
+                with self._lock:
+                    self._unindexed.add(record.id)
+                return
         with self._lock:
             self._unindexed.discard(record.id)
+
+    def read(self, run_id: str) -> RunRecord:
+        """Read a record, once a write of it in this process indexed it.
+
+        Raises:
+            KeyError: When the run does not exist.
+        """
+        with self._writing:
+            return super().read(run_id)
 
     def forget(self, run_id: str) -> None:
         """Remove a run from the index, once it was moved out of the runs."""

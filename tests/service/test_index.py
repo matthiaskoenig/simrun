@@ -1,5 +1,6 @@
 import logging
 import sqlite3
+import threading
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -97,6 +98,41 @@ def test_the_record_is_written_before_the_index(tmp_path: Path) -> None:
     with pytest.raises(OSError):
         IndexedRunStore(tmp_path / "file", index).write(_record("x"))
     assert index.runs() == []
+
+
+def test_a_read_sees_a_record_once_it_is_indexed(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A client which saw the end of a run finds it in the list of its state."""
+    index = RunIndex(tmp_path / "db.sqlite")
+    store = IndexedRunStore(tmp_path / "store", index)
+    store.write(_record("a"))
+    entered, release = threading.Event(), threading.Event()
+    put = index.put
+
+    def slow(record: RunRecord) -> None:
+        entered.set()
+        assert release.wait(10)
+        put(record)
+
+    monkeypatch.setattr(index, "put", slow)
+    writer = threading.Thread(
+        target=store.write, args=(_record("a", state=RunState.SUCCEEDED),)
+    )
+    writer.start()
+    assert entered.wait(10)
+    # the record is written, its row not yet: a read waits for the row
+    assert RunStore(tmp_path / "store").read("a").state == RunState.SUCCEEDED
+    seen: list[RunState] = []
+    reader = threading.Thread(target=lambda: seen.append(store.read("a").state))
+    reader.start()
+    reader.join(0.2)
+    assert reader.is_alive()
+    release.set()
+    reader.join(10)
+    writer.join(10)
+    assert seen == [RunState.SUCCEEDED]
+    assert [r.summary.id for r in index.runs(state=RunState.SUCCEEDED)] == ["a"]
 
 
 def _reads(monkeypatch: pytest.MonkeyPatch) -> list[str]:

@@ -9,6 +9,7 @@ from typing import Any
 import pytest
 import yaml
 
+from simrun import worker
 from simrun.cwl import export_cwl, to_cwl
 from simrun.demo import SQUARES
 from simrun.planner import PodShape, TaskPlan
@@ -73,6 +74,14 @@ def test_cwl_validates(tmp_path: Path) -> None:
     assert path.exists()
 
 
+BIN = worker.harness_bin()
+# the tools run `simrun-worker`, a binary of simrun-bin, which the environments of the
+# python tests of continuous integration leave out (the job `rust harness` has them)
+needs_binaries = pytest.mark.skipif(
+    BIN is None, reason="the Rust binaries are not installed: SIMRUN_HARNESS_BIN"
+)
+
+
 def _cwltool(
     tmp_path: Path, cwl: Path, store: Path, parallel: bool
 ) -> subprocess.CompletedProcess[str]:
@@ -81,7 +90,9 @@ def _cwltool(
     if parallel:
         command.append("--parallel")
     command += [str(cwl), "--store", str(store), "--scratch", str(tmp_path / "s")]
-    env = {**os.environ, "PATH": f"{Path(sys.executable).parent}:{os.environ['PATH']}"}
+    # the commands of the tools, `simrun-worker` of the Rust binaries (`BIN`)
+    path = [str(BIN), str(Path(sys.executable).parent), os.environ["PATH"]]
+    env = {**os.environ, "PATH": ":".join(path)}
     return subprocess.run(
         command, capture_output=True, text=True, timeout=300, env=env, check=False
     )
@@ -107,12 +118,14 @@ def _run(tmp_path: Path, pods: int, parallel: bool) -> bytes:
     return _summary(store).read_bytes()
 
 
+@needs_binaries
 @pytest.mark.parametrize("parallel", [False, True])
 def test_cwltool_runs_demo(tmp_path: Path, parallel: bool) -> None:
     summary = json.loads(_run(tmp_path, 2, parallel))
     assert summary == {"sum": sum(i * i for i in range(N)), "n": N}
 
 
+@needs_binaries
 def test_same_result_as_unsplit(tmp_path: Path) -> None:
     assert _run(tmp_path, 1, False) == _run(tmp_path, 4, True)
 
@@ -126,6 +139,7 @@ def _failing_extra(tmp_path: Path, codes: list[int]) -> Path:
     return path
 
 
+@needs_binaries
 @pytest.mark.parametrize("code", [3, 4, 137, 143])
 def test_failing_extra_workers_do_not_fail_the_run(tmp_path: Path, code: int) -> None:
     store = _store(tmp_path, "store", {"n": N})
@@ -134,12 +148,14 @@ def test_failing_extra_workers_do_not_fail_the_run(tmp_path: Path, code: int) ->
     assert json.loads(_summary(store).read_text())["n"] == N
 
 
+@needs_binaries
 def test_failing_extra_worker_with_another_code_fails_the_run(tmp_path: Path) -> None:
     store = _store(tmp_path, "store", {"n": N})
     done = _cwltool(tmp_path, _failing_extra(tmp_path, [1]), store, False)
     assert done.returncode != 0
 
 
+@needs_binaries
 @pytest.mark.parametrize("parallel", [False, True])
 def test_unit_failure_fails_the_run_through_w0(tmp_path: Path, parallel: bool) -> None:
     store = _store(tmp_path, "store", {"n": N, "fail_at": 3})
@@ -176,6 +192,7 @@ def _record_with_command() -> RunRecord:
     return record.model_copy(update={"workflow": workflow})
 
 
+@needs_binaries
 @pytest.mark.parametrize("parallel", [False, True])
 def test_unsplit_task_runs_after_the_merge_it_reads(
     tmp_path: Path, parallel: bool
