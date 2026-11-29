@@ -66,6 +66,7 @@ function mountInspector(props: {
   progress?: Record<string, TaskProgress>;
   workers?: Record<string, WorkerView[]>;
   task?: string | null;
+  browser?: boolean;
 }) {
   return mount(Inspector, {
     props: {
@@ -196,6 +197,46 @@ describe("Inspector of a task", () => {
       "Requested 5 GB and 9 cores per pod for 9 processes of 0.5 GB, on up to 3 pods.",
     );
     expect(wrapper.get("[data-resources]").text()).toContain("A pod out of memory is retried with 0.75 GB per process and 7.5 GB per pod.");
+  });
+
+  describe("of a run of this browser", () => {
+    // the plan of the browser as a node of its cores, one web worker per core
+    const plans = {
+      squares: {
+        task_id: "squares",
+        pods: 1,
+        units: 3000,
+        shape: { cores: 8, memory_gb: 4.5, processes: 8, per_worker_gb: 0.5, retry_memory_gb: 6.5, retry_per_worker_gb: 0.75 },
+      },
+    };
+    const webWorkers = { squares: [worker({ worker: "squares-w0", node: "browser", processes: 8, units_done: 750, peak_memory_gb: null, memory_limit_gb: 4.5 })] };
+
+    beforeEach(() => Object.defineProperty(navigator, "hardwareConcurrency", { value: 16, configurable: true }));
+    afterEach(() => Reflect.deleteProperty(navigator, "hardwareConcurrency"));
+
+    it("lists its web workers in this browser, their memory not measured", () => {
+      const wrapper = mountInspector({ record: record({ plans }), workers: webWorkers, browser: true });
+      const row = wrapper.get('[data-worker="squares-w0"]');
+      expect(row.get("[data-node]").text()).toBe("browser");
+      expect(row.get("[data-processes]").text()).toBe("8 web workers");
+      expect(row.get("[data-memory]").text()).toBe("not measured");
+      expect(wrapper.get("[data-workers]").text()).toContain("peak of memory");
+      expect(wrapper.get("[data-workers]").text()).not.toContain("limit");
+    });
+
+    it("says what its plan gave it in the terms of the browser, not of pods", () => {
+      const text = mountInspector({ record: record({ plans }), workers: webWorkers, browser: true }).get("[data-resources]").text();
+      expect(text).toContain("Planned 8 web workers on 8 of the 16 cores of this browser, each module up to 0.5 GB.");
+      expect(text).toContain("A web worker out of memory is tried again with 0.75 GB.");
+      expect(text).not.toMatch(/pod|process/);
+    });
+
+    it("caps the memory of a module at the 4 GB of a 32 bit memory", () => {
+      const big = { squares: { ...plans.squares, shape: { ...plans.squares.shape, per_worker_gb: 6, retry_per_worker_gb: 9 } } };
+      const text = mountInspector({ record: record({ plans: big }), workers: webWorkers, browser: true }).get("[data-resources]").text();
+      expect(text).toContain("each module up to 4 GB.");
+      expect(text).not.toContain("tried again");
+    });
   });
 
   it("lists the outputs with their sizes and store paths, numbers in their order", async () => {

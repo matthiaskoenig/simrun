@@ -1,8 +1,9 @@
 <!--
   A task on the canvas, `tpl-node` of the mockup in its execution mode: the
   type in small caps, the task id, its state, its settings, the units of its
-  ledger with a progress bar, and the workers on their servers; a task split
-  over several workers is drawn as a stack. The handles of the canvas go into
+  ledger with a progress bar, and the workers on their servers (a task of a
+  run of this browser: its web workers in this browser); a task split over
+  several workers is drawn as a stack. The handles of the canvas go into
   the default slot, so that the card renders without Vue Flow in the tests.
 -->
 <script setup lang="ts">
@@ -20,6 +21,8 @@ const props = defineProps<{
   progress: TaskProgress | null;
   workers: WorkerView[];
   selected: boolean;
+  /** Whether the run is a run of this browser, whose workers are web workers of the page. */
+  browser?: boolean;
 }>();
 
 const kind = computed(() => kindOf(props.task.type));
@@ -78,7 +81,17 @@ function workerFrac(worker: WorkerView): number {
   return total === 0 ? 0 : worker.units_done / total;
 }
 
+/** The web workers of a worker of a run of this browser, `"20 web workers"`. */
+function webWorkers(worker: WorkerView): string {
+  const n = worker.processes ?? 1;
+  return `${number(n)} ${n === 1 ? "web worker" : "web workers"}`;
+}
+
 function workerTitle(worker: WorkerView): string {
+  if (props.browser) {
+    const workers = worker.processes ?? 1;
+    return `${worker.worker} in this browser, ${workers} ${workers === 1 ? "web worker" : "web workers"}, ${number(worker.units_done)} units done`;
+  }
   if (worker.node === null) return `${worker.worker} waits for a server`;
   const parts = [`${worker.worker} on ${worker.node}`, `${number(worker.units_done)} units done`];
   if (worker.units_claimed > 0) parts.push(`${number(worker.units_claimed)} claimed`);
@@ -152,6 +165,10 @@ function workerTitle(worker: WorkerView): string {
             />
           </div>
           <div v-if="more > 0" data-more class="text-[11px] text-gray-400">+{{ more }} more {{ more === 1 ? "worker" : "workers" }}</div>
+        </div>
+        <div v-else-if="workers.length === 1 && browser" class="mt-2 flex items-center gap-1.5 text-[11px] text-gray-500" :title="workerTitle(workers[0]!)">
+          <AppIcon name="app-window" class="size-3 shrink-0" />
+          <span data-server class="min-w-0 truncate">this browser · {{ webWorkers(workers[0]!) }}</span>
         </div>
         <div v-else-if="workers.length === 1" class="mt-2 flex items-center gap-1.5 text-[11px] text-gray-500" :title="workerTitle(workers[0]!)">
           <AppIcon name="server" class="size-3 shrink-0" />

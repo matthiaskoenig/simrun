@@ -26,6 +26,7 @@ function mountNode(props: {
   progress?: TaskProgress | null;
   workers?: WorkerView[];
   selected?: boolean;
+  browser?: boolean;
 }) {
   return mount(TaskNode, {
     props: { task: squares, state: "running", progress: null, workers: [], selected: false, ...props },
@@ -137,6 +138,14 @@ describe("TaskNode", () => {
     expect(wrapper.findAll("[data-worker]")).toHaveLength(0);
     expect(wrapper.get("[data-server]").text()).toBe("node-a");
     expect(wrapper.find("[data-stack]").exists()).toBe(false);
+  });
+
+  it("names the web workers of a task of a run of this browser, not a server", () => {
+    const wrapper = mountNode({ workers: [worker({ worker: "squares-w0", node: "browser", processes: 20, units_done: 260 })], browser: true });
+    const line = wrapper.get("[data-server]");
+    expect(line.text()).toBe("this browser · 20 web workers");
+    expect(line.element.parentElement?.getAttribute("title")).toBe("squares-w0 in this browser, 20 web workers, 260 units done");
+    expect(wrapper.find("[data-worker]").exists()).toBe(false);
   });
 
   it("rings the selected task and colors the border by its state", () => {

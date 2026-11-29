@@ -1,14 +1,40 @@
 <!--
   The servers below the canvas: per server the cores and memory its pods request
   against those the scheduler gives the pods of runs, those of the selected run in blue.
+  With a run of this browser selected, this browser instead: its cores
+  (`navigator.hardwareConcurrency`) and the web workers of the tasks which run
+  in the page, one core each, those of the selected run in blue.
 -->
 <script setup lang="ts">
 import { computed } from "vue";
 import type { ServerUsage } from "../api/client";
-import { formatCores, formatGb, serverLabel } from "../lib/format";
+import type { CoreUse } from "../browser/executor";
+import { formatCores, formatGb, serverLabel, shortRun } from "../lib/format";
 import AppIcon from "./AppIcon.vue";
 
-const props = defineProps<{ servers: ServerUsage[]; selected: string | null }>();
+const props = defineProps<{
+  servers: ServerUsage[];
+  selected: string | null;
+  /** A run of this browser is selected: the cores of the browser and the web workers of its runs. */
+  browser?: { cores: number; usage: CoreUse[] } | null;
+}>();
+
+const page = computed(() => {
+  const browser = props.browser;
+  if (!browser) return null;
+  const used = browser.usage.reduce((sum, use) => sum + use.workers, 0);
+  return {
+    cores: browser.cores,
+    used,
+    mine: props.selected !== null && browser.usage.some((use) => use.runId === props.selected),
+    segments: browser.usage.map((use) => ({
+      key: `${use.runId}/${use.taskId}`,
+      width: browser.cores > 0 ? (use.workers / browser.cores) * 100 : 0,
+      color: use.runId === props.selected ? "bg-blue-500" : "bg-slate-300",
+      title: `#${use.runId} ${use.taskId}: ${use.workers} ${use.workers === 1 ? "web worker" : "web workers"}`,
+    })),
+  };
+});
 
 const tiles = computed(() =>
   props.servers.map((server) => ({
@@ -30,19 +56,49 @@ const tiles = computed(() =>
 <template>
   <section class="@container shrink-0 border-t border-gray-200 bg-white px-3 pt-2 pb-3">
     <div class="mb-2 flex items-center justify-between">
-      <div class="flex items-center gap-2 text-xs font-semibold text-gray-700">
+      <div v-if="page" class="flex items-center gap-2 text-xs font-semibold text-gray-700">
+        <AppIcon name="app-window" class="size-3.5" />This browser
+      </div>
+      <div v-else class="flex items-center gap-2 text-xs font-semibold text-gray-700">
         <AppIcon name="server" class="size-3.5" />Servers
       </div>
       <div data-legend class="flex items-center gap-3 text-[11px] text-gray-500">
-        <span v-if="selected !== null" class="inline-flex items-center gap-1"
-          ><span class="size-2.5 rounded-sm bg-blue-500"></span>run #{{ selected }}</span
+        <span v-if="selected !== null" data-selected class="inline-flex items-center gap-1" :title="`run #${selected}`"
+          ><span class="size-2.5 rounded-sm bg-blue-500"></span>run #{{ shortRun(selected) }}</span
         >
         <span class="inline-flex items-center gap-1"><span class="size-2.5 rounded-sm bg-slate-300"></span>other runs</span>
-        <span class="inline-flex items-center gap-1"><span class="stripes size-2.5 rounded-sm"></span>reserved</span>
+        <span v-if="!page" class="inline-flex items-center gap-1"><span class="stripes size-2.5 rounded-sm"></span>reserved</span>
+      </div>
+    </div>
+    <div v-if="page" data-tiles class="grid grid-cols-3 gap-2 @[32rem]:grid-cols-4 @[48rem]:grid-cols-6">
+      <div
+        data-browser
+        title="The web workers of the runs of this page, one core of the browser each"
+        class="min-w-0 rounded-md border px-2 py-1.5"
+        :class="page.mine ? 'border-blue-200 bg-blue-50/40' : 'border-gray-200'"
+      >
+        <div class="flex flex-wrap items-baseline justify-between gap-x-1">
+          <span data-name class="min-w-0 truncate text-[11px] font-semibold text-gray-800">this browser</span>
+          <span data-capacity class="shrink-0 text-[10px] text-gray-400">{{ page.cores }} c</span>
+        </div>
+        <div data-bar class="mt-1 flex h-2 overflow-hidden rounded-sm bg-gray-100">
+          <div
+            v-for="segment in page.segments"
+            :key="segment.key"
+            :data-use="segment.key"
+            :title="segment.title"
+            class="h-full shrink-0 border-r border-white last:border-r-0"
+            :class="segment.color"
+            :style="{ width: segment.width + '%' }"
+          ></div>
+        </div>
+        <div class="mt-1 flex justify-between gap-1 text-[10px] whitespace-nowrap text-gray-500 tabular-nums">
+          <span data-used-cores>{{ page.used }}/{{ page.cores }} cores</span>
+        </div>
       </div>
     </div>
     <!-- six tiles in a row as in the mockup while a tile keeps 120 px, else four or three (the inspector narrows the canvas) -->
-    <div v-if="tiles.length > 0" data-tiles class="grid grid-cols-3 gap-2 @[32rem]:grid-cols-4 @[48rem]:grid-cols-6">
+    <div v-else-if="tiles.length > 0" data-tiles class="grid grid-cols-3 gap-2 @[32rem]:grid-cols-4 @[48rem]:grid-cols-6">
       <div
         v-for="tile in tiles"
         :key="tile.server.name"

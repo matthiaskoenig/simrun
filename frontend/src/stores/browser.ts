@@ -14,7 +14,7 @@ import { getCurrentScope, onScopeDispose, ref, shallowRef, watch, type Ref } fro
 import { api, ApiError, type RunItem, type RunRecord, type TaskProgress, type WorkerView, type Workflow } from "../api/client";
 import { authorized } from "../api/http";
 import { auth } from "../auth";
-import type { BrowserBackend } from "../browser/executor";
+import type { BrowserBackend, CoreUse } from "../browser/executor";
 import type { PlanHost } from "../browser/plans";
 import type { WorkerLike } from "../browser/protocol";
 import { services } from "../browser/services";
@@ -37,6 +37,8 @@ export function browserNode(): { cores: number; memoryGb: number } {
 
 let backend: Promise<BrowserBackend> | null = null;
 const runs = shallowRef<RunItem[]>([]);
+/** The web workers of the tasks which run in this page, by run and task (`BrowserBackend.usage`). */
+export const browserUsage = shallowRef<CoreUse[]>([]);
 const version = ref(0);
 /** Whether the runs of the store were read (or there is no backend in this browser). */
 export const browserReady = ref(!supported);
@@ -102,6 +104,7 @@ export function browserBackend(): Promise<BrowserBackend> {
     await loadModule();
     const refresh = () => {
       runs.value = made.list().map((record) => item(record, made));
+      browserUsage.value = made.usage();
       version.value += 1;
     };
     made.subscribe(refresh);

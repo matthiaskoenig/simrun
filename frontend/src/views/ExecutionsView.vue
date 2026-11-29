@@ -18,7 +18,7 @@ import RunList from "../components/RunList.vue";
 import ServerStrip from "../components/ServerStrip.vue";
 import TopBar from "../components/TopBar.vue";
 import { mergeRuns } from "../lib/filters";
-import { browserReady, useBrowserRun, useBrowserRuns } from "../stores/browser";
+import { browserNode, browserReady, browserUsage, useBrowserRun, useBrowserRuns } from "../stores/browser";
 import { useLive } from "../stores/live";
 import { useRun } from "../stores/run";
 
@@ -40,6 +40,8 @@ const serviceRun = useRun(serviceId);
 const browserRun = useBrowserRun(computed(() => (inBrowser.value ? selectedId.value : null)));
 const run = computed(() => (inBrowser.value ? browserRun : serviceRun));
 const notFound = computed(() => !inBrowser.value && serviceRun.notFound.value);
+// a run of this browser shows the cores of the browser below its canvas instead of the servers
+const browserStrip = computed(() => (inBrowser.value ? { cores: browserNode().cores, usage: browserUsage.value } : null));
 
 /** The task selected on the canvas, which the inspector shows; another run clears it. */
 const selectedTask = ref<string | null>(null);
@@ -84,6 +86,7 @@ function select(id: string): void {
           :record="run.record.value"
           :progress="run.progress.value"
           :workers="run.workers.value"
+          :browser="inBrowser"
         >
           <RunBar
             :record="run.record.value"
@@ -107,7 +110,11 @@ function select(id: string): void {
             <span class="font-mono">#{{ selectedId }}</span>
           </div>
         </div>
-        <ServerStrip :servers="live.servers.value" :selected="notFound || inBrowser ? null : selectedId" />
+        <ServerStrip
+          :servers="live.servers.value"
+          :selected="notFound ? null : selectedId"
+          :browser="browserStrip"
+        />
       </main>
 
       <Inspector

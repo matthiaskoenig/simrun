@@ -135,7 +135,7 @@ export function serveUnitWorker(port: Port): void {
     }
     await persist(c.texts);
     call = null;
-    post({ type: "result", id: c.id, texts: c.texts, memory: unit!.peakMemory });
+    post({ type: "result", id: c.id, texts: c.texts });
   };
 
   const handle = async (message: ToWorker): Promise<void> => {

@@ -2,14 +2,16 @@
   The overview of a task in the inspector: the tiles of its units, elapsed and
   remaining time and the numeric fields of its last progress line
   (`lib/inspect.ts`), every worker with its server, processes and memory, and
-  the resources its plan requested. The clock ticks every second while the
-  task is live.
+  the resources its plan requested. A task of a run of this browser has web
+  workers on the cores of the browser instead of pods on servers, and its
+  memory is not measured. The clock ticks every second while the task is live.
 -->
 <script setup lang="ts">
 import { computed, onScopeDispose, ref, watch } from "vue";
 import type { RunRecord, TaskProgress, TaskSpec, TaskState, WorkerView } from "../api/client";
 import { formatDuration, serverLabel } from "../lib/format";
-import { metrics, plannedShape, resourceNote, taskTimes, workerShape } from "../lib/inspect";
+import { browserResourceNote, metrics, plannedShape, resourceNote, taskTimes, workerShape } from "../lib/inspect";
+import { browserNode } from "../stores/browser";
 import { rankWorkers, workerLook } from "../lib/workers";
 import AppIcon from "./AppIcon.vue";
 import StatusPill from "./StatusPill.vue";
@@ -21,6 +23,8 @@ const props = defineProps<{
   progress: TaskProgress | undefined;
   workers: WorkerView[];
   live: boolean;
+  /** Whether the run is a run of this browser: web workers, no measure of the memory. */
+  browser?: boolean;
 }>();
 
 const now = ref(Date.now());
@@ -68,6 +72,7 @@ function remaining(seconds: number | null, counts: { done: number; total: number
 // GiB with one decimal, as the memory of the servers strip
 const gb = (value: number | null): string => (value === null ? "-" : String(Math.round(value * 10) / 10));
 const shape = computed(() => plannedShape(props.record.plans[props.task.id]));
+const NOT_MEASURED = "not measured";
 
 const shown = computed(() =>
   rankWorkers(props.workers).map((w) => {
@@ -75,8 +80,11 @@ const shown = computed(() =>
     return {
       w,
       look: workerLook(w, props.state),
-      processes: `${processes ?? "-"} ${processes === 1 ? "process" : "processes"}`,
-      memory: `${gb(w.peak_memory_gb)} / ${gb(limitGb)} GB`,
+      processes: props.browser
+        ? `${processes ?? "-"} ${processes === 1 ? "web worker" : "web workers"}`
+        : `${processes ?? "-"} ${processes === 1 ? "process" : "processes"}`,
+      // the browser measures no memory of a web worker: its limit is in the resources
+      memory: props.browser ? NOT_MEASURED : `${gb(w.peak_memory_gb)} / ${gb(limitGb)} GB`,
       note: note(w),
     };
   }),
@@ -91,7 +99,9 @@ function note(w: WorkerView): string | null {
   return `${text[0]?.toUpperCase()}${text.slice(1)}.`;
 }
 
-const resources = computed(() => resourceNote(props.record.plans[props.task.id]));
+const resources = computed(() =>
+  props.browser ? browserResourceNote(props.record.plans[props.task.id], browserNode().cores) : resourceNote(props.record.plans[props.task.id]),
+);
 
 /** Why the task failed: its part of the message of the run, `task <id> failed: ...`. */
 const failure = computed(() => {
@@ -115,7 +125,8 @@ const failure = computed(() => {
 
     <div v-if="shown.length" data-workers>
       <div class="mb-1.5 flex items-baseline justify-between text-xs">
-        <span class="font-semibold text-gray-700">Workers</span><span class="text-gray-400">peak / limit of memory</span>
+        <span class="font-semibold text-gray-700">Workers</span
+        ><span class="text-gray-400">{{ browser ? "peak of memory" : "peak / limit of memory" }}</span>
       </div>
       <div class="overflow-hidden rounded-lg border border-gray-200">
         <div
@@ -132,7 +143,11 @@ const failure = computed(() => {
             </span>
           </div>
           <div class="mt-0.5 flex items-center gap-3 text-gray-500 tabular-nums">
-            <span class="inline-flex min-w-0 items-center gap-1">
+            <span v-if="browser" class="inline-flex min-w-0 items-center gap-1">
+              <AppIcon name="app-window" class="size-3 shrink-0" />
+              <span data-node class="truncate" title="Web workers of this browser">browser</span>
+            </span>
+            <span v-else class="inline-flex min-w-0 items-center gap-1">
               <AppIcon name="server" class="size-3 shrink-0" />
               <span v-if="row.w.node === null" data-node class="text-gray-400 italic">pending</span>
               <span v-else data-node class="truncate font-mono" :title="row.w.node">{{ serverLabel(row.w.node) }}</span>
@@ -141,7 +156,11 @@ const failure = computed(() => {
               <AppIcon name="cpu" class="size-3" /><span data-processes>{{ row.processes }}</span>
             </span>
             <span class="inline-flex shrink-0 items-center gap-1">
-              <AppIcon name="memory-stick" class="size-3" /><span data-memory>{{ row.memory }}</span>
+              <AppIcon name="memory-stick" class="size-3" /><span
+                data-memory
+                :title="browser ? 'The browser gives no measure of the memory of a web worker' : undefined"
+                >{{ row.memory }}</span
+              >
             </span>
           </div>
           <div v-if="row.note" data-note class="mt-1 text-[11px]" :class="row.w.oom_killed ? 'text-red-700' : 'text-amber-800'">

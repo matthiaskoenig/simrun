@@ -105,6 +105,9 @@ describe("the browser backend", () => {
       const report = JSON.parse((await readText(store, `${dir}/workers/squares-w0-0.json`)) ?? "{}");
       expect(report).toMatchObject({ worker: "squares-w0", node: "browser", processes: Math.min(cores, 12), failed: false });
       expect(report.units_done).toEqual([...Array(12).keys()]);
+      // the browser measures no memory of a web worker: a report without a measurement, as python writes None
+      expect(report.peak_memory_bytes).toBeNull();
+      expect(report.memory_limit_bytes).toBeGreaterThan(0);
       expect(await readText(store, `${dir}/logs/index.json`)).toBe('[\n  {\n    "node": "browser",\n    "pod": "squares-w0-0",\n    "file": "squares-w0-0.log"\n  }\n]');
       expect(await b.logs(record.id, "squares")).toMatch(/^==> browser \(squares-w0-0\) <==\n.*INFO simrun\.browser: task squares: demo\.squares in the browser/);
       // the record as the store writes it
@@ -114,7 +117,13 @@ describe("the browser backend", () => {
       expect(text).toContain('"stage": []');
       expect(text).toMatch(/"local_commands": null\n\}$/);
       expect(b.progress(record.id).squares?.counts).toEqual({ pending: 0, claimed: 0, done: 12, total: 12 });
-      expect(b.workers(record.id).squares?.[0]).toMatchObject({ state: "done", units_done: 12, node: "browser" });
+      expect(b.workers(record.id).squares?.[0]).toMatchObject({ state: "done", units_done: 12, node: "browser", processes: Math.min(cores, 12), peak_memory_gb: null });
+      // a page which reads the run from the store sees the same
+      const reader = backend(cores, store);
+      await reader.load();
+      expect(reader.workers(record.id).squares?.[0]).toMatchObject({ state: "done", peak_memory_gb: null });
+      // no web worker holds a core of the browser once the run is over
+      expect(b.usage()).toEqual([]);
       expect(await b.outputs(record.id, "squares")).toContainEqual({ path: `runs/${record.id}/tasks/squares/out/summary.json`, bytes: 21 });
       expect((await b.outputs(record.id, "squares")).map((f) => f.path)).not.toContain(`runs/${record.id}/tasks/squares/out/.simrun-merged`);
     }
@@ -157,7 +166,12 @@ describe("the browser backend", () => {
     const b = backend(4, store);
     let most = 0;
     let order: string[] = [];
+    const held = new Map<string, number>();
+    let mostCores = 0;
     b.subscribe(() => {
+      const usage = b.usage();
+      for (const use of usage) held.set(use.taskId, Math.max(held.get(use.taskId) ?? 0, use.workers));
+      mostCores = Math.max(mostCores, usage.reduce((sum, use) => sum + use.workers, 0));
       const record = b.list()[0];
       if (record === undefined) return;
       const running = Object.entries(record.tasks).filter(([, state]) => state === "running").map(([id]) => id);
@@ -174,6 +188,11 @@ describe("the browser backend", () => {
     expect(b.record(record.id)?.state, b.record(record.id)?.message ?? "").toBe("succeeded");
     expect(most).toBe(2);
     expect(order.indexOf("reads")).toBe(2);
+    // the web workers of every task while it ran, one core of the browser each, never more than its cores
+    expect([...held.keys()].sort()).toEqual(["other", "reads", "squares"]);
+    expect(held.get("reads")).toBe(2);
+    expect(mostCores).toBeLessThanOrEqual(4);
+    expect(b.usage()).toEqual([]);
     expect((await readText(store, `runs/${record.id}/tasks/reads/out/summary.json`)) ?? "").toBe('{"sum": 1, "n": 2}');
   });
 
