@@ -19,8 +19,9 @@ permissions:
 
 jobs:
   cluster:
-    # the tests against the python service and against the Rust one (simrun-serve)
-    name: cluster (${{ matrix.service }})
+    # the tests against the python service and against the Rust one (simrun-serve),
+    # named `cluster (python)` and `cluster (rust)` by the values of the matrix
+    name: cluster
     strategy:
       fail-fast: false
       matrix:
