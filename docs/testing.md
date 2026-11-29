@@ -53,7 +53,7 @@ uv sync --extra dev
 uv run python tests/cluster/local.py up      # about two minutes, reuses a cluster which exists
 ```
 
-`up` creates the cluster `simrun-test` as the session of the cluster tests does (or reuses it), builds the image of the runs from the working tree and pushes it, and writes the settings and the tokens of the service into `.tools/k3d/local`. It ends with the commands of the next two steps. Start the service in one shell:
+`up` creates the cluster `simrun-test` as the session of the cluster tests does (or reuses it), builds the image of the runs from the working tree and pushes it, and writes the settings and the tokens of the service into `.tools/k3d/local`. It ends with the commands of the next two steps. Start the service in one shell: `SIMRUN_K3D_CLUSTER` names another cluster (for the cluster tests too), e.g. one beside a kept `simrun-test`; deleting it leaves the registry, which the clusters share, while another is left. The kubelet of the nodes evicts below 5 GiB of free disk (and reclaims 1 GiB), not below a percentage of it, which on a large disk taints the nodes long before it is full.
 
 ```bash
 export KUBECONFIG=$PWD/.tools/kubeconfig
@@ -101,6 +101,7 @@ The smoke workflows run the analyses of sbmlsim and pkdb_models through simrun, 
 ```bash
 uv run python tests/smoke/run.py                       # --local, on this machine (about 5 minutes)
 uv run python tests/smoke/run.py --k3d                 # on the local test system, after `tests/cluster/local.py up`
+uv run python tests/smoke/run.py --k3d --cluster-service rust   # there with the Rust service (simrun-serve)
 uv run python tests/smoke/run.py --only sbmlsim --sbmlsim ../sbmlsim --pkdb-models ../pkdb_models
 ```
 

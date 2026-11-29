@@ -40,7 +40,10 @@ MATURIN = "maturin[zig]==1.16.0"
 BIN_WHEEL_ENV = "SIMRUN_BIN_WHEEL"
 K3D_VERSION = "v5.9.0"
 KUBECTL_VERSION = "v1.37.2"
-CLUSTER = "simrun-test"
+CLUSTER_ENV = "SIMRUN_K3D_CLUSTER"
+# the name of the cluster, `simrun-test` unless `SIMRUN_K3D_CLUSTER` names another
+# one, e.g. to run beside a kept cluster; the clusters share the registry
+CLUSTER = os.environ.get(CLUSTER_ENV) or "simrun-test"
 REGISTRY_NAME = "k3d-simrun-registry"
 REGISTRY = f"{REGISTRY_NAME}:5000"
 REGISTRY_HOST = "localhost:5000"
@@ -48,6 +51,8 @@ NAMESPACE = "simrun"
 AGENTS = [f"k3d-{CLUSTER}-agent-{i}" for i in range(3)]
 # images of k3s, Kueue, Argo, BuildKit and the runs
 MIN_FREE_GB = 20
+EVICTION_HARD = "memory.available<100Mi,nodefs.available<5Gi,imagefs.available<5Gi"
+EVICTION_RECLAIM = "nodefs.available=1Gi,imagefs.available=1Gi"
 SETUP_TIMEOUT_S = 600.0
 # the errors of an apply while the CRDs or the webhook of Kueue are not up yet
 TRANSIENT_APPLY = re.compile(
@@ -179,6 +184,14 @@ def create_cluster() -> None:
             "--disable=traefik@server:0",
             "--k3s-arg",
             "--node-label=simrun/worker=true@agent:*",
+            # evict for a disk which is nearly full, not for one of a few percent free:
+            # the defaults of the kubelet (nodefs 10 %, imagefs 15 %) taint every node
+            # of a machine with a large disk which is 90 % used, and the reclaim of
+            # k3s (10 % of the disk beyond the threshold) keeps the taint for good
+            "--k3s-arg",
+            f"--kubelet-arg=eviction-hard={EVICTION_HARD}@all",
+            "--k3s-arg",
+            f"--kubelet-arg=eviction-minimum-reclaim={EVICTION_RECLAIM}@all",
             "--kubeconfig-update-default=false",
             "--kubeconfig-switch-context=false",
             "--wait",
@@ -392,6 +405,9 @@ def mirror_uv_image() -> None:
 def delete_cluster() -> None:
     """Delete the cluster, the registry, the store and the images of the runs.
 
+    The registry and the images stay while another cluster (`SIMRUN_K3D_CLUSTER`)
+    is left, which uses them.
+
     The pods run as root (the image of the runs and the images of the environments)
     and leave files of root in the store, which the server node gives back to the
     user first.
@@ -407,6 +423,10 @@ def delete_cluster() -> None:
         check=False,
     )
     _run(K3D, "cluster", "delete", CLUSTER, check=False)
+    if json.loads(_run(K3D, "cluster", "list", "-o", "json") or "[]"):
+        # another cluster (`SIMRUN_K3D_CLUSTER`) uses the registry and its images
+        _remove_files()
+        return
     images = [
         image
         for repository in ("simrun-test", "simrun-service")
@@ -417,6 +437,11 @@ def delete_cluster() -> None:
     if images:
         _run("docker", "image", "rm", "--force", *sorted(set(images)), check=False)
     _run(K3D, "registry", "delete", REGISTRY_NAME, check=False)
+    _remove_files()
+
+
+def _remove_files() -> None:
+    """Remove the store, the wheels and the kubeconfig of this checkout."""
     shutil.rmtree(STORE, ignore_errors=True)
     shutil.rmtree(WHEELS, ignore_errors=True)
     KUBECONFIG.unlink(missing_ok=True)
