@@ -30,6 +30,13 @@ filename = "./src/simrun/__init__.py"
 [[tool.bumpversion.files]]
 filename = "./CITATION.cff"
 
+# the date of the release in the citation, which a bump left behind before
+[[tool.bumpversion.files]]
+filename = "./CITATION.cff"
+regex = true
+search = 'date-released: "\d{{4}}-\d{{2}}-\d{{2}}"'
+replace = 'date-released: "{now:%Y-%m-%d}"'
+
 # the wheel of the Rust binaries of the same release and the dependency of simrun on
 # it (`tests/test_version.py`)
 [[tool.bumpversion.files]]
