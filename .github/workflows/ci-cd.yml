@@ -372,6 +372,11 @@ jobs:
         uv venv --python 3.14 "$venv"
         uv pip install --python "$venv/bin/python" --no-sources --find-links dist .
         "$venv/bin/simrun-abi" --help > /dev/null
+        # the console scripts run the Rust binaries, SIMRUN_CLI=python the python ones
+        rust=$("$venv/bin/simrun" --help | sed 's/\x1b\[[0-9;]*m//g')
+        grep -q "Usage: simrun <COMMAND>" <<< "$rust"
+        python=$(SIMRUN_CLI=python "$venv/bin/simrun" --help | sed 's/\x1b\[[0-9;]*m//g')
+        grep -q "Usage: simrun \[OPTIONS\] COMMAND" <<< "$python"
         for name in simrun-worker simrun-merge simrun-exec; do
           code=0; "$venv/bin/$name" 2> err.txt || code=$?
           test "$code" = 4 && grep -q "configuration error" err.txt

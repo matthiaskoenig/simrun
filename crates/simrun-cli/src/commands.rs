@@ -24,6 +24,7 @@ const EXIT_TIMEOUT: i32 = 2;
 #[derive(Parser)]
 #[command(
     name = "simrun",
+    bin_name = "simrun",
     about = "Submit and follow simulation workflows.",
     arg_required_else_help = true
 )]
@@ -302,11 +303,23 @@ impl From<Error> for Exit {
 
 /// The context of a command: its installation and its output.
 struct Context {
-    installation: Installation,
+    python: Option<String>,
+    version: String,
+    bin: Option<PathBuf>,
+    // found once a command needs it: a python started to ask costs a command
+    // which does not, e.g. `list`, its start
+    installation: std::cell::OnceCell<Installation>,
     console: Console,
 }
 
 impl Context {
+    /// The installation, see `Installation::find`.
+    fn installation(&self) -> &Installation {
+        self.installation.get_or_init(|| {
+            Installation::find(self.python.clone(), &self.version, self.bin.clone())
+        })
+    }
+
     fn client(&self, local: bool, snapshot: bool, docker: bool) -> Result<Client, Exit> {
         if snapshot && !local {
             return Err(Exit::fail("--snapshot needs --local"));
@@ -314,13 +327,13 @@ impl Context {
         if docker && !local {
             return Err(Exit::fail("--docker needs --local"));
         }
-        let python = self.installation.python.clone();
+        let python = self.python.clone();
         if !local {
             return Ok(Client::from_env(python)?);
         }
         let root = std::env::current_dir().map_err(|e| Exit::fail(e.to_string()))?;
         let warn = |message: &str| eprintln!("{message}");
-        let service = local::ensure_local(&root, &self.installation, START_TIMEOUT_S, &warn)
+        let service = local::ensure_local(&root, self.installation(), START_TIMEOUT_S, &warn)
             .map_err(Exit::fail)?;
         let sources = if snapshot {
             Sources::Store(root.join(LOCAL_DIR).join("store"))
@@ -400,7 +413,10 @@ pub fn main(args: Vec<OsString>, version: &str) -> i32 {
         .and_then(|e| e.parent().map(Path::to_path_buf));
     let python = find_python(bin.as_deref());
     let context = Context {
-        installation: Installation::find(python, version, bin),
+        python,
+        version: version.to_owned(),
+        bin,
+        installation: std::cell::OnceCell::new(),
         console: Console::stdout(),
     };
     match run(&context, cli.command) {
@@ -692,7 +708,7 @@ fn serve(
     idle_exit: Option<f64>,
     stop: bool,
 ) -> Result<i32, Exit> {
-    let installation = &context.installation;
+    let installation = context.installation();
     let python = || {
         installation.python.clone().ok_or_else(|| {
             Exit::fail("the service needs python: no python of simrun was found (SIMRUN_PYTHON)")
