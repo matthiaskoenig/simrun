@@ -1676,6 +1676,9 @@ def _record_case(
             source.update({k: v for k, v in read.items() if k not in known})
         rust = pydantic_core.to_json(data, indent=2).decode()
     summary = RunSummary.of(record)
+    # the files of a submission as the service writes them, of the record as read
+    read = RunRecord.model_validate_json(written)
+    sources = [source.model_dump(mode="json") for source in read.sources]
     return {
         "name": name,
         "input": text,
@@ -1684,6 +1687,10 @@ def _record_case(
         "summary": summary.model_dump_json(),
         "summary_indent": summary.model_dump_json(indent=2),
         "row": list(_row(record)),
+        "provenance": json.dumps(sources, indent=2),
+        "settings": {
+            t.id: json.dumps(t.settings, indent=2) for t in read.workflow.tasks
+        },
     }
 
 
