@@ -15,7 +15,7 @@ npm run dev            # the dev server at http://localhost:5173/ui/, the API pr
 npm test               # the tests of the app and of the package (Vitest, jsdom)
 npm run typecheck      # vue-tsc of the app and of the configuration, tsc of the package
 npm run build          # the app into dist/
-npm run types          # packages/simrun-core/src/schema.d.ts from src/api/openapi.json, after `uv run python scripts/openapi.py` in the root
+npm run types          # packages/simrun-core/src/schema.d.ts from src/api/openapi.json (the document of the API, edited by hand)
 npm run package        # the tarball of the package simrun-core (npm pack), checked by packages/simrun-core/scripts/check-package.mjs
 ```
 
