@@ -13,7 +13,7 @@ use serde_json::{Value as Json, json};
 use simrun_core::config::ClusterConfig;
 use simrun_core::planner::{Node, plan_task};
 use simrun_core::resources::resource_key;
-use simrun_core::store::{RunRecord, RunState, TaskState};
+use simrun_core::store::{RunRecord, RunState, SourceProvenance, TaskState};
 use simrun_core::time::Timestamp;
 use simrun_core::value::Value;
 use simrun_core::workflow::{Priority, SplitMode, Workflow};
@@ -21,7 +21,7 @@ use simrun_exec::report::WorkerReport;
 use simrun_service::controller::Controller;
 use simrun_service::index::IndexedRunStore;
 use simrun_service::resources::{GIB, ResourceStore};
-use simrun_service::submission::Submitter;
+use simrun_service::submission::{Images, Submitter};
 use simrun_service::testing::{FakeBackend, test_types};
 
 /// The identities of the tokens of the tests: name, owner, agent.
@@ -43,6 +43,7 @@ pub struct Submit {
     pub group: Option<String>,
     pub reserve: Option<String>,
     pub split: Option<SplitMode>,
+    pub sources: Vec<SourceProvenance>,
     pub wait: bool,
 }
 
@@ -54,6 +55,7 @@ impl Default for Submit {
             group: None,
             reserve: None,
             split: None,
+            sources: Vec::new(),
             wait: true,
         }
     }
@@ -95,6 +97,12 @@ impl Service {
     /// ones of the directory, so a second service is a restart. As the loop of the
     /// app, it recovers and reconciles once at its start.
     pub fn with_backend(dir: &Path, backend: Arc<FakeBackend>) -> Self {
+        Self::with_images(dir, backend, Images::default())
+    }
+
+    /// The service of a directory on a backend, which builds the images of the
+    /// environments with `images`.
+    pub fn with_images(dir: &Path, backend: Arc<FakeBackend>, images: Images) -> Self {
         let root = dir.join("store");
         let db = dir.join("db").join("resources.sqlite");
         backend.set_store(&root);
@@ -107,8 +115,11 @@ impl Service {
             backend.clone(),
             test_types(),
         );
-        let submitter =
-            Submitter::new(&controller, ClusterConfig::with_registry("localhost:5000")).unwrap();
+        let submitter = Submitter::new(
+            &controller,
+            ClusterConfig::with_registry("localhost:5000"),
+            images,
+        );
         controller.recover().unwrap();
         controller.reconcile().unwrap();
         Self {
@@ -209,7 +220,7 @@ impl Service {
                 .map(|t| (t.id.clone(), TaskState::Waiting))
                 .collect(),
             workflow,
-            sources: Vec::new(),
+            sources: request.sources,
             image: None,
             reserve,
             state: RunState::Submitting,

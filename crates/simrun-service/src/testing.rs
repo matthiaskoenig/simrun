@@ -156,6 +156,8 @@ impl Call {
 pub type Hook = Arc<dyn Fn(&RunRecord) + Send + Sync>;
 /// A hook of a reservation, called with the node and the run before it.
 pub type ReserveHook = Arc<dyn Fn(&str, &str) + Send + Sync>;
+/// A hook of a build, called with the reference of the image before it.
+pub type BuildHook = Arc<dyn Fn(&str) + Send + Sync>;
 
 /// What the tests change of the behaviour of the fake.
 #[derive(Default)]
@@ -171,6 +173,14 @@ pub struct Hooks {
     pub unreserve_error: Option<BackendError>,
     /// The error of every cancellation.
     pub cancel_error: Option<BackendError>,
+    /// Called with the reference before a build, e.g. to wait until the test
+    /// releases it (a slow build).
+    pub before_build: Option<BuildHook>,
+    /// The error of every build after its hook, e.g. `BuildKit` which is down.
+    pub build_error: Option<BackendError>,
+    /// The error of every question whether the registry has an image, e.g. a
+    /// registry which answers 401.
+    pub has_image_error: Option<BackendError>,
 }
 
 #[derive(Default)]
@@ -611,6 +621,13 @@ impl Backend for FakeBackend {
 
     /// Record the build and add the image to the registry.
     fn build_image(&self, context: &Path, reference: &str) -> Result<(), BackendError> {
+        let hook = self.state().hooks.before_build.clone();
+        if let Some(hook) = hook {
+            hook(reference);
+        }
+        if let Some(error) = self.state().hooks.build_error.clone() {
+            return Err(error);
+        }
         let mut files: Vec<String> = std::fs::read_dir(context)
             .map_err(|e| BackendError::Failed(e.to_string()))?
             .filter_map(Result::ok)
@@ -625,8 +642,13 @@ impl Backend for FakeBackend {
         Ok(())
     }
 
-    fn has_image(&self, reference: &str) -> bool {
-        self.state().images.contains(reference)
+    /// Whether the image was given or built.
+    fn has_image(&self, reference: &str) -> Result<bool, BackendError> {
+        let state = self.state();
+        match &state.hooks.has_image_error {
+            Some(error) => Err(error.clone()),
+            None => Ok(state.images.contains(reference)),
+        }
     }
 }
 

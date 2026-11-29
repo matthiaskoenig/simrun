@@ -1759,8 +1759,8 @@ impl Backend for LocalBackend {
     }
 
     /// True: the local backend needs no image.
-    fn has_image(&self, _reference: &str) -> bool {
-        true
+    fn has_image(&self, _reference: &str) -> Result<bool, BackendError> {
+        Ok(true)
     }
 
     /// Refuse new runs, cancel every run and wait for the end of its processes.

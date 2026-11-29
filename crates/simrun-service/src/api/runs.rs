@@ -320,13 +320,8 @@ impl Service {
 
     /// The image of a run without its own environment, the default image.
     fn image(&self, request: &SubmitRequest) -> Result<Option<String>, ApiError> {
-        let model_project = request.sources.first().is_some_and(|s| {
-            self.settings
-                .store
-                .join(&s.snapshot)
-                .join("pyproject.toml")
-                .is_file()
-        });
+        let model_project =
+            crate::submission::has_model_project(&self.settings.store, &request.sources);
         if !self.engine.backend().runs_images() || model_project {
             return Ok(None);
         }

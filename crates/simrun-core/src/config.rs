@@ -111,4 +111,16 @@ impl ClusterConfig {
         serde_json::from_value(serde_json::json!({ "registry": registry }))
             .expect("the defaults of a cluster configuration")
     }
+
+    /// The base image of the environments as the builds name it, `base_image_ref`:
+    /// `base_image` below `registry`, unless its first component is a registry host
+    /// (it has a `.` or a `:`, or is `localhost`).
+    pub fn base_image_ref(&self) -> String {
+        if let Some((first, _)) = self.base_image.split_once('/')
+            && (first.contains('.') || first.contains(':') || first == "localhost")
+        {
+            return self.base_image.clone();
+        }
+        format!("{}/{}", self.registry, self.base_image)
+    }
 }

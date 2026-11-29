@@ -2,12 +2,17 @@
 //! stateless controller, the index of the runs, the learned resources and the
 //! local service of a project (`.simrun/`), `simrun serve --local`.
 
+/// The version of simrun this service is, `simrun.__version__` (bumped with it,
+/// `.bumpversion.toml`): part of the identity of the images of the environments.
+pub const SIMRUN_VERSION: &str = "0.4.1";
+
 pub mod api;
 pub mod auth;
 pub mod compare;
 pub mod controller;
 pub mod edits;
 pub mod engine;
+pub mod environment;
 pub mod index;
 pub mod local;
 pub mod log_lines;

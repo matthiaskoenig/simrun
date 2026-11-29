@@ -49,6 +49,13 @@ filename = "./crates/simrun-bin/Cargo.toml"
 search = 'version = "{current_version}"'
 replace = 'version = "{new_version}"'
 
+# the version of simrun of the Rust service, part of the identity of the images of
+# the environments (`tests/test_version.py`)
+[[tool.bumpversion.files]]
+filename = "./crates/simrun-service/src/lib.rs"
+search = 'SIMRUN_VERSION: &str = "{current_version}"'
+replace = 'SIMRUN_VERSION: &str = "{new_version}"'
+
 [[tool.bumpversion.files]]
 filename = "./pyproject.toml"
 search = '"simrun-bin=={current_version}; '
