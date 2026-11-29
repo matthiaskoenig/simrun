@@ -11,6 +11,8 @@ import pytest
 
 from simrun.snapshot import (
     Scan,
+    SourceError,
+    _git,
     _tree_hash,
     assemble,
     manifest_path,
@@ -175,9 +177,29 @@ def test_vanished_file_is_left_out(
     assert (store / prov.snapshot / "a.py").exists()
 
 
+def test_a_directory_outside_of_git_is_no_source(tmp_path: Path) -> None:
+    """An unpacked archive of a release is refused with what a source is."""
+    folder = tmp_path / "unpacked"
+    folder.mkdir()
+    (folder / "a.py").write_text("x = 1\n")
+    with pytest.raises(SourceError, match="is not a git working tree"):
+        snapshot(folder, tmp_path / "store", "proj")
+    with pytest.raises(SourceError, match=r"e\.g\. a clone"):
+        provenance(folder, "proj")
+
+
+def test_a_repository_without_a_commit_is_no_source(tmp_path: Path) -> None:
+    folder = tmp_path / "fresh"
+    folder.mkdir()
+    subprocess.run(["git", "init", "-q", str(folder)], check=True)
+    with pytest.raises(SourceError, match="has no commit"):
+        provenance(folder, "proj")
+
+
 def test_failing_command_names_stderr(repo: Path, tmp_path: Path) -> None:
-    with pytest.raises(RuntimeError, match="not a git repository"):
-        snapshot(tmp_path, tmp_path / "store", "proj")
+    """A failure of git other than a missing tree names its stderr."""
+    with pytest.raises(RuntimeError, match="unknown revision"):
+        _git(repo, "log", "no-such-ref")
 
 
 def test_directory_symlink_target_is_hashed(repo: Path, tmp_path: Path) -> None:

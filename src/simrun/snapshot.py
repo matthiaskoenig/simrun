@@ -150,8 +150,50 @@ class _GitState(NamedTuple):
         return bool(self.changed)
 
 
+class SourceError(RuntimeError):
+    """A source which is no git working tree with a commit.
+
+    A source is recorded by its commit and its changes, so a directory outside
+    of git, e.g. an unpacked archive of a release, or a repository without a
+    commit is refused with what it lacks.
+    """
+
+
+def _check_work_tree(repo: Path) -> None:
+    """Refuse a source which is no git working tree or has no commit.
+
+    Raises:
+        SourceError: If `repo` is not inside a git working tree, or its HEAD
+            has no commit.
+    """
+    inside = subprocess.run(
+        ["git", "-C", str(repo), "rev-parse", "--is-inside-work-tree"],
+        capture_output=True,
+    )
+    if inside.returncode != 0 or inside.stdout.strip() != b"true":
+        raise SourceError(
+            f"{repo.absolute()} is not a git working tree: a source is the "
+            "working tree of a git repository, e.g. a clone (git clone <url>)"
+        )
+    head = subprocess.run(
+        ["git", "-C", str(repo), "rev-parse", "--verify", "--quiet", "HEAD"],
+        capture_output=True,
+    )
+    if head.returncode != 0:
+        raise SourceError(
+            f"the git working tree {repo.absolute()} has no commit: a source is "
+            "recorded by its commit, commit the files first"
+        )
+
+
 def _git_state(repo: Path) -> _GitState:
-    """The commit, branch, status, diff and files of a working tree."""
+    """The commit, branch, status, diff and files of a working tree.
+
+    Raises:
+        SourceError: If `repo` is no git working tree with a commit.
+        RuntimeError: If git fails otherwise.
+    """
+    _check_work_tree(repo)
     commit = _git(repo, "rev-parse", "HEAD").decode().strip()
     branch = _git(repo, "branch", "--show-current").decode().strip() or None
     status = _git(repo, "status", "--porcelain", "--untracked-files=all")
