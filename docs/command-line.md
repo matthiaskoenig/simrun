@@ -14,7 +14,7 @@ export SIMRUN_TOKEN=...
 export SIMRUN_STORE=/mnt/cluster
 ```
 
-Every command takes `--json` (except `logs`, which prints the logs as text, and `edit`, which runs until it is stopped) and prints machine-readable JSON instead of tables. A refusal of the service is printed to stderr with exit code 1.
+Every command takes `--json` (except `logs`, which prints the logs as text, `cwl`, which writes a document, and `edit`, which runs until it is stopped) and prints machine-readable JSON instead of tables. A refusal of the service is printed to stderr with exit code 1.
 
 With `--local` on a command, no variable is needed: it talks to the local service of the current directory, see [Local mode](local.md).
 
@@ -31,10 +31,11 @@ With `--local` on a command, no variable is needed: it talks to the local servic
 | `simrun edit WORKFLOW` | serve the Editor of the web app for a workflow file: saves go into the file, runs use the working trees |
 | `simrun estimate WORKFLOW` | the plan and the expected duration of every task of a submission |
 | `simrun compare RUN RUN...` | the provenance and the summaries of the tasks of runs side by side |
+| `simrun cwl RUN` | the CWL workflow of a run, for cwltool or Toil |
 | `simrun cancel RUN` | cancel a run |
 | `simrun cleanup` | remove ended runs and the snapshots nothing refers to |
 | `simrun usage` | the bytes of the store per group and run |
-| `simrun serve` | run the service in the foreground: `--local` the local service of the current directory, else the service of `SIMRUN_CONFIG` |
+| `simrun serve` | run the service in the foreground: `--local` the local service of the current directory, else the service of a cluster of `SIMRUN_CONFIG` (`simrun-serve`) |
 
 ### submit
 
@@ -107,6 +108,15 @@ simrun compare <run> <run>
 
 `estimate` takes the options of `submit` but `--group`. `compare` reads the provenance of the runs and the `summary.json` of their tasks.
 
+### cwl
+
+```bash
+simrun cwl <run> --out run.cwl
+cwltool --no-container run.cwl --store /mnt/cluster
+```
+
+The CWL v1.2 workflow of a run, written as JSON (to `--out`, else the standard output): the same commands and environment as its Argo workflow, a split task as the steps of its coordinator, its extra workers (a scatter) and its merge, so it runs with cwltool, locally or with Toil on Slurm, on a store every step sees (the workflow input `store`). `--scratch` is the default of the input `scratch` (the local scratch, `/tmp/simrun-scratch`) and `--grace-s` the seconds a worker has to stop after SIGTERM (60). The command reads the run and the manifests of the task types from the service (`GET /runs/{id}`, `GET /task-types/manifests`); a run without an image, e.g. one of the local service, is refused, since every step names its image. The settings of every task are in `<task dir>/settings.json` of the store, which the workflow does not carry.
+
 ### cancel, cleanup and usage
 
 ```bash
@@ -123,11 +133,11 @@ simrun usage
 simrun serve --local                  # the local service of the current directory
 simrun serve --local --idle-exit 1800 # exits after 30 min without a request and without a live run
 simrun serve --local --stop           # stops the local service of the current directory, cancelling its runs
-simrun serve --port 8000              # the service of SIMRUN_CONFIG, as uvicorn --factory simrun.service.app:serve
+simrun serve --port 8000              # the service of a cluster of SIMRUN_CONFIG, simrun-serve
 ```
 
-`serve --local` runs the service of the current directory with the local backend, which runs the tasks as processes on this machine: its store is `.simrun/store/`, its scratch `.simrun/scratch/`, its index `.simrun/simrun.sqlite` and its tokens `.simrun/tokens.yaml` (with a `.gitignore` of everything, so none of it lands in git), it listens on `127.0.0.1` only, on a free port unless `--port` names one, and serves the [web app](web-app.md) at `/ui/`. It prints `simrun at http://127.0.0.1:<port>/ui/ (token in .simrun/service.json)`; `.simrun/service.json` (mode 0600) holds the pid, the port, the token, the URL, a random instance of this start and the environment of the service (its python, its simrun version, a hash of the task types it found, whether it runs in the background) while it runs; a client sends the token only to a server which answers that instance at `/local/instance`. Ctrl-C, SIGTERM or SIGHUP (the terminal closed) cancels the runs and waits for their processes, printing what it waits for, so no process of a run outlives a graceful stop; a service which starts after one which was killed (SIGKILL, out of memory) kills the processes that one left running. `--stop` stops the service of the current directory the same way and waits for its end. One service runs per directory; a second one is refused with exit code 3. A command which needs the local service starts it in the background when none runs (`simrun-local serve --idle-exit 1800`, with `SIMRUN_LOCAL_SERVICE=python` `python -m simrun serve --local --idle-exit 1800`, its output in `.simrun/service.log`); a service in the background which runs with another environment than the command is restarted when it has no live run and no open request, else the command warns and uses it. The service is the Rust one, `simrun-local` of the wheel `simrun-bin` (or of the directory `SIMRUN_HARNESS_BIN`), which `serve --local` runs in its own process and a command starts in the background; `SIMRUN_LOCAL_SERVICE=python` runs the python one, see [The Rust service](local.md#the-rust-service).
+`serve --local` runs the service of the current directory with the local backend, which runs the tasks as processes on this machine: its store is `.simrun/store/`, its scratch `.simrun/scratch/`, its index `.simrun/simrun.sqlite` and its tokens `.simrun/tokens.yaml` (with a `.gitignore` of everything, so none of it lands in git), it listens on `127.0.0.1` only, on a free port unless `--port` names one, and serves the [web app](web-app.md) at `/ui/`. It prints `simrun at http://127.0.0.1:<port>/ui/ (token in .simrun/service.json)`; `.simrun/service.json` (mode 0600) holds the pid, the port, the token, the URL, a random instance of this start and the environment of the service (its python, its simrun version, a hash of the task types it found, whether it runs in the background) while it runs; a client sends the token only to a server which answers that instance at `/local/instance`. Ctrl-C, SIGTERM or SIGHUP (the terminal closed) cancels the runs and waits for their processes, printing what it waits for, so no process of a run outlives a graceful stop; a service which starts after one which was killed (SIGKILL, out of memory) kills the processes that one left running. `--stop` stops the service of the current directory the same way and waits for its end. One service runs per directory; a second one is refused with exit code 3. A command which needs the local service starts it in the background when none runs (`simrun-local serve --idle-exit 1800`, its output in `.simrun/service.log`); a service in the background which runs with another environment than the command is restarted when it has no live run and no open request, else the command warns and uses it. The service is `simrun-local` beside the binary `simrun` (or in the directory `SIMRUN_HARNESS_BIN`), which `serve --local` runs in its own process and a command starts in the background, see [The service](local.md#the-service). `serve` without `--local` runs `simrun-serve`, the service of a cluster with the settings of `SIMRUN_CONFIG` (see [Service](service.md)), with the python of the plugins.
 
-## The Rust command line
+## The command line and its python
 
-The command line is the Rust one, `simrun-cli` of the wheel `simrun-bin` (the crates `simrun-client` and `simrun-cli`), which the console script `simrun` runs when the binaries are installed; without them (an environment synced with `--no-install-package simrun-bin`, a platform without the wheel) and with `SIMRUN_CLI=python` it runs the python one, and `python -m simrun` is always the python one. `SIMRUN_CLI=rust` or `SIMRUN_HARNESS_BIN` without the binary is refused. Both have the same commands, options, output and exit codes: `--json` prints the same bytes, the tables and lines are rich's at the width of the terminal (`COLUMNS`), and a snapshot, uploaded or written into a store mounted here, has the name, the files, the manifest, the patch and the provenance of the one of the python client, so runs and the links between snapshots do not depend on the client. The Rust one plans the tasks of the types installed here with their plans: a python type through `python -m simrun.unit_serve <type>` of the python of the console script (`SIMRUN_PYTHON`, else the one beside the binary), in the working tree of the model, any other implementation through its carrier. `serve` without `--local` runs the python service of `SIMRUN_CONFIG`.
+The command line is the binary `simrun` of the wheel (the crates `simrun-client` and `simrun-cli`). Its output is the one of the python command line of simrun 0.5: `--json` prints the same bytes, the tables and lines are rich's at the width of the terminal (`COLUMNS`), and a snapshot, uploaded or written into a store mounted here, has the same name, files, manifest, patch and provenance, so runs and the links between snapshots do not depend on the version of the client. It plans the tasks of the types installed here with their plans before a submission: a python type through `python -m simrun.unit_serve <type>` in the working tree of the model, with the python of the plugins (`SIMRUN_PYTHON`, else the one beside the binary, else `python3` of `PATH`, see [Installation](installation.md#the-python-of-the-plugins)), any other implementation through its carrier.

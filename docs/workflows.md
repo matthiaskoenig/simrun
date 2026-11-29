@@ -1,6 +1,6 @@
 # Workflows
 
-A workflow is a YAML file of tasks, usually kept in the repository of a project, such as `pkdb_models/caffeine_pbpk/workflows/fit.yaml`. People and agents submit the same files; a single fit is a workflow of one task. The model is `simrun.workflow.Workflow`.
+A workflow is a YAML file of tasks, usually kept in the repository of a project, such as `pkdb_models/caffeine_pbpk/workflows/fit.yaml`. People and agents submit the same files; a single fit is a workflow of one task. The model is `simrun_core::workflow` (the validation of `/validate`, the same in the service, the command line and the web app).
 
 ## A complete example
 

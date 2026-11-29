@@ -1,20 +1,16 @@
 # Service
 
-The service is the API (FastAPI) which the command line, the MCP server and scripts call, and the controller behind it, which runs the submissions in the background and follows the workflows of the runs. It runs in the cluster as the Deployment `simrun` of `deploy/cluster/simrun.yaml`:
-
-```bash
-SIMRUN_CONFIG=/etc/simrun/settings.yaml uvicorn --factory simrun.service.app:serve --host 0.0.0.0 --port 8000 --timeout-graceful-shutdown 5
-```
-
-## The Rust service
-
-The service has a second implementation in Rust, `simrun-serve` of the wheel `simrun-bin` (`crates/simrun-service`, `crates/simrun-backend-argo`): the same API, settings, tokens, records, index and resources, so either service takes up the runs of the other. It reads the settings of `SIMRUN_CONFIG`, runs the python task types of the plugins of its `--python` (their units counted and their settings validated by the JSON Schema of their manifests, as the [local service](local.md#the-rust-service) does) and talks to the cluster with kube-rs (the service account of the pod, else `KUBECONFIG`):
+The service is the HTTP API which the command line, the MCP server, the web app and scripts call, and the controller behind it, which runs the submissions in the background and follows the workflows of the runs. It is the binary `simrun-serve` of the wheel (`crates/simrun-service`, `crates/simrun-backend-argo`) and runs in the cluster as the Deployment `simrun` of `deploy/cluster/simrun.yaml`, the command of its image:
 
 ```bash
 SIMRUN_CONFIG=/etc/simrun/settings.yaml simrun-serve --host 0.0.0.0 --port 8000 --python /opt/venv/bin/python
 ```
 
-The setting `backend` names the Argo backend (`simrun.service.argo_backend:backend`, the default), the local one (`simrun.service.local_backend:backend`) or the one in memory of the tests (`simrun.testing:FakeBackend`); another callable is refused. The image of the service runs the python service unless `SIMRUN_SERVICE=rust` is set in its environment; the python service stays the default until the Rust one has run on the cluster for a week (task 6.9 of the plan). The k3d tests run against either (`SIMRUN_K3D_SERVICE=rust`, see [Testing](testing.md)).
+`simrun serve` (without `--local`) runs it as well. It reads the settings of `SIMRUN_CONFIG`, runs the python task types of the plugins of its `--python` (their units counted by `python -m simrun.unit_serve` and their settings validated by the JSON Schema of their manifests, as the [local service](local.md#the-service) does) and talks to the cluster with kube-rs (the service account of the pod, else `KUBECONFIG`). The setting `backend` names the backend: `argo` (Argo Workflows, Kueue and BuildKit, the default), `local` (the processes of this machine) or `fake` (one in memory, which the test of the image of the service uses); the python names of simrun 0.5 (`simrun.service.argo_backend:backend`, `simrun.service.local_backend:backend`, `simrun.testing:FakeBackend`) are read as these, another name is refused.
+
+## The python service of simrun 0.5
+
+Up to simrun 0.5 the service of a cluster was a python service (FastAPI); since 0.6 it is `simrun-serve`, and the python service is retired. Both have the same API, settings, tokens, records, index and learned resources, so either takes up the runs of the other on one store. A cluster which needs the python service again runs the image and the manifests of the tag 0.5.0 (`deploy/cluster` and `deploy/service/Dockerfile` of 0.5.0, the image `simrun-service:0.5.0` with `SIMRUN_SERVICE=python`, and the settings of 0.5.0, which name the wheel `simrun-bin` beside the one of simrun) on the same store, see [Cluster deployment](deployment.md). The fallback is kept for the release 0.6, until the service of Rust has run on the cluster for a week.
 
 ## Authentication
 
@@ -56,11 +52,11 @@ The identity of the token is recorded with the run and decides its priority: the
 | `GET /usage` | the bytes of the store per group and run |
 | `POST /compare` | the provenance and the summaries of the tasks of runs side by side |
 
-`simrun.client.Client` is the python client of these endpoints, which the command line and the MCP server use.
+`crates/simrun-client` is the client of these endpoints, which the command line and the MCP server use. The document of the API is `frontend/src/api/openapi.json`, from which the web app is typed (`npm run types`); the contract tests of the service (`crates/simrun-service/tests/contract.rs`) check its routes against the paths and methods of the document and its answers against the schemas, so a change of the API changes the document with it, by hand.
 
 ## Settings
 
-The service reads a YAML file named by `SIMRUN_CONFIG`, a `simrun.service.app.ServiceSettings`:
+The service reads a YAML file named by `SIMRUN_CONFIG`:
 
 | setting | meaning |
 | --- | --- |
@@ -68,19 +64,20 @@ The service reads a YAML file named by `SIMRUN_CONFIG`, a `simrun.service.app.Se
 | `db` | the SQLite file of the learned resources and the index of the runs, on a local volume |
 | `tokens` | the YAML file of the tokens, see above |
 | `owner` | the person who owns the cluster: their runs and their agents' get the top priority |
-| `cluster` | the cluster, a `ClusterConfig`, see below |
+| `cluster` | the cluster, see below |
 | `poll_s` | seconds between two reconciliations of the controller when no change of a workflow woke it before (5) |
 | `events_poll_s` | seconds between two checks of an event stream (0.5) |
 | `events_max_s` | seconds after which an event stream ends and the client connects again (300) |
 | `default_image` | the image of a run whose model has no `pyproject.toml` |
-| `simrun_wheel` | the simrun wheel the images of the environments install |
+| `simrun_wheel` | the wheel simrun (the harness of the pods and the python package of the plugins) the images of the environments install |
+| `harness_image` | the image of the registry with the wheel in `/opt/simrun/` (the image of the service), which a build of an image of an environment copies it from |
 | `python` | the python of the images of the environments (3.14) |
-| `build_constraints` | the pinned versions of the build backends, `src/simrun/build_constraints.txt` by default |
-| `backend` | `module:callable` of the backend, `simrun.service.argo_backend:backend` |
+| `build_constraints` | the pinned versions of the build backends, `crates/simrun-service/data/build_constraints.txt` (built into the service) by default |
+| `backend` | the backend, `argo` (the default), `local` or `fake` |
 | `max_upload_bytes` | the largest body of an upload of a snapshot (2 GiB); the upload is spooled to the temporary directory of the service (`TMPDIR`, else `/tmp`) before it is checked, so that directory must hold this much for every concurrent upload |
-| `web` | the directory of the built [web app](web-app.md), served at `/ui/` without a token; by default the one of the installation (`simrun/web` of the package, else `frontend/dist` of a checkout), `null` for no `/ui/` |
+| `web` | the directory of the built [web app](web-app.md), served at `/ui/` without a token; `/opt/simrun/web` in the image of the service, `null` for no `/ui/` |
 
-`cluster`, a `simrun.config.ClusterConfig`:
+`cluster`, the configuration of the cluster:
 
 | setting | meaning |
 | --- | --- |
@@ -100,7 +97,7 @@ The service reads a YAML file named by `SIMRUN_CONFIG`, a `simrun.service.app.Se
 | `ttl_after_finished_s` | the seconds a finished workflow is kept (86400) |
 | `pod_start_s` | about the seconds from the creation of a pod to its first unit; a split task gets a further pod only while every pod has at least this much work (10), see [Split modes](concepts.md#split-modes) |
 
-To raise a pin of the build backends, edit `build_constraints.txt` (or point `build_constraints` at a file of your own) and redeploy the service; the images of the models which use the backend are built again.
+To raise a pin of the build backends, point `build_constraints` at a file of your own (or edit `crates/simrun-service/data/build_constraints.txt` for a release) and redeploy the service; the images of the models which use the backend are built again.
 
 ## Environment variables
 
@@ -109,11 +106,11 @@ To raise a pin of the build backends, edit `build_constraints.txt` (or point `bu
 | `SIMRUN_URL` | command line, MCP server | the address of the service |
 | `SIMRUN_TOKEN` | command line, MCP server | the token of the person or the agent |
 | `SIMRUN_STORE` | command line, MCP server | optional: the run store as mounted on the machine of the client, which then writes the snapshots itself instead of uploading them |
-| `SIMRUN_CONFIG` | service | the YAML file of the `ServiceSettings` |
+| `SIMRUN_CONFIG` | service | the YAML file of the settings |
+| `SIMRUN_PYTHON` | command line, MCP server, services, harness | the python of the python task types, see [Installation](installation.md#the-python-of-the-plugins) |
 | `KUBECONFIG` | service | the cluster outside of a pod; in the pod the service account |
-| `SIMRUN_TASK_DIR`, `SIMRUN_TASK_TYPE`, `SIMRUN_INPUTS`, `SIMRUN_STAGE`, `SIMRUN_EDITABLE`, `SIMRUN_SCRATCH`, `SIMRUN_PROVENANCE`, `SIMRUN_MEMORY_BASE_GB`, `SIMRUN_MEMORY_PER_WORKER_GB`, `SIMRUN_WORKER`, `SIMRUN_ROLE`, `SIMRUN_ATTEMPT`, `SIMRUN_STALE_S`, `SIMRUN_MERGE`, `SIMRUN_NODE`, `SIMRUN_CORES`, `SIMRUN_MEMORY_LIMIT_GB` | pods | the environment of the harness of a pod, set by the workflow, see `simrun.podspec` and `simrun.worker`; `SIMRUN_CORES` caps the cores of a worker and `SIMRUN_MEMORY_LIMIT_GB` is its memory limit without one of its cgroup (the local backend sets both, a pod has the quota and the limit of its cgroup) |
-| `SIMRUN_SERVICE` | the image of the service | `rust` runs `simrun-serve`, `python` (the default) uvicorn |
-| `SIMRUN_K3D`, `SIMRUN_K3D_KEEP`, `SIMRUN_K3D_SERVICE` | tests | run the tests on the k3d cluster, keep it, and against the Rust service (`rust`) or the python one, see [Testing](testing.md) |
+| `SIMRUN_TASK_DIR`, `SIMRUN_TASK_TYPE`, `SIMRUN_INPUTS`, `SIMRUN_STAGE`, `SIMRUN_EDITABLE`, `SIMRUN_SCRATCH`, `SIMRUN_PROVENANCE`, `SIMRUN_MEMORY_BASE_GB`, `SIMRUN_MEMORY_PER_WORKER_GB`, `SIMRUN_WORKER`, `SIMRUN_ROLE`, `SIMRUN_ATTEMPT`, `SIMRUN_STALE_S`, `SIMRUN_MERGE`, `SIMRUN_NODE`, `SIMRUN_CORES`, `SIMRUN_MEMORY_LIMIT_GB` | pods | the environment of the harness of a pod, set by the workflow (`simrun_core::podspec`), see [Unit ABI](unit-abi.md); `SIMRUN_CORES` caps the cores of a worker and `SIMRUN_MEMORY_LIMIT_GB` is its memory limit without one of its cgroup (the local backend sets both, a pod has the quota and the limit of its cgroup) |
+| `SIMRUN_K3D`, `SIMRUN_K3D_KEEP`, `SIMRUN_K3D_CLUSTER`, `SIMRUN_WHEEL` | tests | run the tests on the k3d cluster, keep it, the name of the cluster, a wheel built before, see [Testing](testing.md) |
 
 ## Submissions in the background
 

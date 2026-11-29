@@ -1,3 +1,0 @@
-# argo
-
-::: simrun.argo

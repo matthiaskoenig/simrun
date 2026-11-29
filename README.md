@@ -41,7 +41,7 @@ If you have any questions or issues please [open an issue](https://github.com/ma
 pip install simrun
 ```
 
-`simrun` needs python 3.14 or newer and runs on Linux, see [Installation](https://matthiaskoenig.github.io/simrun/installation/).
+The package is the wheel of the binaries of simrun (the command line `simrun`, the MCP server `simrun-mcp`, the services and the harness of the pods, written in Rust) with the python package with which python task types are written. It needs python 3.14 or newer and runs on Linux; Windows is not supported (use WSL 2), see [Installation](https://matthiaskoenig.github.io/simrun/installation/).
 
 The core of simrun for web pages, the validation and the estimate of a workflow compiled to WebAssembly and the browser backend which runs a workflow of WebAssembly units in web workers, is the npm package `simrun-core`, see [the package simrun-core](https://matthiaskoenig.github.io/simrun/web-app/#the-package-simrun-core):
 

@@ -31,6 +31,7 @@ classifiers = [
 	"Environment :: Console",
 	"Intended Audience :: Science/Research",
 	"Intended Audience :: System Administrators",
+	"Operating System :: MacOS",
 	"Operating System :: POSIX :: Linux",
 	"Programming Language :: Python :: 3.14",
 	"Programming Language :: Python :: 3.15",

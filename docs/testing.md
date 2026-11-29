@@ -1,45 +1,47 @@
 # Testing
 
-The tests are written with pytest and live in `tests/`. Most of them are unit tests, which run anywhere; the tests in `tests/cluster` run on a k3d cluster and are deselected by default (`-m 'not cluster'` of the `addopts` of `pyproject.toml`).
+simrun is tested in two languages. The Rust workspace (`crates/`) has the tests of every component, the integration tests of the binaries (`crates/simrun/tests/`) and the contract and parity tests against the fixtures of the python implementation of simrun 0.5; the python tests in `tests/` test the python package of the plugins and the deployment, and the tests in `tests/cluster` run on a k3d cluster and are deselected by default (`-m 'not cluster'` of the `addopts` of `pyproject.toml`).
 
-The [local mode](local.md) needs no cluster: `simrun submit examples/squares.yaml --local` runs a workflow on this machine, and its tests (`tests/test_local.py`, `tests/test_cli_local.py`) are part of the unit tests.
-
-## Unit tests
+## Rust tests
 
 ```bash
-pytest                                         # the unit tests, in parallel with pytest-xdist
+cargo nextest run --workspace                  # or cargo test --workspace
+cargo test --workspace --doc                   # the doc tests
+cargo nextest run -p simrun-backend-local      # the tests of one crate
+```
+
+The tests of the service run the API with a backend in memory (`simrun_service::testing::FakeBackend`) which the test advances, so the controller, the submissions and the index are tested without a cluster; the tests of the environments and the snapshots call `uv` and `git`, the tests of the harness build the example unit module for `wasm32-wasip1`, and a test of a python plugin (the local backend running the python implementation of `demo.squares` through `simrun.unit_serve`) needs the environment of the checkout (`.venv`, see [Development](development.md#setup-development-environment)) and says so without it. The [local mode](local.md) needs no cluster: `simrun submit examples/squares.yaml --local` runs a workflow on this machine, as the job `wheels` of continuous integration does with every built wheel.
+
+The fixtures in `crates/*/tests/data/` are what the python implementation of simrun 0.5 answered on the corpus of the parity tests (`parity/*.json`), the exchanges of its service (`exchanges/`), the outputs of its command line (`output.json`) and the manifests of its plugins; they were written by its scripts (`scripts/rust_parity.py`, `scripts/exchanges.py`), which retired with it. A change of the behaviour changes its fixture by hand, in the same commit as the code.
+
+## Python tests
+
+```bash
+pytest                                         # the tests of the python package, in parallel with pytest-xdist
 pytest -n 0                                    # in one process, e.g. for --pdb
-pytest tests/test_ledger.py                    # a single module
-pytest tests/test_ledger.py::test_claim_order  # a single test
-tox r -e py3.15                                # on one python in a fresh environment
+pytest tests/test_unit_serve.py                # a single module
+tox r -e py3.15                                # on one python in a fresh environment, against the wheel
 tox run-parallel                               # on every supported python
 ```
 
-The tests of the service run the API with an in-memory backend (`simrun.testing.FakeBackend`) which the test advances, so the controller, the submissions and the index are tested without a cluster; the tests of the environments and the snapshots call `uv` and `git`, the tests of the CWL export run `cwltool` with both harnesses (the Rust one when its binaries are installed, the python one always). Continuous integration runs them on python 3.14 and 3.15 on Linux.
+They check the plugin interface (`simrun.plugins`), the manifests of the python types and that the binaries embed the ones of the built-in types (`tests/test_manifest.py`), the process of the unit ABI (`tests/test_unit_serve.py`), the deployment and the versions. Continuous integration runs them on python 3.14 and 3.15 against the wheel of the job `wheels`.
 
 ## Tests on a k3d cluster { #tests-on-a-k3d-cluster }
 
 ```bash
 SIMRUN_K3D=1 uv run pytest -m cluster tests/cluster
 SIMRUN_K3D=1 SIMRUN_K3D_KEEP=1 uv run pytest -m cluster tests/cluster  # keep the cluster
-SIMRUN_K3D=1 SIMRUN_K3D_SERVICE=rust uv run pytest -m cluster tests/cluster  # against the Rust service
 ```
 
-They need docker, node 24 (the web app of the image of the service), the Rust toolchain of `rust-toolchain.toml` (the wheel `simrun-bin` of the images, built with maturin and zig, `uvx` downloads them; `SIMRUN_BIN_WHEEL` names a wheel built before), about 20 GiB of free disk and the network (the images of k3s, Kueue, Argo, BuildKit, `python:3.14-slim-trixie` and the uv base image). The session downloads k3d and kubectl into `.tools/bin`, creates the k3d cluster `simrun-test` (one server with the infrastructure; three agents of 6 GiB labelled `simrun/worker=true`) with the registry `k3d-simrun-registry:5000` (`localhost:5000` from the host), writes its kubeconfig to `.tools/kubeconfig` (the contexts of the user are not touched), applies `deploy/k3d`, builds the image of the runs without sources from the working tree (`tests/cluster/Dockerfile`: the wheels of simrun and of its Rust binaries, so the pods run the Rust harness) and pushes it, and copies the base image of the images of environments (`ClusterConfig.base_image`, from `ghcr.io/astral-sh/uv`) into the registry with its digest.
+They need docker, node 24 (the web app of the image of the service), the Rust toolchain of `rust-toolchain.toml` (the wheel simrun of the images and of the service, built with maturin and zig, `uvx` downloads them; `SIMRUN_WHEEL` names a wheel built before), the python package of simrun installed in the environment of the tests (the wheel, or `uv sync` of the checkout), about 20 GiB of free disk and the network (the images of k3s, Kueue, Argo, BuildKit, `python:3.14-slim-trixie` and the uv base image). The session downloads k3d and kubectl into `.tools/bin`, creates the k3d cluster `simrun-test` (one server with the infrastructure; three agents of 6 GiB labelled `simrun/worker=true`) with the registry `k3d-simrun-registry:5000` (`localhost:5000` from the host), writes its kubeconfig to `.tools/kubeconfig` (the contexts of the user are not touched), applies `deploy/k3d`, builds the image of the runs without sources from the working tree (`tests/cluster/Dockerfile`: the wheel simrun, so the pods run its harness) and pushes it, and copies the base image of the images of environments (`base_image` of the cluster configuration, from `ghcr.io/astral-sh/uv`) into the registry with its digest.
 
-Each test runs the service in its process with an `ArgoBackend` and the store `.tools/k3d/store`, which k3d mounts into every node. With `SIMRUN_K3D_SERVICE=rust` the same tests run against the Rust service instead: `simrun-serve` of the binaries (`SIMRUN_HARNESS_BIN` or the installed wheel) as a process of its own with the settings of the test in a file, the kubeconfig of the cluster and the python of the tests for the python task types (the types a test gives are found by it as an installed plugin, a distribution of their entry points on its `PYTHONPATH`); what a test asks the backend itself (the capacity of the nodes, a build) it asks a python `ArgoBackend` of the cluster then. The job `cluster` of continuous integration runs both, `cluster (python)` and `cluster (rust)`.
-
-| `SIMRUN_K3D_SERVICE` | the service of the tests |
-| --- | --- |
-| `python` (default) | the python service in the process of the tests (FastAPI `TestClient`) |
-| `rust` | the Rust service `simrun-serve`, and in `test_service_image.py` the image with `SIMRUN_SERVICE=rust` |
-
+Each test runs the service, `simrun-serve` of the wheel of the session (or of the directory `SIMRUN_HARNESS_BIN`), as a process on the host with the settings of the test in a file, the kubeconfig of the cluster, the store `.tools/k3d/store`, which k3d mounts into every node, and the python of the tests for the python task types (the types a test gives are found by it as an installed plugin, a distribution of their entry points on its `PYTHONPATH`). The tests talk to it over HTTP, a submission with sources goes through the command line `simrun` of the wheel, and what a test asks of the cluster itself (the pods, the events, the nodes) it asks the API of Kubernetes.
 
 | module | what it checks |
 | --- | --- |
-| `test_cluster.py` | the central assumptions of the design: a run end to end (on the Rust harness of the image), the python harness of `harness: python`, the take-back of extra workers by a run of the same priority, the owner preempting an agent, the retry after a kill for memory, a reservation, a lost worker and the build of an image |
-| `test_sources.py` | the path of a model with sources end to end: a model repository (hatchling, `uv.lock`) with task types of its own and a library (setuptools, a dependency, an uncommitted change) are snapshotted, the service resolves their environment and builds its image with BuildKit, the pods install the read-only snapshots, a split and an unsplit task run, and the merged result, the report and the learned resources are checked |
-| `test_capacity.py` | a DaemonSet with requests on the agents, and the nodes planned without them |
+| `test_cluster.py` | the central assumptions of the design: a run end to end (on the harness of the image), the take-back of extra workers by a run of the same priority, the owner preempting an agent, the retry after a kill for memory, a reservation and a lost worker |
+| `test_sources.py` | the path of a model with sources end to end: a model repository (hatchling, `uv.lock`) with task types of its own and a library (setuptools, a dependency, an uncommitted change) are snapshotted by `simrun submit --source`, the service resolves their environment and builds its image with BuildKit, the pods install the read-only snapshots, a split and an unsplit task run, and the merged result, the report and the learned resources are checked |
+| `test_capacity.py` | a DaemonSet with requests on the agents, and the nodes planned without them (`GET /servers`) |
 | `test_service_image.py` | the image of the service, built from `deploy/service/Dockerfile` with a plugin and the web app built in `frontend/`, serving the API and the app at `/ui/` |
 
 At the end the cluster, the registry, the store and the images are deleted (the files the pods of an environment wrote as root are given back to the user first), unless `SIMRUN_K3D_KEEP=1`; a kept cluster is used by the next session. The tests run in one worker of pytest-xdist, which shares the nodes, and take about nine minutes on a created cluster.
@@ -49,7 +51,7 @@ At the end the cluster, the registry, the store and the images are deleted (the 
 The k3d cluster of the cluster tests also serves as a local test system: the service runs on the host against it, and runs are submitted with the command line or the MCP server as on the real cluster. It needs docker, about 20 GiB of free disk and the network, like the tests.
 
 ```bash
-uv sync --extra dev
+MATURIN_PEP517_ARGS="--profile dev" uv sync --extra dev
 uv run python tests/cluster/local.py up      # about two minutes, reuses a cluster which exists
 ```
 
@@ -58,7 +60,7 @@ uv run python tests/cluster/local.py up      # about two minutes, reuses a clust
 ```bash
 export KUBECONFIG=$PWD/.tools/kubeconfig
 export SIMRUN_CONFIG=$PWD/.tools/k3d/local/settings.yaml
-uv run uvicorn --factory simrun.service.app:serve --port 8000 --timeout-graceful-shutdown 5
+uv run simrun serve --port 8000
 ```
 
 and submit from another, e.g. the workflow `examples/squares.yaml` of [A first run](index.md#a-first-run):
@@ -101,11 +103,11 @@ The smoke workflows run the analyses of sbmlsim and pkdb_models through simrun, 
 ```bash
 uv run python tests/smoke/run.py                       # --local, on this machine (about 5 minutes)
 uv run python tests/smoke/run.py --k3d                 # on the local test system, after `tests/cluster/local.py up`
-uv run python tests/smoke/run.py --k3d --cluster-service rust   # there with the Rust service (simrun-serve)
+uv run python tests/smoke/run.py --harness-bin target/debug  # with the binaries of cargo
 uv run python tests/smoke/run.py --only sbmlsim --sbmlsim ../sbmlsim --pkdb-models ../pkdb_models
 ```
 
-`run.py` installs this checkout of simrun (with the wheel `simrun-bin` built from `crates/simrun-bin`) and the two checkouts editable into an environment of its own, `.tools/smoke/venv`, so the client plans with the plugin of sbmlsim and the service knows its task types. The harness and the local service are the Rust ones, the defaults; `--harness python --service python` runs the fallback, and on k3d `--harness` is the `harness` of the cluster configuration of the service. Locally it uses the local service of `.tools/smoke/local` and stops it at the end; with `--k3d` it runs a service of that environment against the local test system on a free port, and the first run of each workflow builds the image of its environment. `--local --k3d` runs both, one after the other. After every run it prints the timeline of the run (`tests/smoke/timeline.py`, also on its own for any run of a store) and the load of the machine, which other work on it changes:
+`run.py` installs this checkout of simrun (the wheel simrun, built by maturin) and the two checkouts editable into an environment of its own, `.tools/smoke/venv`, so the client plans with the plugin of sbmlsim and the service knows its task types; `--harness-bin` runs the binaries of a directory instead (`SIMRUN_HARNESS_BIN`). Locally it uses the local service of `.tools/smoke/local` and stops it at the end; with `--k3d` it runs `simrun-serve` of that environment against the local test system on a free port, and the first run of each workflow builds the image of its environment. `--local --k3d` runs both, one after the other. After every run it prints the timeline of the run (`tests/smoke/timeline.py`, also on its own for any run of a store) and the load of the machine, which other work on it changes:
 
 ```
 smoke-pkdb-models 20261108-235754-cc7e82 succeeded in 263 s

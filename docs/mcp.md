@@ -12,7 +12,7 @@ claude mcp add simrun --env SIMRUN_URL=http://simrun.cluster.internal \
     -- uv run --project ~/git/simrun simrun-mcp
 ```
 
-or with an installed package, `-- simrun-mcp`. The server is the Rust one, `simrun-mcp-server` of the wheel `simrun-bin` (the crate `simrun-mcp`), which the console script `simrun-mcp` runs when the binaries are installed, the python one (FastMCP) without them and with `SIMRUN_CLI=python`: the same tools, listed alike, the same answers and refusals. The token of an agent names its owner in the tokens file of the service; the runs of the agents of the owner of the cluster get the priority `owner`, the runs of other agents `agent`, see [Priorities and preemption](concepts.md#priorities-and-preemption).
+or with an installed package, `-- simrun-mcp`. The server is the binary `simrun-mcp` of the wheel (the crate `simrun-mcp`), with the tools and the answers of the FastMCP server of simrun 0.5. Without `SIMRUN_URL` it exits at its start with the message which variable is missing. It plans the tasks of python types with the python of the plugins as the command line does ([Installation](installation.md#the-python-of-the-plugins)). The token of an agent names its owner in the tokens file of the service; the runs of the agents of the owner of the cluster get the priority `owner`, the runs of other agents `agent`, see [Priorities and preemption](concepts.md#priorities-and-preemption).
 
 ## The tools
 

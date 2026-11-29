@@ -5,7 +5,7 @@ This page explains how `simrun` turns a submitted workflow into pods on the clus
 ```text
   people (CLI)          agents (MCP)              dev server (working trees, /mnt/cluster)
         \                    |                              |
-         +-------> simrun service (FastAPI) <---------------+  snapshots of the working trees
+         +-------> simrun service (simrun-serve) <----------+  snapshots of the working trees
                        |            |
      learned resources |            | submit, follow
                        |            v

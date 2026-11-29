@@ -9,8 +9,10 @@ the [llms.txt convention](https://llmstxt.org/) into the built site:
 - a markdown copy of every page next to its html, so that the links resolve.
 
 The pages of the API reference only contain a mkdocstrings directive
-(`::: simrun.ledger`), their markdown is generated from the docstrings of the
-module with `inspect`, i.e., the same source the html is rendered from.
+(`::: simrun.plugins`), their markdown is generated from the docstrings of the
+module with `inspect`, i.e., the same source the html is rendered from. The
+modules are imported from `src/`, so the script needs the dependencies of the
+python package (pydantic) but not the built wheel, as mkdocstrings reads `src/`.
 
 Run it after `zensical build`:
 
@@ -23,6 +25,7 @@ uv run python scripts/llms_txt.py
 import importlib
 import inspect
 import re
+import sys
 import tomllib
 from pathlib import Path
 from types import ModuleType
@@ -32,6 +35,8 @@ REPO_DIR: Path = Path(__file__).parent.parent
 DOCS_DIR: Path = REPO_DIR / "docs"
 SITE_DIR: Path = REPO_DIR / "site"
 CONFIG_PATH: Path = REPO_DIR / "zensical.toml"
+# the python package of the plugins, imported from the sources (see the docstring)
+sys.path.insert(0, str(REPO_DIR / "src"))
 
 DIRECTIVE = re.compile(r"^:::\s+(?P<module>[\w.]+)\s*$", re.MULTILINE)
 # a snippet of pymdownx.snippets, a file relative to the repository
@@ -146,7 +151,7 @@ def api_markdown(module_name: str) -> str:
     """Render the API of a module as markdown.
 
     Args:
-        module_name: name of the module, e.g., `simrun.ledger`.
+        module_name: name of the module, e.g., `simrun.plugins`.
 
     Returns:
         The module docstring followed by the public classes and functions with
