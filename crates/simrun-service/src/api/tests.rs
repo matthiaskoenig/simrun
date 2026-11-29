@@ -901,3 +901,457 @@ async fn the_web_app_is_served_without_a_token() {
         StatusCode::NOT_FOUND
     );
 }
+
+// the browser backend: the backends, the modules of the task types, the import
+
+const RUN: &str = "20261129-100000-abc123";
+
+impl Fixture {
+    async fn send(&self, path: &str, body: Vec<u8>, content_type: &str, token: &str) -> Answer {
+        let request = Request::builder()
+            .method("POST")
+            .uri(path)
+            .header("authorization", format!("Bearer {token}"))
+            .header("content-type", content_type)
+            .body(Body::from(body))
+            .unwrap();
+        let response = self.app.clone().oneshot(request).await.unwrap();
+        let status = response.status();
+        let bytes = axum::body::to_bytes(response.into_body(), usize::MAX)
+            .await
+            .unwrap()
+            .to_vec();
+        Answer {
+            status,
+            bytes,
+            content_type: String::new(),
+        }
+    }
+
+    async fn import(&self, archive: Vec<u8>) -> Answer {
+        self.send("/runs/import", archive, "application/x-tar", MK)
+            .await
+    }
+
+    fn runs_dir(&self) -> std::path::PathBuf {
+        self.dir.path().join("store/runs")
+    }
+}
+
+/// The files of a run of `demo.squares` of three units as the browser writes
+/// it, `simrun.testing.browser_run_files`.
+fn browser_run(run_id: &str) -> Vec<(String, Vec<u8>)> {
+    let shape = json!({"cores": 1, "memory_gb": 1, "processes": 1, "per_worker_gb": 0.5,
+        "retry_memory_gb": 1, "retry_per_worker_gb": 0.5, "scratch_gb": 0, "gpus": 0});
+    let record = json!({
+        "id": run_id, "submitted_by": "browser", "owner": "browser", "agent": null,
+        "priority": "standard", "group": "browser", "workflow": squares(3), "sources": [],
+        "image": null, "reserve": null, "state": "succeeded", "tasks": {"squares": "done"},
+        "plans": {"squares": {"task_id": "squares", "pods": 1, "shape": shape,
+            "base_priority": "simrun-standard", "extra_priority": "simrun-standard",
+            "units": 3, "coordinator_merges": true}},
+        "backend_name": "browser-1", "created": "2026-11-29T10:00:00Z",
+        "finished": "2026-11-29T10:00:02Z", "message": null, "pending_logs": true,
+        "unknown": 1,
+    });
+    let task = "tasks/squares";
+    let mut files = vec![
+        ("run.json".to_owned(), record.to_string().into_bytes()),
+        (format!("{task}/settings.json"), b"{\"n\": 3}".to_vec()),
+        (format!("{task}/provenance.json"), b"[]".to_vec()),
+    ];
+    for i in 0..3 {
+        files.push((
+            format!("{task}/out/squares/{i}.json"),
+            json!({"i": i, "square": i * i}).to_string().into_bytes(),
+        ));
+    }
+    files.push((
+        format!("{task}/out/summary.json"),
+        b"{\"sum\": 5, \"n\": 3}".to_vec(),
+    ));
+    files.push((format!("{task}/units/size"), b"3".to_vec()));
+    for i in 0..3 {
+        files.push((format!("{task}/units/done/{i}"), Vec::new()));
+    }
+    let report = json!({"worker": "squares-w0", "node": "browser", "processes": 1,
+        "units_done": [0, 1, 2], "seconds": 0.5, "unit_seconds": 0.25});
+    files.push((
+        format!("{task}/workers/squares-w0-0.json"),
+        report.to_string().into_bytes(),
+    ));
+    let index =
+        json!([{"node": "squares-w0", "pod": "browser-squares-w0-0", "file": "squares-w0-0.log"}]);
+    files.push((
+        format!("{task}/logs/index.json"),
+        index.to_string().into_bytes(),
+    ));
+    files.push((
+        format!("{task}/logs/squares-w0-0.log"),
+        b"unit 0 done\n".to_vec(),
+    ));
+    let mut lines = String::new();
+    for i in 0..3 {
+        let line = json!({"time": "2026-11-29T10:00:01+00:00", "worker": "squares-w0",
+            "event": "unit_done", "unit": i});
+        lines.push_str(&line.to_string());
+        lines.push('\n');
+    }
+    files.push((format!("{task}/progress.jsonl"), lines.into_bytes()));
+    files
+}
+
+/// An uncompressed tar of directories, files and symbolic links.
+fn archive(dirs: &[&str], files: &[(String, Vec<u8>)], links: &[(&str, &str)]) -> Vec<u8> {
+    let mut builder = tar::Builder::new(Vec::new());
+    for dir in dirs {
+        let mut header = tar::Header::new_ustar();
+        header.set_entry_type(tar::EntryType::Directory);
+        header.set_mode(0o755);
+        header.set_size(0);
+        builder
+            .append_data(&mut header, dir, std::io::empty())
+            .unwrap();
+    }
+    for (name, content) in files {
+        let mut header = tar::Header::new_ustar();
+        header.set_mode(0o644);
+        header.set_size(content.len() as u64);
+        builder
+            .append_data(&mut header, name, content.as_slice())
+            .unwrap();
+    }
+    for (name, target) in links {
+        let mut header = tar::Header::new_ustar();
+        header.set_entry_type(tar::EntryType::Symlink);
+        header.set_size(0);
+        builder.append_link(&mut header, name, target).unwrap();
+    }
+    builder.into_inner().unwrap()
+}
+
+const DIRS: &[&str] = &[
+    "tasks/squares/units/pending/",
+    "tasks/squares/units/claimed/",
+];
+
+fn with(files: &[(String, Vec<u8>)], name: &str, content: &[u8]) -> Vec<(String, Vec<u8>)> {
+    let mut files = files.to_vec();
+    files.push((name.to_owned(), content.to_vec()));
+    files
+}
+
+fn changed(change: &Json) -> Vec<(String, Vec<u8>)> {
+    let mut files = browser_run(RUN);
+    let mut record: Json = serde_json::from_slice(&files[0].1).unwrap();
+    for (k, v) in change.as_object().unwrap() {
+        record[k] = v.clone();
+    }
+    files[0].1 = record.to_string().into_bytes();
+    files
+}
+
+#[tokio::test]
+async fn the_backends_of_the_service() {
+    let f = fixture();
+    assert_eq!(
+        f.get("/backends").await.json(),
+        json!([{"name": "null", "kind": "local"}])
+    );
+    assert_eq!(
+        f.call("GET", "/backends", None, None).await.status,
+        StatusCode::UNAUTHORIZED
+    );
+    let fake = crate::testing::FakeBackend::default();
+    assert_eq!(
+        serde_json::to_value(simrun_core::backend::Backend::view(&fake)).unwrap(),
+        json!({"name": "fake", "kind": "cluster"})
+    );
+    fake.set_kind(simrun_core::backend::BackendKind::Local);
+    assert_eq!(
+        simrun_core::backend::Backend::kind(&fake),
+        simrun_core::backend::BackendKind::Local
+    );
+}
+
+#[tokio::test]
+async fn the_modules_of_the_wasm_task_types() {
+    let types_dir = tempfile::tempdir().unwrap();
+    let mut manifest: Json = serde_json::from_str(simrun_core::manifest::BUILTIN[1]).unwrap();
+    manifest["name"] = json!("test.wasm");
+    manifest["implementations"] = json!([
+        {"kind": "wasm", "module": "dir/m.wasm", "abi": "simrun.unit/1", "ops": ["count_units", "setup", "unit", "merge"]},
+        {"kind": "wasm", "module": "../up.wasm", "abi": "simrun.unit/1", "ops": ["count_units", "setup", "unit", "merge"]},
+        {"kind": "wasm", "module": "https://example.org/m.wasm", "abi": "simrun.unit/1", "ops": ["count_units", "setup", "unit", "merge"]},
+    ]);
+    std::fs::write(
+        types_dir.path().join("test.wasm.json"),
+        manifest.to_string(),
+    )
+    .unwrap();
+    std::fs::create_dir(types_dir.path().join("dir")).unwrap();
+    std::fs::write(types_dir.path().join("dir/m.wasm"), b"\0asm\x01\0\0\0").unwrap();
+    std::fs::write(types_dir.path().join("dir/other.wasm"), b"x").unwrap();
+    let types = TaskTypes::discover(&[types_dir.path().to_path_buf()], None, None).unwrap();
+    let mut f = fixture();
+    let settings = ServiceSettings::new(
+        f.dir.path().join("store"),
+        f.dir.path().join("db.sqlite"),
+        f.dir.path().join("tokens.yaml"),
+        "mk",
+        ClusterConfig::with_registry("local"),
+    );
+    let service = Service::new(settings, f.engine.clone(), Arc::new(types)).unwrap();
+    f.app = router(Arc::new(service));
+    let module = f.get("/task-types/test.wasm/modules/dir/m.wasm").await;
+    assert_eq!(module.status, StatusCode::OK);
+    assert_eq!(module.content_type, "application/wasm");
+    assert_eq!(module.bytes, b"\0asm\x01\0\0\0");
+    for (name, file) in [
+        ("test.wasm", "dir/other.wasm"),
+        ("test.wasm", "../up.wasm"),
+        ("demo.squares", "m.wasm"),
+        ("nope", "dir/m.wasm"),
+    ] {
+        let refused = f.get(&format!("/task-types/{name}/modules/{file}")).await;
+        assert_eq!(refused.status, StatusCode::NOT_FOUND, "{file}");
+        assert_eq!(
+            refused.json(),
+            json!({"detail": format!("task type '{name}' has no module '{file}'")})
+        );
+    }
+    let url = f
+        .get("/task-types/test.wasm/modules/https:%2F%2Fexample.org%2Fm.wasm")
+        .await;
+    assert_eq!(
+        url.json(),
+        json!({"detail": "task type 'test.wasm' has no module 'https://example.org/m.wasm'"})
+    );
+    let encoded = f.get("/task-types/test.wasm/modules/dir%2Fm.wasm").await;
+    assert_eq!(encoded.status, StatusCode::OK);
+    assert_eq!(
+        f.call(
+            "GET",
+            "/task-types/test.wasm/modules/dir/m.wasm",
+            None,
+            None
+        )
+        .await
+        .status,
+        StatusCode::UNAUTHORIZED
+    );
+    std::fs::remove_file(types_dir.path().join("dir/m.wasm")).unwrap();
+    let gone = f.get("/task-types/test.wasm/modules/dir/m.wasm").await;
+    assert_eq!(gone.status, StatusCode::NOT_FOUND);
+}
+
+#[tokio::test]
+async fn a_run_of_the_browser_is_imported() {
+    let f = fixture();
+    let answer = f
+        .send(
+            "/runs/import",
+            archive(DIRS, &browser_run(RUN), &[]),
+            "application/x-tar",
+            BOT,
+        )
+        .await;
+    assert_eq!(answer.status, StatusCode::CREATED, "{}", answer.text());
+    let summary = answer.json();
+    assert_eq!(summary["id"], RUN);
+    assert_eq!(summary["state"], "succeeded");
+    assert_eq!(summary["submitted_by"], "bot");
+    assert_eq!(summary["agent"], "bot");
+    assert_eq!(summary["priority"], "owner");
+    let record = f.get(&format!("/runs/{RUN}")).await.json();
+    assert_eq!(record["owner"], "mk");
+    assert_eq!(record["backend_name"], Json::Null);
+    assert_eq!(record["pending_logs"], false);
+    assert_eq!(record["group"], "browser");
+    assert!(record.get("unknown").is_none());
+    let written: Json =
+        serde_json::from_slice(&std::fs::read(f.runs_dir().join(RUN).join("run.json")).unwrap())
+            .unwrap();
+    assert_eq!(written, record);
+    let hidden: Vec<_> = std::fs::read_dir(f.runs_dir())
+        .unwrap()
+        .flatten()
+        .filter(|e| e.file_name().to_string_lossy().starts_with('.'))
+        .collect();
+    assert!(hidden.is_empty());
+    let runs = f.get("/runs").await.json();
+    assert_eq!(runs[0]["id"], RUN);
+    let outputs = f.get(&format!("/runs/{RUN}/outputs/squares")).await.json();
+    assert_eq!(outputs.as_array().unwrap().len(), 4);
+    assert_eq!(
+        outputs[3]["path"],
+        format!("runs/{RUN}/tasks/squares/out/summary.json")
+    );
+    let progress = f.get(&format!("/runs/{RUN}/progress")).await.json();
+    assert_eq!(
+        progress["squares"]["counts"],
+        json!({"pending": 0, "claimed": 0, "done": 3, "total": 3})
+    );
+    let workers = f
+        .get(&format!("/runs/{RUN}/tasks/squares/workers"))
+        .await
+        .json();
+    assert_eq!(workers[0]["worker"], "squares-w0");
+    assert_eq!(workers[0]["units_done"], 3);
+    assert_eq!(f.engine.submitted.lock().unwrap().len(), 0);
+    let again = f.import(archive(DIRS, &browser_run(RUN), &[])).await;
+    assert_eq!(again.status, StatusCode::CONFLICT);
+    assert_eq!(again.json(), json!({"detail": format!("run {RUN} exists")}));
+    // `import` is no run
+    let get = f.get("/runs/import").await;
+    assert_eq!(get.status, StatusCode::NOT_FOUND);
+    assert_eq!(get.json(), json!({"detail": "unknown run 'import'"}));
+}
+
+#[tokio::test]
+async fn the_refusals_of_an_import() {
+    let f = fixture();
+    let files = browser_run(RUN);
+    let good = archive(DIRS, &files, &[]);
+    let refusal = |answer: Answer| {
+        assert_eq!(
+            answer.status,
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "{}",
+            answer.text()
+        );
+        assert!(!f.runs_dir().join(RUN).exists());
+        let left: Vec<_> = std::fs::read_dir(f.runs_dir())
+            .map(|d| d.flatten().collect())
+            .unwrap_or_default();
+        assert!(left.is_empty(), "{left:?}");
+        answer.json()["detail"].as_str().unwrap().to_owned()
+    };
+    assert_eq!(
+        refusal(
+            f.send("/runs/import", good.clone(), "application/json", MK)
+                .await
+        ),
+        "the body is not application/x-tar"
+    );
+    for body in [Vec::new(), b"no tar".repeat(200), good[..1500].to_vec()] {
+        assert_eq!(
+            refusal(f.import(body).await),
+            "the body is not a tar archive"
+        );
+    }
+    let without: Vec<_> = files[1..].to_vec();
+    assert_eq!(
+        refusal(f.import(archive(DIRS, &without, &[])).await),
+        "the archive has no run.json"
+    );
+    assert_eq!(
+        refusal(
+            f.import(archive(
+                DIRS,
+                &files,
+                &[("tasks/squares/out/x", "/etc/passwd")]
+            ))
+            .await
+        ),
+        "member 'tasks/squares/out/x' is not a regular file or a directory"
+    );
+    for name in ["/run2.json", "tasks/../x", "tasks/squares/../../x"] {
+        let mut raw = archive(&[], &[("placeholder".to_owned(), Vec::new())], &[]);
+        // the builder refuses these names: written into the header itself
+        raw[..100].fill(0);
+        raw[..name.len()].copy_from_slice(name.as_bytes());
+        let mut header = tar::Header::from_byte_slice(&raw[..512]).clone();
+        header.set_cksum();
+        raw[..512].copy_from_slice(header.as_bytes());
+        assert_eq!(
+            refusal(f.import(raw).await),
+            format!("member '{name}' is not a relative path")
+        );
+    }
+    assert_eq!(
+        refusal(
+            f.import(archive(
+                DIRS,
+                &with(&files, "tasks/squares/out/summary.json/x", b""),
+                &[]
+            ))
+            .await
+        ),
+        "member 'tasks/squares/out/summary.json/x' clashes with another member"
+    );
+    for name in ["x.txt", "tasks/other/out/a", "tasks/x", "tasks/squares"] {
+        let only = vec![files[0].clone(), (name.to_owned(), Vec::new())];
+        assert_eq!(
+            refusal(f.import(archive(&[], &only, &[])).await),
+            format!(
+                "member '{name}' is neither run.json nor in the directory of a task of the run"
+            )
+        );
+    }
+    let pid = "tasks/squares/logs/squares-w0-0.pid";
+    assert_eq!(
+        refusal(
+            f.import(archive(DIRS, &with(&files, pid, b"{}"), &[]))
+                .await
+        ),
+        format!("member '{pid}' is a pid file of a process")
+    );
+    let mut not_json = files.clone();
+    not_json[0].1 = b"{".to_vec();
+    assert_eq!(
+        refusal(f.import(archive(DIRS, &not_json, &[])).await),
+        "run.json is not JSON"
+    );
+    assert!(
+        refusal(
+            f.import(archive(DIRS, &changed(&json!({"state": "nope"})), &[]))
+                .await
+        )
+        .starts_with("run.json is not a valid run record: state: Input should be")
+    );
+    assert_eq!(
+        refusal(
+            f.import(archive(DIRS, &changed(&json!({"id": "r1"})), &[]))
+                .await
+        ),
+        "run id 'r1' is not of the form YYYYMMDD-HHMMSS-<6 hex>"
+    );
+    for state in ["submitting", "queued", "running"] {
+        assert_eq!(
+            refusal(
+                f.import(archive(DIRS, &changed(&json!({"state": state})), &[]))
+                    .await
+            ),
+            format!("run {RUN} has not ended: it is {state}")
+        );
+    }
+    assert_eq!(
+        refusal(
+            f.import(archive(DIRS, &changed(&json!({"tasks": {}})), &[]))
+                .await
+        ),
+        format!("the tasks of run {RUN} are not the tasks of its workflow")
+    );
+}
+
+#[tokio::test]
+async fn an_import_is_bounded() {
+    let mut f = fixture();
+    let mut settings = ServiceSettings::new(
+        f.dir.path().join("store"),
+        f.dir.path().join("db.sqlite"),
+        f.dir.path().join("tokens.yaml"),
+        "mk",
+        ClusterConfig::with_registry("local"),
+    );
+    settings.max_upload_bytes = 1000;
+    let service = Service::new(settings, f.engine.clone(), Arc::new(TaskTypes::builtin())).unwrap();
+    f.app = router(Arc::new(service));
+    let answer = f.import(archive(DIRS, &browser_run(RUN), &[])).await;
+    assert_eq!(answer.status, StatusCode::PAYLOAD_TOO_LARGE);
+    assert_eq!(
+        answer.json(),
+        json!({"detail": "the body is larger than 1000 bytes"})
+    );
+}

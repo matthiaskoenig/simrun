@@ -6,7 +6,9 @@ use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
 use indexmap::IndexMap;
-use simrun_core::backend::{Backend, BackendError, BackendStatus, Callback, Placement, PodLog};
+use simrun_core::backend::{
+    Backend, BackendError, BackendKind, BackendStatus, Callback, Placement, PodLog,
+};
 use simrun_core::config::ClusterConfig;
 use simrun_core::estimate::KeyObservations;
 use simrun_core::manifest::{Hint, Registry};
@@ -28,6 +30,12 @@ pub struct NullBackend {
 }
 
 impl Backend for NullBackend {
+    fn name(&self) -> &'static str {
+        "null"
+    }
+    fn kind(&self) -> BackendKind {
+        BackendKind::Local
+    }
     fn runs_images(&self) -> bool {
         false
     }

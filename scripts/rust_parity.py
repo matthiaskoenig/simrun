@@ -2173,6 +2173,7 @@ def body_schemas() -> dict[str, Any]:
         SubmitRequest,
     )
     from simrun.service.edits import EditResult, EditState, OpenEdit, RunBody, SaveBody
+    from simrun.store import RunRecord
 
     models: list[type[BaseModel]] = [
         SubmitRequest,
@@ -2184,6 +2185,7 @@ def body_schemas() -> dict[str, Any]:
         SaveBody,
         RunBody,
         EditResult,
+        RunRecord,  # the run.json of `POST /runs/import`
     ]
     schemas: dict[str, Any] = {}
     for model in models:

@@ -17,6 +17,7 @@ mod edit_routes;
 pub mod events;
 #[cfg(test)]
 mod fake;
+pub mod run_import;
 mod runs;
 #[cfg(test)]
 mod tests;
@@ -218,12 +219,24 @@ pub fn router(service: Arc<Service>) -> Router {
         .route("/validate", post(runs::validate))
         .route("/task-types", get(runs::task_types))
         .route("/task-types/manifests", get(runs::task_type_manifests))
+        .route(
+            "/task-types/{name}/modules/{*file}",
+            get(runs::task_type_module),
+        )
+        .route("/backends", get(runs::backends))
         .route("/workflows/yaml", post(runs::workflow_yaml))
         .route("/snapshots/{name}/missing", post(runs::snapshot_missing))
         .route("/snapshots/{name}", post(runs::snapshot_upload))
         .route("/estimate/context", post(runs::estimate_context))
         .route("/estimate", post(runs::estimate))
         .route("/runs", post(runs::submit).get(runs::list_runs))
+        // `import` is no run: a GET or a DELETE answers as for an unknown run
+        .route(
+            "/runs/import",
+            post(run_import::import_run)
+                .get(runs::get_import)
+                .delete(runs::delete_import),
+        )
         .route("/me", get(runs::me))
         .route("/servers", get(runs::servers))
         .route("/events", get(runs::events))
