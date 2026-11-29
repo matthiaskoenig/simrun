@@ -192,7 +192,9 @@ jobs:
           {"name": "manylinux-x86_64", "os": "ubuntu-latest", "target": "", "compatibility": "manylinux_2_28"},
           {"name": "manylinux-aarch64", "os": "ubuntu-24.04-arm", "target": "", "compatibility": "manylinux_2_28"},
           {"name": "musllinux-x86_64", "os": "ubuntu-latest", "target": "x86_64-unknown-linux-musl", "compatibility": "musllinux_1_2"},
-          {"name": "musllinux-aarch64", "os": "ubuntu-24.04-arm", "target": "aarch64-unknown-linux-musl", "compatibility": "musllinux_1_2"}
+          {"name": "musllinux-aarch64", "os": "ubuntu-24.04-arm", "target": "aarch64-unknown-linux-musl", "compatibility": "musllinux_1_2"},
+          {"name": "macos-arm64", "os": "macos-15", "target": "", "compatibility": "macosx"},
+          {"name": "macos-x86_64", "os": "macos-15-intel", "target": "", "compatibility": "macosx"}
         ]'
         # the API lists at most 3000 files of a pull request: a larger one runs everything
         if [ -z "$PR" ] || [ "$CHANGED" -ge 3000 ]; then
@@ -279,6 +281,43 @@ jobs:
       # nextest runs no doc tests
       run: cargo test --workspace --locked --doc
 
+  rust-test-macos:
+    # the job `rust tests` on macOS, Apple silicon and Intel, for the local mode
+    # (the command line, the local service, the harness, the MCP server): the
+    # code of Linux (cgroup v2, /proc, the CPUs of a process) is gated, macOS
+    # reads its processes through libproc and pins no process to CPUs
+    name: rust tests (macos)
+    needs: changes
+    if: ${{ !startsWith(github.ref, 'refs/tags/') && needs.changes.outputs.rust == 'true' }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, macos-15-intel]
+    steps:
+    - uses: actions/checkout@v7
+      with:
+        persist-credentials: false
+    - name: Install the toolchain of rust-toolchain.toml
+      run: rustup show active-toolchain || rustup toolchain install
+    - name: Install cargo-nextest
+      uses: taiki-e/install-action@v2
+      with:
+        tool: cargo-nextest
+    - uses: Swatinem/rust-cache@v2
+      with:
+        shared-key: test-${{ matrix.os }}
+        save-if: ${{ github.ref == 'refs/heads/develop' }}
+    - name: Set up uv and python
+      uses: ./.github/actions/setup
+      with:
+        python-version: "3.14"
+    - name: Test
+      run: cargo nextest run --workspace --locked --no-fail-fast
+    - name: Doc tests
+      run: cargo test --workspace --locked --doc
+
   rust-harness:
     # the whole python test suite with the Rust binaries of crates/simrun-bin
     # built here, so the Rust harness and the Rust local service are the
@@ -321,8 +360,10 @@ jobs:
     # only; the sdist with the one of x86_64 manylinux. Every wheel is installed
     # and its binaries run: a manylinux wheel with simrun from the checkout, which
     # runs the example workflow on the Rust local service and the Rust harness and
-    # on the python ones, a musllinux one in an Alpine container. The release
-    # publishes the artifacts `wheel-*`
+    # on the python ones, a musllinux one in an Alpine container. The wheels of
+    # macOS (arm64 and x86_64) are built natively without zig and run the example
+    # workflow on the Rust ones. The release publishes the artifacts `wheel-*`,
+    # those of Linux
     name: wheel (${{ matrix.name }})
     needs: changes
     if: ${{ needs.changes.outputs.wheels != '[]' }}
@@ -353,6 +394,7 @@ jobs:
       with:
         python-version: "3.14"
     - name: Build the wheel
+      if: runner.os == 'Linux'
       env:
         TARGET: ${{ matrix.target }}
         COMPATIBILITY: ${{ matrix.compatibility }}
@@ -360,6 +402,9 @@ jobs:
         uvx --from "$MATURIN" maturin build --release --locked --zig \
           --compatibility "$COMPATIBILITY" ${TARGET:+--target "$TARGET"} \
           --manifest-path crates/simrun-bin/Cargo.toml --out dist
+    - name: Build the wheel natively on macOS
+      if: runner.os == 'macOS'
+      run: uvx --from "$MATURIN" maturin build --release --locked --manifest-path crates/simrun-bin/Cargo.toml --out dist
     - name: Build the sdist
       if: matrix.name == 'manylinux-x86_64'
       run: uvx --from "$MATURIN" maturin sdist --manifest-path crates/simrun-bin/Cargo.toml --out dist
@@ -374,10 +419,12 @@ jobs:
           unzip -l "$wheel" | grep -q "simrun_bin-$version.data/scripts/$name\$"
         done
         uvx twine check --strict dist/*
-    - name: Install the manylinux wheel with simrun and run the example workflow
-      if: startsWith(matrix.compatibility, 'manylinux')
+    - name: Install the manylinux or macOS wheel with simrun and run the example workflow
+      if: startsWith(matrix.compatibility, 'manylinux') || runner.os == 'macOS'
       # simrun of the checkout without the sources of uv, simrun-bin from dist/;
-      # outside of the checkout, in a git repository of the example
+      # outside of the checkout, in a git repository of the example. macOS runs
+      # the Rust service and harness only: the python ones read /proc and set
+      # the CPUs of a process, Linux only
       run: |
         venv="$RUNNER_TEMP/venv"
         uv venv --python 3.14 "$venv"
@@ -396,7 +443,9 @@ jobs:
         mkdir "$project" && cp examples/squares.yaml "$project/"
         cd "$project"
         git init -q && git add . && git -c user.name=ci -c user.email=ci@localhost commit -qm example
-        for service in rust python; do
+        services="rust python"
+        if [ "$RUNNER_OS" = macOS ]; then services=rust; fi
+        for service in $services; do
           if [ "$service" = python ]; then
             export SIMRUN_HARNESS=python SIMRUN_LOCAL_SERVICE=python
           fi
@@ -404,12 +453,13 @@ jobs:
           "$venv/bin/simrun" wait "$run" --local --json | tee run.json
           test "$(jq -r .state run.json)" = succeeded
           pid=$(jq -r .pid .simrun/service.json)
-          echo "the $service service: $(cat /proc/$pid/comm)"
+          comm=$(basename "$(ps -o comm= -p "$pid")")
+          echo "the $service service: $comm"
           if [ "$service" = rust ]; then
-            test "$(cat /proc/$pid/comm)" = simrun-local
+            test "$comm" = simrun-local
             grep -q "instances (native)" .simrun/store/runs/"$run"/tasks/squares/logs/*.log
           else
-            test "$(cat /proc/$pid/comm)" != simrun-local
+            test "$comm" != simrun-local
           fi
           "$venv/bin/simrun" serve --local --stop
         done
@@ -425,7 +475,8 @@ jobs:
         '
     - uses: actions/upload-artifact@v7
       with:
-        name: wheel-${{ matrix.name }}
+        # the release publishes the artifacts `wheel-*`, the ones of Linux so far
+        name: ${{ runner.os == 'macOS' && 'macos-' || '' }}wheel-${{ matrix.name }}
         path: dist/
         if-no-files-found: error
         retention-days: 14
@@ -434,7 +485,7 @@ jobs:
     # the one check the branch protection requires; the names of the matrix
     # jobs change with the matrix, this name does not, see .github/rulesets/
     name: tests
-    needs: [test, install, frontend, changes, rust-lint, rust-test, rust-harness, wheels]
+    needs: [test, install, frontend, changes, rust-lint, rust-test, rust-test-macos, rust-harness, wheels]
     if: ${{ always() && !startsWith(github.ref, 'refs/tags/') }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -448,18 +499,20 @@ jobs:
         RUST: ${{ needs.changes.outputs.rust }}
         LINT: ${{ needs.rust-lint.result }}
         TEST: ${{ needs.rust-test.result }}
+        MACOS: ${{ needs.rust-test-macos.result }}
         HARNESS: ${{ needs.rust-harness.result }}
         WHEELS: ${{ needs.wheels.result }}
         BUILT: ${{ needs.changes.outputs.wheels }}
       run: |
         echo "test matrix: $RESULT, plain install: $INSTALL, web app and module: $FRONTEND"
-        echo "rust (needed: $RUST): lints $LINT, tests $TEST, harness $HARNESS"
+        echo "rust (needed: $RUST): lints $LINT, tests $TEST, tests on macOS $MACOS, harness $HARNESS"
         echo "wheels ($BUILT): $WHEELS"
         test "$RESULT" = "success" && test "$INSTALL" = "success" && test "$FRONTEND" = "success" \
           && test "$CHANGES" = "success" || exit 1
         # the Rust jobs are skipped only when the pull request does not need them
         if [ "$RUST" = "false" ]; then expected=skipped; else expected=success; fi
-        test "$LINT" = "$expected" && test "$TEST" = "$expected" && test "$HARNESS" = "$expected"
+        test "$LINT" = "$expected" && test "$TEST" = "$expected" && test "$MACOS" = "$expected" \
+          && test "$HARNESS" = "$expected"
         if [ "$BUILT" = "[]" ]; then expected=skipped; else expected=success; fi
         test "$WHEELS" = "$expected"
 

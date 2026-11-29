@@ -74,7 +74,7 @@ impl From<std::io::Error> for LocalError {
 ///
 /// # Panics
 ///
-/// Without `/proc/self`, which Linux has.
+/// On Linux without `/proc/self`, which Linux has.
 pub fn user() -> String {
     for name in ["LOGNAME", "USER", "LNAME", "USERNAME"] {
         if let Ok(value) = std::env::var(name)
@@ -83,6 +83,23 @@ pub fn user() -> String {
             return value;
         }
     }
+    password_user()
+}
+
+/// The user of this process in the password database of macOS, the directory
+/// service, which `getpwuid_r` reads; its uid without an entry.
+#[cfg(target_os = "macos")]
+fn password_user() -> String {
+    let uid = nix::unistd::getuid();
+    nix::unistd::User::from_uid(uid)
+        .ok()
+        .flatten()
+        .map_or_else(|| uid.to_string(), |user| user.name)
+}
+
+/// The user of this process in `/etc/passwd`, its uid without an entry.
+#[cfg(target_os = "linux")]
+fn password_user() -> String {
     // the password database without libc: the entry of the uid of this process
     let uid = std::os::unix::fs::MetadataExt::uid(
         &std::fs::metadata("/proc/self").expect("/proc/self exists"),

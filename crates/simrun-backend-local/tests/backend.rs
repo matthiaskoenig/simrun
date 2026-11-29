@@ -364,7 +364,24 @@ fn phases(entries: &[(&str, &str)]) -> IndexMap<String, String> {
         .collect()
 }
 
+/// The processes whose environment names a path below `directory`, from
+/// `ps -E`, which writes the environment after the command line.
+#[cfg(target_os = "macos")]
+fn processes_of(directory: &Path) -> Vec<i32> {
+    let needle = directory.to_string_lossy().into_owned();
+    let out = Command::new("ps")
+        .args(["-A", "-E", "-ww", "-o", "pid=,command="])
+        .output()
+        .unwrap();
+    String::from_utf8_lossy(&out.stdout)
+        .lines()
+        .filter(|line| line.contains(&needle))
+        .filter_map(|line| line.split_whitespace().next()?.parse().ok())
+        .collect()
+}
+
 /// The processes whose environment names a path below `directory`.
+#[cfg(target_os = "linux")]
 fn processes_of(directory: &Path) -> Vec<i32> {
     let needle = directory.to_string_lossy().into_owned();
     std::fs::read_dir("/proc")
@@ -982,12 +999,21 @@ fn the_run_chooses_docker() {
         nix::unistd::getuid().as_raw(),
         nix::unistd::getgid().as_raw()
     );
-    // the container on the CPU of its core
-    assert_eq!(
-        call[11],
-        format!("--cpuset-cpus={}", f.backend.cpus().unwrap()[0])
-    );
-    assert_eq!(call[12], "-e");
+    // the container on the CPU of its core; macOS pins none
+    #[cfg(target_os = "linux")]
+    let options_start = {
+        assert_eq!(
+            call[11],
+            format!("--cpuset-cpus={}", f.backend.cpus().unwrap()[0])
+        );
+        12
+    };
+    #[cfg(target_os = "macos")]
+    let options_start = {
+        assert_eq!(f.backend.cpus(), None);
+        11
+    };
+    assert_eq!(call[options_start], "-e");
     assert_eq!(
         call[..11],
         [
@@ -1008,7 +1034,7 @@ fn the_run_chooses_docker() {
         call[call.len() - 4..],
         ["localhost:5000/tools:1", "sh", "-c", "echo boxed"]
     );
-    let options = &call[12..call.len() - 4];
+    let options = &call[options_start..call.len() - 4];
     assert!(options.iter().step_by(2).all(|o| o == "-e"));
     let env: IndexMap<&str, &str> = options
         .iter()
@@ -1094,7 +1120,14 @@ fn the_callback_follows_the_end_of_a_process() {
     );
 }
 
+/// The CPUs of the machine, every one of which a process of macOS may run on.
+#[cfg(target_os = "macos")]
+fn allowed_cpus() -> i64 {
+    std::thread::available_parallelism().map_or(1, |n| n.get() as i64)
+}
+
 /// The CPUs this process may run on, from `Cpus_allowed_list` of its status.
+#[cfg(target_os = "linux")]
 fn allowed_cpus() -> i64 {
     let status = std::fs::read_to_string("/proc/self/status").unwrap();
     let list = status
@@ -1469,6 +1502,7 @@ fn the_longest_learned_work_gets_the_most_cores() {
 }
 
 #[test]
+#[cfg(target_os = "linux")]
 fn a_process_runs_on_the_cpus_of_its_cores() {
     if simrun_backend_local::process::cpus().len() < 2 {
         eprintln!("one CPU: the test is skipped");

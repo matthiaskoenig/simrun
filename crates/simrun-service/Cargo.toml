@@ -36,6 +36,10 @@ tokio.workspace = true
 tokio-stream.workspace = true
 tokio-util.workspace = true
 
+# the user of the password database of macOS, the directory service
+[target.'cfg(target_os = "macos")'.dependencies]
+nix = { workspace = true, features = ["user"] }
+
 [dev-dependencies]
 jsonschema.workspace = true
 regex.workspace = true

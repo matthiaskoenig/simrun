@@ -16,6 +16,8 @@ pub mod bridge;
 pub mod carrier;
 pub mod cgroup;
 pub mod clock;
+#[cfg(target_os = "macos")]
+pub mod darwin;
 pub mod env;
 pub mod harness;
 pub mod kit;

@@ -1,8 +1,9 @@
-//! The processes of the machine: their start and command line in `/proc`, the
-//! signals to their groups, `docker kill`, the search of `PATH` and the texts
-//! of the logs.
+//! The processes of the machine: their start and command line in `/proc` (in
+//! libproc on macOS), the signals to their groups, `docker kill`, the search of
+//! `PATH` and the texts of the logs.
 
 use std::ffi::OsStr;
+#[cfg(target_os = "linux")]
 use std::os::unix::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -19,6 +20,7 @@ pub const DOCKER_KILL_S: f64 = 60.0;
 const DOCKER_POLL: Duration = Duration::from_millis(20);
 
 /// The start of a process in clock ticks since the boot, None when it is gone.
+#[cfg(target_os = "linux")]
 pub fn start_time(pid: u32) -> Option<u64> {
     let stat = std::fs::read(format!("/proc/{pid}/stat")).ok()?;
     // the fields after the command, which may hold spaces and parentheses, from
@@ -28,7 +30,20 @@ pub fn start_time(pid: u32) -> Option<u64> {
     rest.split_whitespace().nth(19)?.parse().ok()
 }
 
+/// The start of a process in microseconds since the epoch, None when it is gone.
+#[cfg(target_os = "macos")]
+pub fn start_time(pid: u32) -> Option<u64> {
+    simrun_exec::darwin::start_time(pid)
+}
+
 /// The command line of a process, None when it is gone.
+#[cfg(target_os = "macos")]
+pub fn cmdline(pid: u32) -> Option<Vec<String>> {
+    simrun_exec::darwin::cmdline(pid)
+}
+
+/// The command line of a process, None when it is gone.
+#[cfg(target_os = "linux")]
 pub fn cmdline(pid: u32) -> Option<Vec<String>> {
     let raw = std::fs::read(format!("/proc/{pid}/cmdline")).ok()?;
     let mut parts: Vec<&[u8]> = raw.split(|b| *b == 0).collect();
@@ -160,6 +175,14 @@ fn split_lines(text: &str) -> Vec<&str> {
 pub const GIB: f64 = 1_073_741_824.0;
 
 /// The physical memory of this machine in GiB, to one decimal.
+#[cfg(target_os = "macos")]
+pub fn machine_memory_gb() -> f64 {
+    let total = simrun_exec::darwin::memory_bytes().unwrap_or(0) as f64;
+    (total / GIB * 10.0).round() / 10.0
+}
+
+/// The physical memory of this machine in GiB, to one decimal.
+#[cfg(target_os = "linux")]
 pub fn machine_memory_gb() -> f64 {
     // MemTotal is the `totalram` of the kernel, which `sysconf(_SC_PHYS_PAGES)`
     // times the page size is as well
@@ -181,6 +204,7 @@ pub fn process_cpu_count() -> i64 {
 }
 
 /// The CPUs this process may run on (its affinity), by their numbers.
+#[cfg(target_os = "linux")]
 pub fn cpus() -> Vec<usize> {
     nix::sched::sched_getaffinity(Pid::from_raw(0))
         .map(|set| {
@@ -189,6 +213,13 @@ pub fn cpus() -> Vec<usize> {
                 .collect()
         })
         .unwrap_or_default()
+}
+
+/// The CPUs of the machine, by their numbers: macOS has no affinity of a
+/// process, every process may run on every CPU.
+#[cfg(target_os = "macos")]
+pub fn cpus() -> Vec<usize> {
+    (0..std::thread::available_parallelism().map_or(1, std::num::NonZero::get)).collect()
 }
 
 /// The CPUs in the order the cores of the machine take them: one thread of
@@ -236,6 +267,7 @@ pub fn cpu_list_of(text: &str) -> Vec<usize> {
 /// it starts, and theirs, run on them: a child inherits the affinity of the
 /// thread which started it. The affinity of the thread is restored after;
 /// the processes run on every CPU when it cannot be set.
+#[cfg(target_os = "linux")]
 pub fn on_cpus<T>(cpus: Option<&[usize]>, f: impl FnOnce() -> T) -> T {
     let Some(cpus) = cpus else { return f() };
     let thread = Pid::from_raw(0);
@@ -251,6 +283,16 @@ pub fn on_cpus<T>(cpus: Option<&[usize]>, f: impl FnOnce() -> T) -> T {
         let _ = nix::sched::sched_setaffinity(thread, &before);
     }
     result
+}
+
+/// Run `f`: macOS cannot pin a process to CPUs, its processes run on every
+/// CPU (the backend pins none there, its `cpus` are None).
+#[cfg(target_os = "macos")]
+pub fn on_cpus<T>(cpus: Option<&[usize]>, f: impl FnOnce() -> T) -> T {
+    if let Some(cpus) = cpus {
+        log::warn!("the CPUs {cpus:?} cannot be set on macOS: the process runs on every CPU");
+    }
+    f()
 }
 
 /// The CPUs as `docker run --cpuset-cpus` takes them.
