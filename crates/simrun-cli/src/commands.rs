@@ -24,6 +24,7 @@ const EXIT_TIMEOUT: i32 = 2;
 #[derive(Parser)]
 #[command(
     name = "simrun",
+    bin_name = "simrun",
     about = "Submit and follow simulation workflows.",
     arg_required_else_help = true
 )]

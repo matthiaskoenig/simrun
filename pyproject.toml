@@ -89,8 +89,10 @@ dev = [
 ]
 
 [project.scripts]
-simrun = "simrun.cli:app"
-simrun-mcp = "simrun.mcp:main"
+# the Rust command line and MCP server of simrun-bin when installed, else the python
+# ones (`simrun.entry`, `SIMRUN_CLI=python`)
+simrun = "simrun.entry:cli"
+simrun-mcp = "simrun.entry:mcp"
 # `simrun-worker`, `simrun-merge` and `simrun-exec` are the Rust binaries of the
 # dependency simrun-bin; `SIMRUN_HARNESS=python` makes them run `simrun.worker`
 
