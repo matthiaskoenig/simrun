@@ -16,6 +16,7 @@ pub mod estimate;
 pub mod ledger;
 pub mod manifest;
 pub mod planner;
+pub mod podspec;
 pub mod pyfmt;
 pub mod resources;
 pub mod schema;

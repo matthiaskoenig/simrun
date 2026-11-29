@@ -1536,6 +1536,7 @@ name = "simrun-backend-local"
 version = "0.1.0"
 dependencies = [
  "indexmap",
+ "log",
  "nix",
  "serde",
  "serde_json",

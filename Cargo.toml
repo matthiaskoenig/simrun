@@ -28,6 +28,8 @@ indexmap = { version = "2", features = ["serde"] }
 regex = { version = "1", default-features = false, features = ["std", "unicode"] }
 saphyr-parser = "0.4"
 thiserror = "2"
+# the logs of the libraries, which the binaries write where they choose
+log = "0.4"
 toml = "1"
 wasm-bindgen = "=0.2.130"
 simrun-unit = { path = "crates/simrun-unit" }
