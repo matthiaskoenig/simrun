@@ -546,11 +546,14 @@ class Service:
     def store(self) -> Path:
         return Path(self.settings["store"])
 
-    def servers(self) -> list[dict[str, Any]]:
-        """The nodes of the runs with what is free on them, `GET /servers`."""
-        response = self.http.get("/servers", headers={"Authorization": "Bearer t-mk"})
+    def nodes(self) -> list[dict[str, Any]]:
+        """The nodes the planner plans with: their memory without the pods of other
+        namespaces (`memory_gb`), as `POST /estimate/context` answers them."""
+        response = self.http.post(
+            "/estimate/context", json={}, headers={"Authorization": "Bearer t-mk"}
+        )
         assert response.status_code == 200, response.text
-        return response.json()
+        return response.json()["nodes"]
 
     @staticmethod
     def workflow(**settings: Any) -> dict[str, Any]:
