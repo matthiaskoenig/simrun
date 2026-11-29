@@ -15,7 +15,7 @@ use std::time::{Duration, Instant};
 
 use futures_util::StreamExt;
 use indexmap::IndexMap;
-use k8s_openapi::api::batch::v1::Job;
+use k8s_openapi::api::batch::v1::{Job, JobStatus};
 use k8s_openapi::api::core::v1::{ConfigMap, Node as KubeNode, Pod};
 use kube::api::{
     Api, ApiResource, DeleteParams, DynamicObject, GroupVersionKind, ListParams, LogParams, Patch,
@@ -320,7 +320,7 @@ impl ArgoBackend {
                 log::info!("built {reference}");
                 return Ok(());
             }
-            if status.failed.unwrap_or(0) > 0 {
+            if job_failed(&status) {
                 return Err(BackendError::Failed(format!(
                     "the build of {reference} failed:\n{}",
                     self.job_logs(name)
@@ -624,5 +624,56 @@ impl Backend for ArgoBackend {
     fn close(&self) {
         self.closed.store(true, Ordering::SeqCst);
         self.stop.notify_waiters();
+    }
+}
+
+/// Whether a Job failed: a failed pod counted, or a condition of the failure.
+///
+/// The Job has the condition `FailureTarget` before it counts its pod, which it
+/// may never do: a pod evicted for the disk of its node stays uncounted.
+fn job_failed(status: &JobStatus) -> bool {
+    status.failed.unwrap_or(0) > 0
+        || status
+            .conditions
+            .iter()
+            .flatten()
+            .any(|c| (c.type_ == "Failed" || c.type_ == "FailureTarget") && c.status == "True")
+}
+
+#[cfg(test)]
+mod job_tests {
+    use k8s_openapi::api::batch::v1::{JobCondition, JobStatus};
+
+    fn condition(kind: &str, status: &str) -> JobCondition {
+        JobCondition {
+            type_: kind.to_owned(),
+            status: status.to_owned(),
+            ..JobCondition::default()
+        }
+    }
+
+    #[test]
+    fn a_job_fails_by_its_pods_or_its_conditions() {
+        assert!(!super::job_failed(&JobStatus::default()));
+        let counted = JobStatus {
+            failed: Some(1),
+            ..JobStatus::default()
+        };
+        assert!(super::job_failed(&counted));
+        for kind in ["FailureTarget", "Failed"] {
+            let status = JobStatus {
+                conditions: Some(vec![condition(kind, "True")]),
+                ..JobStatus::default()
+            };
+            assert!(super::job_failed(&status), "{kind}");
+        }
+        let other = JobStatus {
+            conditions: Some(vec![
+                condition("Failed", "False"),
+                condition("Suspended", "True"),
+            ]),
+            ..JobStatus::default()
+        };
+        assert!(!super::job_failed(&other));
     }
 }

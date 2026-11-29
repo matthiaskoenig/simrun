@@ -675,6 +675,30 @@ def test_the_build_job_is_deleted_when_its_context_cannot_be_stored(
     assert "delete_namespaced_job" in _names(calls)
 
 
+@pytest.mark.parametrize(
+    "status",
+    [
+        {"failed": 1},
+        # a pod evicted for the disk of its node: the Job has its condition before
+        # it counts the pod, which it may never do
+        {
+            "conditions": [
+                {"type": "FailureTarget", "status": "True"},
+            ],
+            "uncountedTerminatedPods": {"failed": ["u"]},
+        },
+        {"conditions": [{"type": "Failed", "status": "True"}]},
+    ],
+)
+def test_a_failed_build_job_fails_the_build(
+    tmp_path: Path, status: dict[str, Any]
+) -> None:
+    created, _ = _fake_backend(read_namespaced_job={"status": status})
+    (tmp_path / "Dockerfile").write_text("FROM scratch\n")
+    with pytest.raises(RuntimeError, match=r"the build of .* failed"):
+        created.build_image(tmp_path, "k3d-simrun-registry:5000/x:1")
+
+
 def test_the_build_job_stays_off_the_worker_nodes(tmp_path: Path) -> None:
     created, calls = _fake_backend()
     (tmp_path / "Dockerfile").write_text("FROM scratch\n")

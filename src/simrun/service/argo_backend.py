@@ -421,6 +421,26 @@ def _api_client(api: client.ApiClient | None) -> client.ApiClient:
     return client.ApiClient(configuration)
 
 
+def _job_failed(status: dict[str, Any]) -> bool:
+    """Whether a Job failed: a failed pod counted, or a condition of the failure.
+
+    The Job has the condition `FailureTarget` before it counts its pod, which it may
+    never do: a pod evicted for the disk of its node stays uncounted.
+
+    Args:
+        status: The status of the Job, as JSON.
+
+    Returns:
+        Whether it failed.
+    """
+    if status.get("failed"):
+        return True
+    return any(
+        c.get("type") in ("Failed", "FailureTarget") and c.get("status") == "True"
+        for c in status.get("conditions") or []
+    )
+
+
 class ArgoBackend:
     """The backend of the service on a cluster of Argo Workflows and Kueue."""
 
@@ -908,7 +928,7 @@ class ArgoBackend:
             if status.get("succeeded"):
                 logger.info("built %s", ref)
                 return
-            if status.get("failed"):
+            if _job_failed(status):
                 raise RuntimeError(
                     f"the build of {ref} failed:\n{self._job_logs(name)}"
                 )
