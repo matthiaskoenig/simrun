@@ -4,7 +4,7 @@
 
 /// The version of simrun this service is, `simrun.__version__` (bumped with it,
 /// `.bumpversion.toml`): part of the identity of the images of the environments.
-pub const SIMRUN_VERSION: &str = "0.4.1";
+pub const SIMRUN_VERSION: &str = "0.5.0";
 
 pub mod api;
 pub mod auth;
