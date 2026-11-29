@@ -7,11 +7,18 @@
 //! implementation does not know is kept in `rest` and written again after the
 //! known ones, so a record of another version loses nothing on a rewrite. A record
 //! is written as pydantic's `model_dump_json(indent=2)` writes it
-//! ([`RunRecord::to_json`]).
+//! ([`RunRecord::to_json`]): the separators and the escapes of `serde_json` (which
+//! pydantic-core writes with) and the floats as pydantic writes them
+//! ([`pydantic_json`]).
+
+use std::io;
 
 use indexmap::IndexMap;
 use serde::{Deserialize, Serialize};
 use serde_json::Value as Json;
+use serde_json::ser::{CompactFormatter, Formatter, PrettyFormatter};
+
+use crate::pyfmt::pydantic_float;
 
 use crate::time::Timestamp;
 use crate::workflow::{Priority, Workflow};
@@ -207,7 +214,7 @@ impl RunRecord {
     ///
     /// Never: a record is JSON.
     pub fn to_json(&self) -> String {
-        serde_json::to_string_pretty(self).expect("a record serializes")
+        pydantic_json(self, Some(2))
     }
 
     /// A record from its JSON text.
@@ -229,6 +236,111 @@ impl RunRecord {
             finished: self.finished,
             message: self.message.clone(),
         }
+    }
+}
+
+impl RunSummary {
+    /// The summary as `model_dump_json()` writes it, without an indent, as the
+    /// index keeps it.
+    pub fn to_json_compact(&self) -> String {
+        pydantic_json(self, None)
+    }
+
+    /// The summary as `model_dump_json(indent=2)` writes it.
+    pub fn to_json(&self) -> String {
+        pydantic_json(self, Some(2))
+    }
+
+    /// A summary from its JSON text.
+    pub fn from_json(text: &str) -> Result<Self, serde_json::Error> {
+        serde_json::from_str(text)
+    }
+}
+
+/// A value as pydantic's `model_dump_json(indent=indent)` writes it: the JSON of
+/// `serde_json` (pydantic-core writes with it), the floats as
+/// [`pydantic_float`] writes them, a float which is not finite as `null`.
+///
+/// # Panics
+///
+/// Never for the records: they serialize to JSON.
+pub fn pydantic_json<T: Serialize + ?Sized>(value: &T, indent: Option<usize>) -> String {
+    let mut out = Vec::new();
+    let result = match indent {
+        Some(width) => {
+            let spaces = " ".repeat(width);
+            let formatter = Pydantic(PrettyFormatter::with_indent(spaces.as_bytes()));
+            value.serialize(&mut serde_json::Serializer::with_formatter(
+                &mut out, formatter,
+            ))
+        }
+        None => value.serialize(&mut serde_json::Serializer::with_formatter(
+            &mut out,
+            Pydantic(CompactFormatter),
+        )),
+    };
+    result.expect("a record serializes");
+    String::from_utf8(out).expect("serde_json writes UTF-8")
+}
+
+/// A formatter of `serde_json` which writes the floats as pydantic writes them.
+struct Pydantic<F>(F);
+
+impl<F: Formatter> Formatter for Pydantic<F> {
+    fn write_f64<W: ?Sized + io::Write>(&mut self, writer: &mut W, value: f64) -> io::Result<()> {
+        writer.write_all(pydantic_float(value).as_bytes())
+    }
+
+    fn write_f32<W: ?Sized + io::Write>(&mut self, writer: &mut W, value: f32) -> io::Result<()> {
+        self.write_f64(writer, f64::from(value))
+    }
+
+    fn begin_array<W: ?Sized + io::Write>(&mut self, writer: &mut W) -> io::Result<()> {
+        self.0.begin_array(writer)
+    }
+
+    fn end_array<W: ?Sized + io::Write>(&mut self, writer: &mut W) -> io::Result<()> {
+        self.0.end_array(writer)
+    }
+
+    fn begin_array_value<W: ?Sized + io::Write>(
+        &mut self,
+        writer: &mut W,
+        first: bool,
+    ) -> io::Result<()> {
+        self.0.begin_array_value(writer, first)
+    }
+
+    fn end_array_value<W: ?Sized + io::Write>(&mut self, writer: &mut W) -> io::Result<()> {
+        self.0.end_array_value(writer)
+    }
+
+    fn begin_object<W: ?Sized + io::Write>(&mut self, writer: &mut W) -> io::Result<()> {
+        self.0.begin_object(writer)
+    }
+
+    fn end_object<W: ?Sized + io::Write>(&mut self, writer: &mut W) -> io::Result<()> {
+        self.0.end_object(writer)
+    }
+
+    fn begin_object_key<W: ?Sized + io::Write>(
+        &mut self,
+        writer: &mut W,
+        first: bool,
+    ) -> io::Result<()> {
+        self.0.begin_object_key(writer, first)
+    }
+
+    fn end_object_key<W: ?Sized + io::Write>(&mut self, writer: &mut W) -> io::Result<()> {
+        self.0.end_object_key(writer)
+    }
+
+    fn begin_object_value<W: ?Sized + io::Write>(&mut self, writer: &mut W) -> io::Result<()> {
+        self.0.begin_object_value(writer)
+    }
+
+    fn end_object_value<W: ?Sized + io::Write>(&mut self, writer: &mut W) -> io::Result<()> {
+        self.0.end_object_value(writer)
     }
 }
 

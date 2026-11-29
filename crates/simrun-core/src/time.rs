@@ -3,8 +3,10 @@
 //! pydantic writes a datetime in ISO 8601 with the microseconds only when they are
 //! not zero and `Z` for UTC (`2026-11-29T12:00:00.123456Z`), another offset as
 //! `+02:00`; it reads the other forms of ISO 8601 as well (`+00:00`, fewer digits of
-//! the fraction). A [`Timestamp`] keeps the instant in microseconds and the offset
-//! it was written with, so a record read and written again keeps its bytes.
+//! the fraction, a date alone, a number of seconds since the epoch). A datetime
+//! without an offset is naive and written without one. A [`Timestamp`] keeps the
+//! instant in microseconds and the offset it was written with, so a record read
+//! and written again keeps its bytes; a naive one counts as UTC for its instant.
 
 use std::fmt::{self, Write as _};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -18,6 +20,8 @@ pub struct Timestamp {
     micros: i64,
     /// The offset of the text in minutes east of UTC.
     offset_minutes: i32,
+    /// Whether the text had no offset (a naive datetime of python).
+    naive: bool,
 }
 
 impl PartialOrd for Timestamp {
@@ -44,6 +48,7 @@ impl Timestamp {
         Self {
             micros,
             offset_minutes: 0,
+            naive: false,
         }
     }
 
@@ -104,7 +109,7 @@ impl Timestamp {
     pub fn plus_secs_f64(self, seconds: f64) -> Self {
         Self {
             micros: self.micros + (seconds * 1e6).round() as i64,
-            offset_minutes: self.offset_minutes,
+            ..self
         }
     }
 
@@ -135,18 +140,20 @@ impl Timestamp {
         if micro != 0 {
             let _ = write!(out, ".{micro:06}");
         }
-        if self.offset_minutes == 0 {
-            out.push('Z');
-        } else {
-            let sign = if self.offset_minutes < 0 { '-' } else { '+' };
-            let minutes = self.offset_minutes.unsigned_abs();
-            let _ = write!(out, "{sign}{:02}:{:02}", minutes / 60, minutes % 60);
+        if !self.naive {
+            if self.offset_minutes == 0 {
+                out.push('Z');
+            } else {
+                let sign = if self.offset_minutes < 0 { '-' } else { '+' };
+                let minutes = self.offset_minutes.unsigned_abs();
+                let _ = write!(out, "{sign}{:02}:{:02}", minutes / 60, minutes % 60);
+            }
         }
         out
     }
 
-    /// The text python's `datetime.isoformat()` writes for an aware datetime: the
-    /// fraction when not zero and the offset as `+00:00`.
+    /// The text python's `datetime.isoformat()` writes: the fraction when not zero
+    /// and the offset as `+00:00`, none for a naive datetime.
     pub fn python_isoformat(self) -> String {
         let text = self.isoformat();
         match text.strip_suffix('Z') {
@@ -161,11 +168,18 @@ impl Timestamp {
         format!("{year:04}{month:02}{day:02}-{hour:02}{minute:02}{second:02}")
     }
 
-    /// Parse ISO 8601 as pydantic reads a datetime: `YYYY-MM-DD`, `T` or a space,
-    /// `HH:MM[:SS[.f]]`, then `Z`, `±HH:MM`, `±HHMM` or nothing (UTC).
+    /// Parse a datetime as pydantic reads one: `YYYY-MM-DD`, `T` or a space,
+    /// `HH:MM[:SS[.f]]`, then `Z`, `±HH:MM`, `±HHMM` or nothing (naive); a date
+    /// alone (naive midnight); a number of seconds since the epoch (UTC).
     pub fn parse(text: &str) -> Result<Self, TimestampError> {
         let error = || TimestampError(text.to_owned());
         let bytes = text.as_bytes();
+        if let Some(number) = epoch_number(text) {
+            return Self::from_epoch_number(number).ok_or_else(error);
+        }
+        if bytes.len() == 10 && bytes[4] == b'-' && bytes[7] == b'-' {
+            return Self::parse(&format!("{text}T00:00"));
+        }
         let number = |range: std::ops::Range<usize>| -> Result<i64, TimestampError> {
             let part = text.get(range).ok_or_else(error)?;
             if part.is_empty() || !part.bytes().all(|b| b.is_ascii_digit()) {
@@ -209,6 +223,7 @@ impl Timestamp {
             }
         }
         let rest = &text[at..];
+        let naive = rest.is_empty();
         let offset_minutes = match rest {
             "" | "Z" | "z" => 0,
             _ => {
@@ -223,6 +238,9 @@ impl Timestamp {
                 }
                 let hours: i32 = digits[..2].parse().map_err(|_| error())?;
                 let minutes: i32 = digits[2..].parse().map_err(|_| error())?;
+                if hours > 23 || minutes > 59 {
+                    return Err(error());
+                }
                 sign * (hours * 60 + minutes)
             }
         };
@@ -241,8 +259,39 @@ impl Timestamp {
         Ok(Self {
             micros,
             offset_minutes,
+            naive,
         })
     }
+
+    /// The instant of a number of seconds since the epoch as pydantic reads it:
+    /// milliseconds when its magnitude exceeds `2e10`.
+    fn from_epoch_number(number: f64) -> Option<Self> {
+        if !number.is_finite() {
+            return None;
+        }
+        let seconds = if number.abs() > 2e10 {
+            number / 1e3
+        } else {
+            number
+        };
+        let micros = (seconds * 1e6).round();
+        (micros.abs() < 9e18).then(|| Self::from_micros(micros as i64))
+    }
+
+    /// Whether the datetime had no offset.
+    pub fn is_naive(self) -> bool {
+        self.naive
+    }
+}
+
+/// A text which is a number, which pydantic reads as seconds since the epoch.
+fn epoch_number(text: &str) -> Option<f64> {
+    let digits = text.strip_prefix('-').unwrap_or(text);
+    let plain = !digits.is_empty()
+        && digits.bytes().all(|b| b.is_ascii_digit() || b == b'.')
+        && digits.bytes().filter(|b| *b == b'.').count() <= 1
+        && digits.bytes().next().is_some_and(|b| b.is_ascii_digit());
+    if plain { text.parse().ok() } else { None }
 }
 
 impl fmt::Display for Timestamp {
@@ -259,8 +308,33 @@ impl Serialize for Timestamp {
 
 impl<'de> Deserialize<'de> for Timestamp {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        let text = String::deserialize(deserializer)?;
-        Self::parse(&text).map_err(serde::de::Error::custom)
+        deserializer.deserialize_any(TimestampVisitor)
+    }
+}
+
+struct TimestampVisitor;
+
+impl serde::de::Visitor<'_> for TimestampVisitor {
+    type Value = Timestamp;
+
+    fn expecting(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        f.write_str("a datetime")
+    }
+
+    fn visit_str<E: serde::de::Error>(self, v: &str) -> Result<Timestamp, E> {
+        Timestamp::parse(v).map_err(E::custom)
+    }
+
+    fn visit_i64<E: serde::de::Error>(self, v: i64) -> Result<Timestamp, E> {
+        self.visit_f64(v as f64)
+    }
+
+    fn visit_u64<E: serde::de::Error>(self, v: u64) -> Result<Timestamp, E> {
+        self.visit_f64(v as f64)
+    }
+
+    fn visit_f64<E: serde::de::Error>(self, v: f64) -> Result<Timestamp, E> {
+        Timestamp::from_epoch_number(v).ok_or_else(|| E::custom(format!("invalid datetime {v}")))
     }
 }
 
@@ -320,6 +394,10 @@ mod tests {
                 "2024-02-29T23:59:59.999999-01:30",
             ),
             ("1969-12-31T23:59:59.5Z", "1969-12-31T23:59:59.500000Z"),
+            ("2026-01-02", "2026-01-02T00:00:00"),
+            ("2026-01-02 03:04:05", "2026-01-02T03:04:05"),
+            ("2026-01-02T03:04:05-00:00", "2026-01-02T03:04:05Z"),
+            ("1700000000", "2023-11-14T22:13:20Z"),
         ] {
             assert_eq!(
                 Timestamp::parse(text).unwrap().isoformat(),
@@ -346,6 +424,8 @@ mod tests {
             "2026-02-30T00:00:00Z",
             "yesterday",
             "2026-01-02T03:04:05+2",
+            "2026-01-02T03:04:05+24:00",
+            "2026-01-02T03:04:05.Z",
         ] {
             assert!(Timestamp::parse(bad).is_err(), "{bad}");
         }

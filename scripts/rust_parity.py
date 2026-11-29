@@ -12,7 +12,8 @@ of date.
 The corpus is the YAML of the examples, of the smoke workflows and of the
 documentation, the cases of `tests/test_workflow.py` and `tests/test_planner.py`,
 mutations of them (every field with a palette of values) and a seeded sweep of
-random plans, and a seeded sequence of the transitions of a ledger. The goldens
+random plans, a seeded sequence of the transitions of a ledger, and records
+of runs over many field values and the scenarios of the tests of the service. The goldens
 of the task types of sbmlsim, and their manifests,
 need sbmlsim installed; without it they are left as they are:
 
@@ -34,17 +35,19 @@ import random
 import re
 import sys
 import tempfile
+import time
 from collections.abc import Callable, Iterator
 from pathlib import Path
 from typing import Any
 
+import pydantic_core
 import yaml
 from pydantic import BaseModel, ValidationError
 
 from simrun.demo import SQUARES
 from simrun.ledger import Ledger
 from simrun.manifest import manifest_of
-from simrun.planner import Node, PlanError, plan_task
+from simrun.planner import Node, PlanError, PodShape, TaskPlan, plan_task
 from simrun.plugins import ResourceHint, TaskType, load_task_types
 from simrun.plugins_builtin import COMMAND
 from simrun.resources import (
@@ -55,6 +58,9 @@ from simrun.resources import (
     resource_key,
 )
 from simrun.service.app import TaskTypeView, _errors, validate_workflow
+from simrun.service.index import TERMINAL, _row
+from simrun.snapshot import SourceProvenance
+from simrun.store import RunRecord, RunState, RunSummary, TaskState
 from simrun.worker import WorkerReport
 from simrun.workflow import (
     Priority,
@@ -1474,6 +1480,402 @@ def ledger_cases(n: int = 400) -> dict[str, Any]:
 # writing
 
 
+# the floats, texts and datetimes the records are written with
+RECORD_FLOATS = [
+    0.0,
+    -0.0,
+    1.0,
+    0.1,
+    2.5,
+    -1.5,
+    1e-5,
+    1.2345e-5,
+    1e-6,
+    1.234e-7,
+    1e15,
+    9990000000000000.0,
+    1e16,
+    1.2e16,
+    1e21,
+    1.5e300,
+    5e-324,
+    123456789.123,
+    1 / 3,
+    0.30000000000000004,
+    9007199254740993.0,
+    float("nan"),
+    float("inf"),
+]
+RECORD_TEXTS = [
+    "",
+    "x",
+    "é",
+    "日本語",
+    "😀",
+    "a\nb",
+    "tab\tcr\r",
+    'quote"',
+    "back\\slash",
+    "\x00\x01\x1f\x7f",
+    "\b\f",
+    "  ",
+    "</script>",
+    "a/b",
+]
+_UTC = datetime.UTC
+RECORD_DATETIMES = [
+    datetime.datetime(2026, 11, 29, 12, 0, 0, tzinfo=_UTC),
+    datetime.datetime(2026, 11, 29, 12, 0, 0, 123456, tzinfo=_UTC),
+    datetime.datetime(2026, 11, 29, 12, 0, 0, 120, tzinfo=_UTC),
+    datetime.datetime(
+        2026, 2, 28, 23, 59, 59, 999999, datetime.timezone(datetime.timedelta(hours=2))
+    ),
+    datetime.datetime(
+        2024, 2, 29, 1, 2, 3, tzinfo=datetime.timezone(-datetime.timedelta(minutes=330))
+    ),
+    datetime.datetime(1969, 12, 31, 23, 59, 59, 500000, tzinfo=_UTC),
+    datetime.datetime(2026, 1, 2, 3, 4, 5),
+]
+
+
+def _record_settings(rng: random.Random) -> dict[str, Any]:
+    """Settings of a task over the palette, the floats and the texts."""
+    values = [*PALETTE, *RECORD_FLOATS, *RECORD_TEXTS, 2**63 - 1, -(2**63)]
+    values += [{"nested": {"a": [1.5, {"b": None}], "é": "😀"}}, [[], [{}]]]
+    settings: dict[str, Any] = {}
+    for _ in range(rng.randint(0, 5)):
+        key = rng.choice([*RECORD_TEXTS[1:], "n", "sleep_s", "options", "a b"])
+        settings[key] = rng.choice(values)
+    return settings
+
+
+def _record_workflow(rng: random.Random) -> Workflow:
+    tasks: list[dict[str, Any]] = []
+    for i, task_id in enumerate(["a", "b-2", "c3"][: rng.randint(1, 3)]):
+        task: dict[str, Any] = {
+            "id": task_id,
+            "type": rng.choice(["demo.squares", "command", "x.y"]),
+        }
+        if rng.random() < 0.8:
+            task["settings"] = _record_settings(rng)
+        if i and rng.random() < 0.7:
+            task["inputs"] = {"x": f"{tasks[i - 1]['id']}.out", "é": "a.squares"}
+        if rng.random() < 0.3:
+            task["split"] = rng.choice(["fastest", "single-server"])
+        if rng.random() < 0.4:
+            task["resources"] = {
+                k: v
+                for k, v in {
+                    "workers": rng.choice([None, 1, 8]),
+                    "memory_per_worker_gb": rng.choice([None, 2, 0.75, 1e-6]),
+                    "scratch_gb": rng.choice([None, 0, 10.5]),
+                    "gpus": rng.choice([None, 0, 2]),
+                }.items()
+                if v is not None or rng.random() < 0.3
+            }
+        if rng.random() < 0.3:
+            task["stage"] = ["x"]
+        tasks.append(task)
+    data: dict[str, Any] = {"name": rng.choice(RECORD_TEXTS[1:]), "tasks": tasks}
+    if rng.random() < 0.3:
+        data["split"] = "single-server"
+    if rng.random() < 0.2:
+        data["reserve"] = "srv-02"
+    return Workflow(**data)
+
+
+def _record_plan(rng: random.Random, task_id: str) -> dict[str, Any]:
+    shape = PodShape(
+        cores=rng.choice([1, 4, 40]),
+        memory_gb=rng.choice([1, 21, 188]),
+        processes=rng.choice([1, 40]),
+        per_worker_gb=rng.choice([0.5, 0.75, 1e-6, 2.0, 1 / 3]),
+        retry_memory_gb=rng.choice([2, 31]),
+        retry_per_worker_gb=rng.choice([0.75, 1.125, 3.0]),
+        scratch_gb=rng.choice([0.0, 10.5, 1e16]),
+        gpus=rng.choice([0, 2]),
+    )
+    plan = TaskPlan(
+        task_id,
+        rng.choice([1, 8]),
+        shape,
+        "simrun-owner-base",
+        "simrun-owner-extra",
+        rng.choice([None, 4, 400]),
+        coordinator_merges=rng.random() < 0.5,
+    )
+    return dataclasses.asdict(plan)
+
+
+def _record_source(rng: random.Random) -> SourceProvenance:
+    return SourceProvenance(
+        name=rng.choice(["hctz", "sbmlsim", "é"]),
+        branch=rng.choice([None, "develop", "feat/ü"]),
+        commit="0123456789abcdef" * 2 + "01234567",
+        dirty=rng.random() < 0.5,
+        changed_files=rng.choice([[], ["M src/a.py"], [" M a b.py", "?? 日本.txt"]]),
+        diff_sha256=rng.choice(["", "ab" * 32]),
+        snapshot=rng.choice(["", "snapshots/hctz-0123"]),
+        patch=rng.choice([None, "snapshots/hctz-0123.patch"]),
+        path=rng.choice([None, "/home/user/git/hctz"]),
+    )
+
+
+def _random_record(rng: random.Random, i: int) -> RunRecord:
+    workflow = _record_workflow(rng)
+    ids = [t.id for t in workflow.tasks]
+    state = rng.choice(list(RunState))
+    finished = rng.choice(RECORD_DATETIMES) if state in TERMINAL else None
+    return RunRecord(
+        id=f"20261129-1200{i % 60:02d}-{i:06x}",
+        submitted_by=rng.choice(["mk", "mk-bot", "é"]),
+        owner=rng.choice(["mk", "alice"]),
+        agent=rng.choice([None, "mk-bot", "😀"]),
+        priority=rng.choice(list(Priority)),
+        group=rng.choice([None, *RECORD_TEXTS]),
+        workflow=workflow,
+        sources=[_record_source(rng) for _ in range(rng.choice([0, 0, 1, 2]))],
+        image=rng.choice([None, "localhost:5000/base:1"]),
+        reserve=rng.choice([None, "srv-02"]),
+        state=state,
+        tasks={t: rng.choice(list(TaskState)) for t in ids},
+        plans={t: _record_plan(rng, t) for t in ids if rng.random() < 0.8},
+        backend_name=rng.choice([None, f"simrun-{i}"]),
+        created=rng.choice(RECORD_DATETIMES),
+        finished=finished,
+        message=rng.choice([None, *RECORD_TEXTS]),
+        built=rng.choice([None, *RECORD_DATETIMES]),
+        oom_kills=rng.choice([{}, {"a-w1": [0]}, {"a-w1": [0, 2], "b-2": [1]}]),
+        merge_pending=rng.choice(
+            [{}, {"a": rng.choice(RECORD_DATETIMES)}, {"a": RECORD_DATETIMES[1]}]
+        ),
+        pending_release=rng.choice([None, "srv-02"]),
+        pending_cancel=rng.random() < 0.3,
+        pending_logs=rng.random() < 0.3,
+        local_commands=rng.choice([None, "direct", "docker"]),
+    )
+
+
+def _record_case(
+    name: str, record: RunRecord, text: str | None = None
+) -> dict[str, Any]:
+    """A record as pydantic writes it, its summaries and its row of the index.
+
+    `input` is the text read (None: the written one), `record` what pydantic
+    writes of it, `rust` what the Rust store writes of it when it differs: the
+    fields pydantic does not know kept after the known ones.
+    """
+    written = record.model_dump_json(indent=2)
+    rust = written
+    if text is not None:
+        # the Rust record keeps the fields it does not know, after the known ones
+        raw = json.loads(text)
+        data = record.model_dump(mode="json")
+        data.update({k: v for k, v in raw.items() if k not in RunRecord.model_fields})
+        for source, read in zip(data["sources"], raw.get("sources", []), strict=True):
+            known = SourceProvenance.model_fields
+            source.update({k: v for k, v in read.items() if k not in known})
+        rust = pydantic_core.to_json(data, indent=2).decode()
+    summary = RunSummary.of(record)
+    # the files of a submission as the service writes them, of the record as read
+    read = RunRecord.model_validate_json(written)
+    sources = [source.model_dump(mode="json") for source in read.sources]
+    return {
+        "name": name,
+        "input": text,
+        "record": written,
+        "rust": None if rust == written else rust,
+        "summary": summary.model_dump_json(),
+        "summary_indent": summary.model_dump_json(indent=2),
+        "row": list(_row(record)),
+        "provenance": json.dumps(sources, indent=2),
+        "settings": {
+            t.id: json.dumps(t.settings, indent=2) for t in read.workflow.tasks
+        },
+    }
+
+
+def _irregular_records() -> Iterator[tuple[str, str]]:
+    """Texts of records which pydantic reads but does not write so."""
+    base = json.loads(
+        RunRecord(
+            id="20261129-120000-abcdef",
+            submitted_by="mk",
+            owner="mk",
+            agent=None,
+            priority=Priority.OWNER,
+            group=None,
+            workflow=Workflow(name="w", tasks=[{"id": "a", "type": "demo.squares"}]),
+            sources=[],
+            image=None,
+            reserve=None,
+            state=RunState.SUCCEEDED,
+            tasks={"a": TaskState.DONE},
+            plans={},
+            backend_name="simrun-20261129-120000-abcdef",
+            created=RECORD_DATETIMES[0],
+            finished=RECORD_DATETIMES[1],
+            message=None,
+        ).model_dump_json()
+    )
+
+    def text(**change: Any) -> str:
+        return json.dumps({**base, **change}, indent=2, ensure_ascii=False)
+
+    for created in [
+        "2026-11-29T12:00:00+00:00",
+        "2026-11-29T12:00:00-00:00",
+        "2026-11-29 12:00:00.5",
+        "2026-11-29t12:00z",
+        "2026-11-29T12:00:00.1234567Z",
+        "2026-11-29T12:00:00,25+0130",
+        "2026-11-29",
+        "1700000000",
+        1700000000,
+        1700000000.25,
+    ]:
+        yield f"created {created!r}", text(created=created)
+    defaults = {k: v for k, v in base.items() if k not in ("built", "oom_kills")}
+    defaults = {k: v for k, v in defaults.items() if not k.startswith("pending_")}
+    defaults.pop("merge_pending")
+    defaults.pop("local_commands")
+    yield "the fields with defaults left out", json.dumps(defaults, indent=2)
+    workflow = {"name": "w", "tasks": [{"id": "a", "type": "demo.squares"}]}
+    yield "a workflow without its defaults", text(workflow=workflow)
+    resources = {"memory_per_worker_gb": 2, "scratch_gb": 0, "workers": 3}
+    task = {"id": "a", "type": "demo.squares", "resources": resources}
+    yield "an integer of a float field", text(workflow={"name": "w", "tasks": [task]})
+    yield "compact", json.dumps(base, separators=(",", ":"))
+    yield (
+        "unknown fields",
+        text(future={"a": [1, 2.5, "é"]}, zeta=None, alpha=1e-7),
+    )
+    source = {**_source("hctz"), "path": "/x", "extra": 1}
+    yield "a source with an unknown field", text(sources=[source])
+
+
+def records_cases() -> list[dict[str, Any]]:
+    """Records over many field values, irregular texts, and the scenarios of the tests."""
+    rng = random.Random(2912)
+    cases = [_record_case(f"random {i}", _random_record(rng, i)) for i in range(200)]
+    for name, text in _irregular_records():
+        cases.append(_record_case(name, RunRecord.model_validate_json(text), text))
+    cases.extend(_record_case(n, r) for n, r in _scenario_records())
+    return cases
+
+
+def _scenario_records() -> Iterator[tuple[str, RunRecord]]:
+    """The records the service writes in the scenarios of its tests.
+
+    The run ids and the times are replaced by fixed ones, so the goldens do not
+    change from one run to the next.
+    """
+    from fastapi.testclient import TestClient
+
+    from simrun.config import ClusterConfig
+    from simrun.service.app import ServiceSettings, create_app
+    from simrun.testing import TOKENS, FakeBackend
+
+    command = {"image": "i", "args": ["true"], "cores": 1, "memory_gb": 1.0}
+    two = {
+        "name": "demo",
+        "tasks": [
+            _squares(),
+            {"id": "cmd", "type": "command", "settings": command},
+        ],
+    }
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        tokens = root / "tokens.yaml"
+        tokens.write_text(yaml.safe_dump(TOKENS))
+        settings = ServiceSettings(
+            store=root / "store",
+            db=root / "db" / "resources.sqlite",
+            tokens=tokens,
+            owner="mk",
+            cluster=ClusterConfig(registry="localhost:5000"),
+            poll_s=3600.0,
+            default_image="localhost:5000/base:1",
+            web=None,
+        )
+        backend = FakeBackend()
+        backend.store = settings.store
+        with TestClient(create_app(settings, backend, ESTIMATE_TYPES)) as client:
+            controller = client.app.state.controller  # ty: ignore[unresolved-attribute]
+            seen: list[str] = []
+
+            def submit(token: str = "t-mk", **body: Any) -> str:
+                body = {"workflow": {"name": "demo", "tasks": [_squares()]}, **body}
+                response = client.post(
+                    "/runs",
+                    json={"sources": [], **body},
+                    headers={"Authorization": f"Bearer {token}"},
+                )
+                assert response.status_code == 201, response.text
+                run_id = response.json()["id"]
+                while controller.in_flight(run_id):
+                    time.sleep(0.001)
+                seen.append(run_id)
+                return run_id
+
+            def record(name: str, run_id: str) -> tuple[str, RunRecord]:
+                text = (settings.store / "runs" / run_id / "run.json").read_text()
+                for i, old in enumerate(seen):
+                    text = text.replace(old, f"20261129-1300{i:02d}-c0ffee")
+                found = RunRecord.model_validate_json(text)
+                fixed = {
+                    "created": RECORD_DATETIMES[1],
+                    "finished": None if found.finished is None else RECORD_DATETIMES[0],
+                    "built": None if found.built is None else RECORD_DATETIMES[2],
+                    "merge_pending": dict.fromkeys(
+                        found.merge_pending, RECORD_DATETIMES[3]
+                    ),
+                }
+                return name, found.model_copy(update=fixed)
+
+            run = submit()
+            yield record("submitted", run)
+            backend.start(f"simrun-{run}")
+            controller.reconcile()
+            yield record("running", run)
+            backend.finish(f"simrun-{run}")
+            controller.reconcile()
+            yield record("succeeded", run)
+            run = submit(token="t-mk-bot", group="g é", reserve="srv-02")
+            backend.oom_kill(f"simrun-{run}", "squares-w1")
+            backend.start(f"simrun-{run}")
+            controller.reconcile()
+            yield record("killed once, an agent's run in a group", run)
+            backend.oom_kill(f"simrun-{run}", "squares-w1")
+            controller.reconcile()
+            yield record("killed twice", run)
+            run = submit(workflow=two)
+            backend.start(f"simrun-{run}")
+            backend.fail_attempt(f"simrun-{run}", "cmd", exit_code=4)
+            backend.fail(f"simrun-{run}", "cmd")
+            controller.reconcile()
+            yield record("a command failed", run)
+            run = submit(workflow=two, split="single-server")
+            controller.cancel(run)
+            yield record("cancelled", run)
+            run = submit(workflow={"name": "demo", "tasks": [_squares(n=400)]})
+            backend.merges = False
+            backend.finish(f"simrun-{run}")
+            controller.reconcile()
+            yield record("waits for the marker of its merge", run)
+            backend.delete(f"simrun-{run}")
+            backend.merges = True
+            run = submit(
+                workflow={
+                    "name": "r",
+                    "tasks": [{"id": "report", "type": "demo.report"}],
+                }
+            )
+            backend.delete(f"simrun-{run}")
+            controller.reconcile()
+            yield record("gone", run)
+
+
 def outputs(sbmlsim: dict[str, TaskType] | None) -> dict[Path, str]:
     """Every file of the goldens and the embedded data, by its path."""
     files: dict[Path, str] = {}
@@ -1519,6 +1921,7 @@ def outputs(sbmlsim: dict[str, TaskType] | None) -> dict[Path, str]:
     put(PARITY / "resources.json", resources_cases())
     put(PARITY / "estimate.json", estimate_cases())
     put(PARITY / "ledger.json", ledger_cases())
+    put(PARITY / "records.json", records_cases())
     views = {
         name: TaskTypeView.of(t).model_dump(mode="json") for name, t in BUILTIN.items()
     }
