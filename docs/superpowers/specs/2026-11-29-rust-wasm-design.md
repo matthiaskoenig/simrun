@@ -293,14 +293,14 @@ New routes for the browser: `GET /task-types/manifests` (the manifests of the re
 6. **A checkout builds the wheel**: `[tool.uv.sources]` makes `crates/simrun-bin` the source of the lock, so `uv sync` and tox build it with maturin (its `cache-keys` name the sources of the workspace); the python jobs of continuous integration leave it out and the job `rust harness` runs the whole suite with the debug binaries of cargo.
 7. **The images** of the environments install the wheel next to the simrun wheel (`simrun_bin_wheel` of the settings, required for a build), the service image carries both.
 
-## Decisions made in phase 6 (for confirmation)
+## Decisions made in phase 6 (confirmed by the owner on 2026-11-29)
 
 1. **`openapi.json` stays the document of the API**, written by the python service; the Rust service generates none (no utoipa). The web app is typed with it, and the replay of the recorded exchanges checks every answer of the Rust service against its schemas and the routes against its paths and methods, which a second, generated document would not add to.
 2. **The environments live in `simrun-service`**, not in `simrun-client`: the submission of the service is their only user (the lock of `uv lock` in a shadow tree, the build constraints, the Dockerfile and the image name). `Backend::has_image` answers a `Result`, as the python backend raises for a registry which answers neither found nor not found.
 3. **The `ArgoBackend` has a runtime of its own** (kube-rs is async, the trait of the backend synchronous): a synchronous call waits on the runtime, which also runs the watch of the workflows.
 4. **The CWL export is in Rust** (`simrun-core::cwl`, 6.8), although it is the optional extra `cwl` and its validator (cwl-utils) and runner (cwltool, Toil) are python. The document is made of the environment, the commands and the merge shape of the podspec only, which is `simrun-core::podspec`; with the Argo workflow in Rust, a python CWL export would be the last user of the python podspec and keep python in simrun beyond phase 8. The validation and the runs stay in the python tests: the goldens are the documents `tests/test_cwl.py` validates with cwl-utils and runs with cwltool, so the Rust documents are valid and run as long as they are equal. As in python, no command or route exports a run (`simrun.cwl.export_cwl` is a function of the library); a command which writes the document of a run of the store comes with the retirement of `simrun.cwl` in phase 8.
 
-## Decisions made in phase 7 (for confirmation)
+## Decisions made in phase 7 (confirmed by the owner on 2026-11-29)
 
 1. **The snapshots live in `simrun-client`.** The assembly of a snapshot in a store (`snapshot`, moved from `simrun-service`) is shared by the client, which writes into a store mounted here, and the service, which assembles uploads; `simrun-service` depends on `simrun-client` (re-exported as `simrun_service::snapshots`), and so do the definitions of `service.json` (`simrun_client::local`). The scan of a working tree is `git` of the client.
 2. **The plan of a type runs where the type is installed, through the registry of the harness.** A python type is planned by `python -m simrun.unit_serve <type>` in the working tree of the model (so the plan imports from it, as `python -m` there does), any other implementation through its carrier; the `plan` of `unit_serve` answers the fields given and set (`exclude_unset`), which is what the python client sends, and the `native` implementation of a python type in its manifest no longer claims the `plan` (the Rust entry implements the units only). The python of the plugins is the one of the console script (`SIMRUN_PYTHON`), else the one beside the binary; without one there are no python plugins.
@@ -308,7 +308,7 @@ New routes for the browser: `GET /task-types/manifests` (the manifests of the re
 4. **The MCP server speaks JSON-RPC by hand**, not with rmcp: the requests FastMCP answers (`initialize`, `ping`, `tools/list`, `tools/call`, the empty lists of prompts and resources, `logging/setLevel`, the cancellation of a request), each call of a tool in a thread of its own; the tools are listed from the golden of the python server, their arguments validated with the schemas of the core (pydantic's lax semantics, the text of a refusal begins as pydantic's), and the server names the version of simrun.
 5. **The binaries keep their own names during the transition**: `simrun-cli` and `simrun-mcp-server`, since the console scripts `simrun` and `simrun-mcp` of the python package dispatch to them (`simrun.entry`, `SIMRUN_CLI=python` the fallback, the python of the script and its installation handed over in `SIMRUN_PYTHON` and `SIMRUN_INSTALLATION`); phase 8 names them `simrun` and `simrun-mcp`. `serve` without `--local` runs the python service until the service image runs the Rust one (6.9).
 
-## Decisions made in phase 5 (for confirmation)
+## Decisions made in phase 5 (confirmed by the owner on 2026-11-29)
 
 1. **The executor is TypeScript, its decisions and formats are the core's.** The browser backend (`frontend/src/browser/`) is TypeScript: web workers, OPFS and the host of WASI are browser APIs, which Rust would reach through web-sys and glue of its own. What must equal the other backends comes from `simrun-wasm`: which implementation of a task runs in the browser (`browserTasks`, `crates/simrun-wasm/src/browser.rs`: native over wasm, the services and the ABI of a module, the reason of every implementation which does not run), the plans (`plan`), the settings with their defaults, the workflow as a record writes it, and JSON as python's `json.dumps` writes it (`pythonJson`, `simrun_core::pyjson`, moved from `simrun-exec`). The ledger is a TypeScript state machine with the transitions of `simrun_core::ledger`, which replays `ledger.json` in its test: the Rust ledger and the Rust records cost 36 KB and 80 KB of the module, whose budget of 1.25 MB they would break (the module is 1.19 MB). A record is written by `formats.ts` as pydantic writes it, its plans as the text the core planned them in, so that their floats stay floats.
 2. **A native entry in the browser is a module of the page.** `demo.squares` runs as the example unit module (`simrun-unit-example` for `wasm32-wasip1`, the same Rust code as the native entry), bundled with the app and fetched with the first run which needs it, not compiled into `simrun-wasm`: its size, and `std::thread::sleep` has no implementation on `wasm32-unknown-unknown`. The browser prefers native over wasm, as the harness.
@@ -318,7 +318,7 @@ New routes for the browser: `GET /task-types/manifests` (the manifests of the re
 6. **The app is cross-origin isolated.** Both services serve `/ui/` with `Cross-Origin-Opener-Policy: same-origin` and `Cross-Origin-Embedder-Policy: require-corp` (and so does the dev server), since only an isolated page has `SharedArrayBuffer` and so `Atomics.wait` for a unit which sleeps; without it a worker waits busily, which takes the cores the storage of the browser needs.
 7. **An uploaded run is a run of the service.** `POST /runs/import` takes the tar of the directory of a run which ended; the service gives it the identity of the token. The record does not say that it ran in a browser (`backend_name` is null); a field `backend` of `RunRecord` is open.
 
-## Decisions made in phase 4 (for confirmation)
+## Decisions made in phase 4 (confirmed by the owner on 2026-11-29)
 
 1. **The local service is opt-in** (`SIMRUN_LOCAL_SERVICE=rust`, the binary `simrun-local` in `SIMRUN_HARNESS_BIN`): `ensure_local` starts it in the background and `simrun serve --local` replaces itself with it; the python service stays the default until `simrun-bin` (8.1) ships the binary with simrun (4.7).
 2. **One crate for the service** (`simrun-service`: the API, the controller, the index, the resources, the edit sessions, the local service) and one for the local backend (`simrun-backend-local`); the trait `Backend` and its types are in `simrun-core::backend`, so the backend crate does not depend on the service.
@@ -328,7 +328,7 @@ New routes for the browser: `GET /task-types/manifests` (the manifests of the re
 6. **The submission of the Rust service has no environments and images** (a backend which runs images is refused): the Argo backend, the environment lock and the builds come with phase 6.
 7. **The units of a type** are counted by its setting, its `serve` or python process (`python -m simrun.unit_serve`, one process per type kept by the service), its command, or in an instance of its native or wasm carrier.
 
-## Decisions made in phase 3 (for confirmation)
+## Decisions made in phase 3 (confirmed by the owner on 2026-11-29)
 
 1. **The ABI is frozen with ask and tell** (the changes above); the ABI messages live in the crate `simrun-unit`, not in `simrun-core`.
 2. **The Rust harness is opt-in** with `SIMRUN_HARNESS=rust` and `SIMRUN_HARNESS_BIN` (the python entry points hand over, the local service passes both to its tasks); the python harness stays the default until the switch of a later phase.
@@ -337,7 +337,7 @@ New routes for the browser: `GET /task-types/manifests` (the manifests of the re
 5. **Threads, not processes**: a Rust worker runs one instance per thread (a process per instance for `serve`, per operation for `command`); `cpu_seconds` of a report counts the threads and the reaped processes.
 6. **The images of the cluster** get the Rust harness with the wheel `simrun-bin` (8.1); until then the k3d criterion of phase 3 stays open and the cluster runs the python harness.
 
-## Decisions made in phase 1 (for confirmation)
+## Decisions made in phase 1 (confirmed by the owner on 2026-11-29)
 
 1. **Settings are JSON Schema with pydantic's lax semantics.** The schema is what pydantic writes, the validator reproduces pydantic's coercions and messages; validators beyond the schema move into the plan of a type. Alternatives (strict JSON Schema validation with its own messages) would change every message of the Editor and refuse what is accepted today.
 2. **YAML 1.1 as PyYAML reads it** for workflow files, not YAML 1.2, so that no existing file changes its meaning.
