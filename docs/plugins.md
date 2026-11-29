@@ -40,6 +40,7 @@ The functions are `"module:function"` strings, so a worker process resolves them
 - **`cost_setting`** names the setting which changes the cost of a task, e.g. the subset of the data of a fit: the resources are learned per value of it.
 - **`description`** says in a few words what a task of the type does; the palette of the [Editor](web-app.md#the-editor) shows it under the name of the type ("Split over servers" or "One process" without one).
 - **`hint`** is the `ResourceHint` of a type without observations: the base memory, the memory per process, the scratch and the GPUs.
+- **Rust and WebAssembly.** A type is also a manifest (`simrun.task-type/1`, `python -m simrun.manifest` writes the manifests of the installed python types), whose implementations may be a WebAssembly module, a process or native Rust besides the python functions; they speak the unit ABI `simrun.unit/1` and run in the Rust harness, see [Unit ABI](unit-abi.md). `python -m simrun.unit_serve <type>` serves the functions of a python type through that protocol.
 - **Images need simrun.** A type with an `image` of its own runs its pods in that image, which must have simrun installed (`simrun-worker`, `simrun-merge` and `simrun-exec`, which every plugin command runs through); the image of an environment has it.
 
 ## Exit codes

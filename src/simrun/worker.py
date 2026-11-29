@@ -78,6 +78,11 @@ COORDINATOR_POLL_S = 0.5
 # a heartbeat is stale this long after the grace of a worker
 STALE_MARGIN_S = 60.0
 ROLES = {"base": True, "extra": False}
+HARNESS_ENV = "SIMRUN_HARNESS"
+"""Which harness runs a task: `python` (the default, this module) or `rust` (the
+binaries of `crates/simrun-exec` in the directory `SIMRUN_HARNESS_BIN`, which run
+the python implementation of a type through this module again)."""
+HARNESS_BIN_ENV = "SIMRUN_HARNESS_BIN"
 
 EXIT_DONE = 0
 EXIT_ANALYSIS = 3
@@ -1152,6 +1157,40 @@ CONFIGURATION_ERRORS = (
 )
 
 
+def hand_over(command: str) -> None:
+    """Run the Rust harness instead of this one when `SIMRUN_HARNESS=rust`.
+
+    The process is replaced with `<SIMRUN_HARNESS_BIN>/<command>` with the same
+    arguments and environment; it does not return then. With `python` or without
+    the variable it returns and the python harness runs the task.
+
+    Args:
+        command: The command, `simrun-worker`, `simrun-merge` or `simrun-exec`.
+    """
+    harness = os.environ.get(HARNESS_ENV) or "python"
+    if harness == "python":
+        return
+    if harness != "rust":
+        _logging()
+        logger.error("configuration error: %s is neither python nor rust", HARNESS_ENV)
+        sys.exit(EXIT_CONFIGURATION)
+    directory = os.environ.get(HARNESS_BIN_ENV)
+    binary = Path(directory) / command if directory else None
+    if binary is None or not os.access(binary, os.X_OK):
+        _logging()
+        logger.error(
+            "configuration error: %s=rust needs the Rust harness, %s=%s has no %s",
+            HARNESS_ENV,
+            HARNESS_BIN_ENV,
+            directory,
+            command,
+        )
+        sys.exit(EXIT_CONFIGURATION)
+    sys.stdout.flush()
+    sys.stderr.flush()
+    os.execv(binary, [str(binary), *sys.argv[1:]])
+
+
 def _logging() -> None:
     logging.basicConfig(
         level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s"
@@ -1160,6 +1199,8 @@ def _logging() -> None:
 
 def main() -> None:
     """Run `simrun-worker` in a pod of a split task; exits with its code.
+
+    With `SIMRUN_HARNESS=rust` the Rust harness runs instead (`hand_over`).
 
     SIGTERM is handled from the start, so a pod evicted while it prepares (as PID 1
     without a handler it would ignore SIGTERM) stops before its first claim. The
@@ -1172,6 +1213,7 @@ def main() -> None:
     SIGTERM (retried).
     """
     harness_started()
+    hand_over("simrun-worker")
     stop = threading.Event()
     with _stop_on_sigterm(stop):
         sys.exit(_worker(stop))
@@ -1248,8 +1290,10 @@ def merge_main() -> None:
     A successful merge writes `out/.simrun-merged` (`MERGED_MARKER`).
 
     Exit codes: 0 merged, 3 the ledger is incomplete or the merge failed, 4 a
-    configuration error, 143 stopped on SIGTERM before the merge.
+    configuration error, 143 stopped on SIGTERM before the merge. With
+    `SIMRUN_HARNESS=rust` the Rust harness runs instead (`hand_over`).
     """
+    hand_over("simrun-merge")
     stop = threading.Event()
     with _stop_on_sigterm(stop):
         sys.exit(_merge(stop))
@@ -1305,9 +1349,11 @@ def exec_main() -> None:
     Exit codes: 0 done, 3 the command failed, 4 a configuration error (also a
     command which cannot be started), 137 the command was killed (by the out of
     memory killer, retried with more memory) or exited 137, 143 stopped on SIGTERM
-    (retried).
+    (retried). With `SIMRUN_HARNESS=rust` the Rust harness runs instead
+    (`hand_over`).
     """
     harness_started()
+    hand_over("simrun-exec")
     stop = threading.Event()
     with _stop_on_sigterm(stop):
         sys.exit(_exec(sys.argv[1:], stop))

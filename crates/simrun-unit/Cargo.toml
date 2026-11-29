@@ -1,0 +1,33 @@
+[package]
+name = "simrun-unit"
+description = "The unit ABI of simrun (simrun.unit/1): the messages, the native trait of a unit implementation and the glue of a WebAssembly unit module"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+publish = false
+
+[features]
+# the exports of a unit module for wasm32-wasip1 (`export_units!`)
+guest = []
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+
+# the lints of the workspace, but `unsafe_code` denied instead of forbidden: the
+# glue of a module (`guest`) reads the buffers the host hands it by pointer
+[lints.rust]
+unsafe_code = "deny"
+missing_docs = "warn"
+
+[lints.clippy]
+pedantic = { level = "warn", priority = -1 }
+module_name_repetitions = "allow"
+must_use_candidate = "allow"
+missing_errors_doc = "allow"
+cast_possible_truncation = "allow"
+cast_sign_loss = "allow"
+cast_possible_wrap = "allow"

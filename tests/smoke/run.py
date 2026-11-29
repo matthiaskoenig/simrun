@@ -17,6 +17,7 @@ types.
     uv run python tests/smoke/run.py --k3d           # on the local test system
     uv run python tests/smoke/run.py --local --k3d   # both, one after the other
     uv run python tests/smoke/run.py --only sbmlsim  # one of the workflows
+    uv run python tests/smoke/run.py --harness rust  # the Rust harness of target/debug
 
 `--k3d` runs a service from the environment against the cluster of the local test
 system (`tests/cluster/local.py up` first, which also builds the wheel of the pods
@@ -164,7 +165,21 @@ def main() -> None:
     parser.add_argument("--local", action="store_true", help="on this machine")
     parser.add_argument("--k3d", action="store_true", help="on the local test system")
     parser.add_argument("--only", choices=["sbmlsim", "pkdb_models"])
+    parser.add_argument(
+        "--harness",
+        choices=["python", "rust"],
+        default="python",
+        help="the harness of the tasks of the local runs (docs/unit-abi.md)",
+    )
+    parser.add_argument(
+        "--harness-bin",
+        type=Path,
+        default=REPO / "target" / "debug",
+        help="the binaries of the Rust harness (cargo build -p simrun-exec)",
+    )
     args = parser.parse_args()
+    if args.harness == "rust" and args.k3d:
+        parser.error("the images of the cluster have no Rust harness yet")
     sbmlsim = args.sbmlsim.expanduser().resolve()
     pkdb_models = args.pkdb_models.expanduser().resolve()
     simrun = environment(sbmlsim, pkdb_models)
@@ -176,6 +191,11 @@ def main() -> None:
     }
     # the variables of a service of the caller are not the ones of the smoke runs
     env = {k: v for k, v in os.environ.items() if not k.startswith("SIMRUN_")}
+    if args.harness == "rust":
+        env |= {
+            "SIMRUN_HARNESS": "rust",
+            "SIMRUN_HARNESS_BIN": str(args.harness_bin.resolve()),
+        }
     results: dict[str, bool] = {}
     if args.local or not args.k3d:
         for name, sources in selected.items():

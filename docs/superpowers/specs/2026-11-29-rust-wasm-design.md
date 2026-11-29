@@ -1,6 +1,6 @@
 # simrun in Rust and WebAssembly: design
 
-Status: phases 1 and 2 implemented (`crates/simrun-core`, `crates/simrun-wasm`, the Editor of the web app on the module), the later phases are planned in `docs/superpowers/plans/2026-11-29-rust-wasm.md`. Date: 2026-11-29.
+Status: phases 1 and 2 implemented (`crates/simrun-core`, `crates/simrun-wasm`, the Editor of the web app on the module); phase 3 implemented (`crates/simrun-unit`, `crates/simrun-unit-example`, `crates/simrun-exec`) with the unit ABI `simrun.unit/1` **frozen** (see [The unit ABI](#the-unit-abi-simrununit1), the changes against the draft of phase 1 in [Changes of the ABI in phase 3](#changes-of-the-abi-in-phase-3)); the other phases are planned in `docs/superpowers/plans/2026-11-29-rust-wasm.md`. Date: 2026-11-29.
 
 ## Decisions of the maintainer
 
@@ -57,7 +57,9 @@ The user's words for 2: "This should run efficiently in the browser, similar to 
 | crate | content | targets |
 | --- | --- | --- |
 | `simrun-core` | the model of a workflow and its validation, YAML 1.1 as PyYAML reads it, the settings schema validator with pydantic's semantics, manifests and the registry, the planner, the pure part of the resources (`resolve` over observations, `resource_key`), the state machine of the ledger, the layout of the store and the records (`RunRecord`, `TaskPlan`), the messages of the unit ABI. No I/O, no threads, no clock. | native, `wasm32-unknown-unknown` |
-| `simrun-exec` | the executors of the implementations of a task type (native, wasm via wasmtime, command, serve, python bridge), the ledger on a filesystem (one rename per transition, as `ledger.py`), the harness of the pods (`simrun-worker`, `simrun-merge`, `simrun-exec`), cgroup v2 limits and memory sampling. | native (linux) |
+| `simrun-unit` | the unit ABI: the messages, the native trait of an implementation (`Units`, `Instance`, `TaskFs` with a store of directories and one in memory) and, with the feature `guest`, the exports of a unit module (`export_units!`). Only serde. | native, `wasm32-wasip1`, `wasm32-unknown-unknown` |
+| `simrun-unit-example` | `demo.squares` as a unit implementation: the native implementation of the harness and a `wasm32-wasip1` module, the template of a module and the example of the conformance kit. | native, `wasm32-wasip1` |
+| `simrun-exec` | the executors of the implementations of a task type (native, wasm via wasmtime, command, serve, python bridge), the host services, the ledger on a filesystem (one rename per transition, as `ledger.py`), the harness of the pods (`simrun-worker`, `simrun-merge`, `simrun-exec`), cgroup v2 limits and memory sampling, the conformance kit `simrun-abi`. | native (linux) |
 | `simrun-backend-local` | the backend of `simrun serve --local`: the tasks of a run on this machine, cores shared across runs, the coordinator merges, `--docker` for `command` tasks, pid files and orphans. | native |
 | `simrun-backend-argo` | Argo workflows of a run (the manifests Hera writes today), Kueue, node capacity, reservations, BuildKit jobs, the watch of the workflows. kube-rs. | native |
 | `simrun-service` | the HTTP API (axum, utoipa for `openapi.json`), auth and identities, the stateless controller, the index (SQLite, rebuilt from the store), logs, compare, cleanup, the edit sessions, the event streams, the web app at `/ui/`. | native |
@@ -66,7 +68,7 @@ The user's words for 2: "This should run efficiently in the browser, similar to 
 | `simrun-mcp` | the MCP server on stdio (`rmcp`). | native |
 | `simrun-wasm` | `simrun-core` and the browser client and backend for the web app: wasm-bindgen, JSON text across the boundary, the browser executor of wasm units in web workers. | `wasm32-unknown-unknown` |
 
-Phase 1 adds `simrun-core` and `simrun-wasm`; the others come with their phases. A crate depends only downwards in the picture; `simrun-core` depends on no crate of the workspace.
+Phase 1 adds `simrun-core` and `simrun-wasm`, phase 3 `simrun-unit`, `simrun-unit-example` and `simrun-exec`; the others come with their phases. The messages of the ABI are in `simrun-unit` rather than in `simrun-core::abi` (the plan's task 3.1), so that a unit module depends on serde only and not on the YAML, schema and planner code of the core. A crate depends only downwards in the picture; `simrun-core` depends on no crate of the workspace.
 
 ## Task types as manifests
 
@@ -93,7 +95,8 @@ A manifest of the format `simrun.task-type/1` (implemented in `crates/simrun-cor
      "count_units": {"setting": "units"},
      "unit": ["python", "-m", "sbmlsim.run", "unit", "fit", "{settings}", "{index}", "--out", "{out}/out", "--input={input}"],
      "merge": ["python", "-m", "sbmlsim.run", "merge", "fit", "{settings}", "--out", "{out}/out", "--summary", "{out}/summary.json", "--input={input}"]},
-    {"kind": "wasm", "module": "sbmlsim-fit.wasm", "sha256": "...", "abi": "simrun.unit/1", "ops": ["plan", "count_units", "unit", "merge"]},
+    {"kind": "wasm", "module": "sbmlsim-fit.wasm", "sha256": "...", "abi": "simrun.unit/1", "ops": ["plan", "count_units", "unit", "merge"], "requires": ["sbmlsim.simulation/1"]},
+    {"kind": "serve", "argv": ["python", "-m", "sbmlsim.run", "serve", "fit"], "ops": ["plan", "count_units", "setup", "unit", "merge"]},
     {"kind": "python", "plan": "sbmlsim.simrun:fit_plan", "count_units": "sbmlsim.simrun:fit_count_units", "unit": "sbmlsim.simrun:fit_compute_unit", "merge": "sbmlsim.simrun:fit_merge"}
   ]
 }
@@ -103,11 +106,12 @@ A manifest of the format `simrun.task-type/1` (implemented in `crates/simrun-cor
 - **`pod`**: `harness`, the pod runs simrun's harness and is sized by the hint and the learned resources; `settings`, the settings name the image, the argv and the resources (`cores`, `memory_gb`, `gpus`, `scratch_gb`), the task runs without the harness and has no implementation: the type `command`, which is a manifest like every other type.
 - **`splittable`**: a split task runs `count_units`, then `unit` per index, then `merge`; any other task runs `run`.
 - **`implementations`**, in the order of preference of the author. Every implementation provides some of the operations `plan`, `count_units`, `setup` (once per process or instance), `unit`, `merge`, `run`. The kinds:
-  - `command`: argv templates per operation with `{settings}` (the file of the settings), `{out}`, `{index}`, `{scratch}` and a part with `{input}` repeated per input port, sorted by port, as `<port>=<path>` (today's rules of `podspec.py`), and `image` (the environment image of the run without). `count_units` may be `{"setting": "<name>"}` (a field of the planned settings, sbmlsim's `units`) or an argv whose output is the number. `serve` (an argv) is a process which speaks the unit protocol on its standard input and output, one JSON message per line: a long lived worker which pays its start (the import of sbmlsim takes seconds) once instead of per unit; a backend prefers it over the argv of `unit`.
-  - `wasm`: a module of the unit ABI `simrun.unit/1`, its `sha256` checked before it is instantiated, its `ops`.
+  - `command`: argv templates per operation with `{settings}` (the file of the settings), `{out}`, `{index}`, `{scratch}` and a part with `{input}` repeated per input port, sorted by port, as `<port>=<path>` (today's rules of `podspec.py`), and `image` (the environment image of the run without). `count_units` may be `{"setting": "<name>"}` (a field of the planned settings, sbmlsim's `units`) or an argv whose output is the number.
+  - `serve`: an `argv` of a process which speaks the unit protocol on its standard input and output, one JSON message per line, its `ops` and the services it `requires`: a long lived worker which pays its start (the import of sbmlsim takes seconds) once instead of per unit; a backend prefers it over the argv of `unit`. (A kind of its own since phase 3, see below.)
+  - `wasm`: a module of the unit ABI `simrun.unit/1`, its `sha256` checked before it is instantiated, its `ops` and the host services it `requires` (`<name>/<version>`); a backend runs it only when it provides every one of them.
   - `native`: Rust compiled into simrun, by the name of its entry (`demo.squares`), also into `simrun-wasm`, so a native entry runs in the browser as well.
   - `python`: `module:function` references run by the python harness (`simrun-worker` of today). The bridge of the python plugins during the transition, retired with the python implementation.
-- A manifest is checked when it is read: the format, the schema of the subset, the cost setting is a setting, a `settings` pod has the four resource settings and no implementation, a `harness` pod has an implementation which runs it (`unit` and `merge`, or `run`), an implementation which computes units counts them, a wasm module has the ABI of this version.
+- A manifest is checked when it is read: the format, the schema of the subset, the cost setting is a setting, a `settings` pod has the four resource settings and no implementation, a `harness` pod has an implementation which runs it (`unit` and `merge`, or `run`), an implementation which computes units counts them, a wasm module has the ABI of this version, a serve implementation has an argv, a required service is named `<name>/<version>`.
 - **`/task-types`** answers the view of a manifest (`Manifest::view`), field for field the `TaskTypeView` of today, so the palette of the Editor is unchanged.
 
 **Discovery.** A registry is the built-in types (`command`, `demo.squares`, embedded) and the manifests found in, in this order and without duplicates of a name:
@@ -122,55 +126,90 @@ The service holds the registry of its environment and serves the manifests (`GET
 
 ## The unit ABI `simrun.unit/1`
 
-One protocol, three carriers: a WebAssembly module, a process (`serve`) and native Rust (a trait). The messages are JSON.
+**Frozen** at the end of phase 3, when the conformance kit passed (`simrun-abi check` on the example module, every carrier, the parity of the harness). A change which a module or a host of version 1 would not understand is `simrun.unit/2`; a revision of version 1 may only add optional fields, which a receiver ignores when it does not know them. The reference for implementers is `docs/unit-abi.md`; this section is the normative summary.
+
+One protocol, four carriers: a WebAssembly module, a process (`serve`), argv templates (`command`) and native Rust (a trait); the python functions of a plugin run in the python harness (the bridge). The messages are JSON.
 
 **Request** `{"op": ..., "settings": {...}, "index": 7, "paths": {"out": "/out", "inputs": {"fit": "/inputs/fit"}, "scratch": "/scratch", "task": "/task"}}`, with `op` one of
 
-| op | result | when |
-| --- | --- | --- |
-| `describe` | `{"abi": "simrun.unit/1", "ops": [...], "name": "..."}` | once, when the implementation is loaded |
-| `plan` | the planned settings | before a submission (the client), seeds, ids and `units` set |
-| `count_units` | the number of units | at the submission and in the coordinator |
-| `setup` | `null` | once per process or instance, before its first unit |
-| `unit` | `null` | per index, the outputs written into `out` |
-| `merge` | the summary of the task, or `null` | once all units are done |
-| `run` | the summary of the task, or `null` | a task which is not split |
+| op | fields | result | when |
+| --- | --- | --- | --- |
+| `describe` | | `{"abi": "simrun.unit/1", "name": "...", "ops": [...], "requires": [...]}` (`requires` may be left out when empty) | once, when the implementation is loaded |
+| `plan` | `settings` | the planned settings | before a submission (the client), seeds, ids and `units` set |
+| `count_units` | `settings` | the number of units | at the submission and in the coordinator |
+| `setup` | `settings`, `paths` | `null` | once per instance, before its first unit |
+| `unit` | `settings`, `index`, `paths` | `null` | per index, the outputs written into `out` |
+| `merge` | `settings`, `paths` | the summary of the task, or `null` | once all units are done |
+| `run` | `settings`, `paths` | the summary of the task, or `null` | a task which is not split |
+| `tell` | `answers` (a list, one per request of the ask) or `error` | as the operation it continues | the answers to an `ask` |
 
-**Response** `{"ok": <result>}` or `{"error": {"kind": "settings" | "failed" | "unsupported", "message": "..."}}`. The host writes a summary into `out/summary.json`, which `compare` reads, as today.
+**Response**, exactly one key: `{"ok": <result>}`, `{"error": {"kind": "settings" | "failed" | "unsupported", "message": "..."}}` or `{"ask": {"service": "<name>/<version>", "requests": [...]}}`. The host writes a summary into `out/summary.json` (as `json.dumps` writes it), which `compare` reads, as today. `settings` is a configuration error (exit 4 of a worker, and of `count_units`), `failed` a failed unit or merge (exit 3), `unsupported` an operation which is not provided or a service the host does not provide.
 
-**WebAssembly carrier.** A core module for `wasm32-wasip1` built as a reactor, which exports
+**Host services (ask and tell).** sbmlsim-core does not simulate inside its own module: its `compiler.wasm` compiles SBML to a WebAssembly model module which the host instantiates and runs (wasmtime natively, `WebAssembly` in a page), and a WASI preview 1 reactor cannot instantiate a nested module; its drivers of fits and scans are ask/tell (the page's `fitproblem_fit_open/ask/tell`, `runScan`): they hand simulation requests to the host and are told the tables back. The ABI makes this generic as resumable operations:
+
+- `setup`, `unit`, `merge` and `run` may answer `{"ask": {"service": "<name>/<version>", "requests": [...]}}` (`describe`, `plan` and `count_units` may not, since they also run in a client without services),
+- the host routes the ask to the service of that name, which answers every request in order, and calls `{"op": "tell", "answers": [...]}`; a host without the service, or a service which failed, calls `{"op": "tell", "error": {...}}`, and the operation answers it (usually with an error),
+- the operation answers a `tell` as it answers its request: a result, an error, or the next ask, until `ok` or `error`; the instance keeps the state between an ask and its tell, and the host sends it nothing else meanwhile,
+- the same over the carrier `serve` (an ask is a line of the process, the tell a line of the host), and natively (`Instance::call` answers `Response::Ask`),
+- a manifest declares the services its `wasm` (and `serve`) implementation requires, `"requires": ["sbmlsim.simulation/1"]`; a backend picks that implementation only when it provides every required service, else it falls back to the next of its order (native, command, python),
+- services are pluggable and no part of simrun beyond the routing: a Rust trait (`simrun_exec::services::Service`), a process of a service manifest (`{"format": "simrun.service/1", "name": "...", "argv": [...]}` in `SIMRUN_SERVICES` or `share/simrun/services/`, one line `{"service", "requests"}` answered by `{"answers"}` or `{"error"}`), a JavaScript registration in the browser (phase 5),
+- every host provides `simrun.echo/1`, which answers every request with itself; the example unit of the conformance kit asks it (`demo.squares` with `echo: true`).
+
+**Progress.** A module may call the import `simrun.progress(ptr, len)` with a JSON object; a process may write lines `{"progress": {...}}` before a response; a native instance calls `cx.progress`. The host appends `{"time", "worker", "event": "progress", "unit", ...fields}` to `progress.jsonl` of the task.
+
+**Determinism.** Units are deterministic per settings and index across thread counts, carriers and wasm (sbmlsim-core's core units are), so one instance per worker thread or web worker is the parallelism, and nothing is shared between instances.
+
+**WebAssembly carrier.** A core module for `wasm32-wasip1` built as a reactor (its `_initialize` is called when it exports one), which exports
 
 ```
 memory
 simrun_abi() -> i32                                  ; 1
 simrun_alloc(len: i32) -> i32                        ; a buffer of the module for a request
-simrun_free(ptr: i32, len: i32)
-simrun_call(ptr: i32, len: i32) -> i64               ; the response, (ptr << 32) | len, freed by the host
+simrun_free(ptr: i32, len: i32)                      ; frees the buffer of a response
+simrun_call(ptr: i32, len: i32) -> i64               ; the response, (ptr << 32) | len
 ```
 
-and imports WASI preview 1 only, plus optionally `simrun.progress(ptr: i32, len: i32)` (a JSON line of progress, which every host provides). The host preopens `/out` (read and write), `/inputs/<port>` (read only), `/scratch` (read and write, per instance) and `/task` (read and write); no environment, no sockets. One instance is one "process": `setup` once, then units one after the other; parallelism is several instances (rayon threads natively, web workers in a browser, processes of pods on the cluster). The memory of an instance is capped at the memory per worker of the plan (`maximum` of the memory, 4 GiB at most for wasm32; memory64 when a unit needs more).
+`simrun_call` owns the buffer of the request (the module frees it); the host reads the response and frees it with `simrun_free`. The module imports WASI preview 1 only, plus optionally `simrun.progress(ptr: i32, len: i32)`, which every host provides. The host preopens `/out` (read and write), `/inputs/<port>` (read only; a staged port is its copy in the scratch directory), `/scratch` (read and write, per instance) and `/task` (read and write); no environment, no arguments, no sockets; the standard output and error of the module go to the log of the task. One instance is one "process": `setup` once, then units one after the other; parallelism is several instances (threads of a worker natively, web workers in a browser, processes of pods on the cluster). The memory of an instance is capped at the memory per worker of the plan (`SIMRUN_MEMORY_PER_WORKER_GB`; 4 GiB at most for wasm32, memory64 when a unit needs more): a module beyond it ends its worker with exit 137, retried with more memory, as a process killed for its memory is. A trap is a failed operation, after which the instance is not used again. The temporary files of a module are named with a random part (WASI `random_get`), since instances have no process id.
 
 Reasons for a JSON reactor over the component model (WIT): it runs in every browser without a transpile step (jco), in wasmtime and in node with the same few lines of glue, any language with a `wasm32-wasip1` target produces it, and it matches the style of the ABI of sbmlsim-core's model modules. A later `simrun.unit/2` can be a component once WASI 0.3 components run in browsers.
 
-**Process carrier (`serve`).** The same messages, one per line on standard input and output, standard error for logs. The host starts the process with the paths of the task as real directories, sends `describe`, `setup`, then units.
+**Process carrier (`serve`).** The same messages, one per line on standard input and output, standard error for logs. The host starts one process per instance with the paths of the task as real directories, sends `setup`, then units; it may send `describe`. The process ends at the end of its input; it runs in a process group of its own and is killed after the grace of a stop. `python -m simrun.unit_serve <type>` serves a python task type, `simrun-abi serve <module>` a unit module.
 
-**Native carrier.** A trait in `simrun-exec` (and `simrun-wasm`):
+**Command carrier.** The argv templates of a `command` implementation, a process per operation: exit 0 done, killed by SIGKILL or exit 137 a kill for memory, any other code a failed operation; `count_units` of a setting or printed, `plan` printed as JSON.
+
+**Native carrier.** A trait in `simrun-unit` (used by `simrun-exec`, and by `simrun-wasm` for the browser):
 
 ```rust
 pub trait Units: Send + Sync {
     fn describe(&self) -> Describe;
-    fn plan(&self, settings: Value) -> Result<Value, UnitError>;
-    fn count_units(&self, settings: &Value) -> Result<u64, UnitError>;
-    fn setup(&self, settings: &Value, fs: &dyn TaskFs) -> Result<(), UnitError>;
-    fn unit(&self, settings: &Value, index: u64, fs: &dyn TaskFs) -> Result<(), UnitError>;
-    fn merge(&self, settings: &Value, fs: &dyn TaskFs) -> Result<Option<Value>, UnitError>;
-    fn run(&self, settings: &Value, fs: &dyn TaskFs) -> Result<Option<Value>, UnitError>;
+    fn instance(&self) -> Box<dyn Instance>;
+}
+pub trait Instance: Send {
+    fn call(&mut self, request: Request, cx: &Context<'_>) -> Response;
+}
+pub struct Context<'a> {
+    pub fs: &'a dyn TaskFs,         // the files by the paths of a module
+    pub progress: &'a dyn Fn(&Json),
 }
 ```
 
-`TaskFs` is the filesystem of a task (the directories natively, an in-memory or OPFS store in a browser), the same one the WASI host of the browser serves the modules from.
+The instance answers the messages, so a native implementation asks the host with `Response::Ask` as a module does, and the same code compiles to a module with `simrun_unit::export_units!`. `TaskFs` is the filesystem of a task by the paths of a module (`/out/...`): directories natively (`DirFs`), memory or OPFS in a browser (`MemoryFs`), the preopens in a module (`StdFs`); its `write` is atomic.
 
 **Rules of a unit**, unchanged from `simrun.plugins.TaskType`: a unit may run more than once (an evicted worker, a restarted incarnation), so its outputs depend on the settings and the index only and are written atomically (a temporary file, then a rename); a merge reads the units by index. That is what makes the result independent of the split.
+
+**The conformance kit.** `simrun-abi check <module> --settings ... [--manifest ...] [--input port=dir] [--service name=argv]` checks a module: its imports and exports, `describe`, the manifest, deterministic `plan` and `count_units`, the outputs and the summary independent of the split (the units in one instance against several instances in reverse order with a unit twice), a merge and a unit again change nothing, atomic writes (a unit interrupted by fuel at a quarter, a half and three quarters of its work leaves no part of an output under its final name), errors instead of traps for a malformed request and an operation not provided, progress objects. sbmlsim-core runs it on its unit modules, with its simulation service as `--service`.
+
+### Changes of the ABI in phase 3
+
+Against the draft of phase 1, which another session implements sbmlsim-core's units against:
+
+1. **Ask and tell (new).** A response may be `{"ask": {"service", "requests"}}`; the new op `tell` (`answers` or `error`) continues the operation; `describe` answers `requires`; a manifest's `wasm` and `serve` implementations declare `requires`; a backend picks them only when it provides the services. Every host provides `simrun.echo/1`.
+2. **`serve` is a kind of implementation** (`{"kind": "serve", "argv", "ops", "requires", "image"}`), no longer a field of `command`; a process may write `{"progress": {...}}` lines before a response.
+3. **The native trait** is `Units` (`describe`, `instance`) and `Instance::call(request, cx) -> Response`, the messages themselves, instead of a method per operation: the state of an ask lives in the instance, and the same code is a module.
+4. **Buffers.** `simrun_call` owns the buffer of the request; the host frees the response with `simrun_free`. A module which exports `_initialize` is initialized first.
+5. **Unknown fields are ignored** in requests, errors, asks and descriptions (forward compatible revisions of version 1); a response has exactly one key.
+6. **The kinds of errors** map to the exit codes: `settings` 4 (in `count_units`), `failed` 3, `unsupported` 4; a module beyond its memory 137.
+7. **Progress** is a JSON object whose fields the host appends to `progress.jsonl` with the event `progress`.
 
 ## One workflow, several backends
 
@@ -237,12 +276,21 @@ New routes for the browser: `GET /task-types/manifests` (the manifests of the re
 | --- | --- | --- |
 | 1 core | the workspace, `simrun-core` (workflow, validation, YAML, settings schema, manifests, planner), `simrun-wasm`, the manifests of `command`, `demo.squares` and sbmlsim as data, the parity goldens, CI | the parity tests pass natively and in wasm; CI green (this round) |
 | 2 web app on wasm | the Editor validates and estimates in wasm; `workflow_yaml` (PyYAML's emitter for the compact YAML), `resources::resolve` and `resource_key` in the core; `GET /task-types/manifests` in the python service | the Editor works offline for validation; parity of `workflow_yaml` and of the resources; the web app's tests green |
-| 3 unit ABI and harness | `simrun-exec`: the ABI host for wasm (wasmtime), `serve`, command and native carriers, the python bridge, the ledger on a filesystem, `simrun-worker`/`simrun-merge`/`simrun-exec` in Rust, cgroup limits and reports; `demo.squares` native and as a wasm module; the ABI test kit for sbmlsim-core | the harness of the pods is the Rust one on the k3d cluster; the same outputs and reports as the python harness on the same ledgers; the smoke workflows green |
+| 3 unit ABI and harness | `simrun-exec`: the ABI host for wasm (wasmtime), `serve`, command and native carriers, the python bridge, host services, the ledger on a filesystem, `simrun-worker`/`simrun-merge`/`simrun-exec` in Rust, cgroup limits and reports; `demo.squares` native and as a wasm module; the ABI test kit for sbmlsim-core | the same outputs and reports as the python harness on the same ledgers (done); the smoke workflows green with the Rust harness locally (sbmlsim done); the harness of the pods is the Rust one on the k3d cluster (with the images of `simrun-bin`, 3.10) |
 | 4 local backend | `simrun-backend-local` and the local service in Rust (`simrun serve --local`, `.simrun/`), the HTTP API in axum for the local service | `simrun submit --local` on the Rust service: the tests of `test_local.py` and `test_cli_local.py` ported and green; the store readable by both |
 | 5 browser backend | the browser executor in `simrun-wasm` (web workers, OPFS store, in-memory ledger), runs in the web app, upload of a browser run to a service; sbmlsim-core's wasm units when they exist | `demo.squares` and a scan of sbmlsim-core run in the browser with the results of the local backend |
 | 6 service and cluster | `simrun-service` (all routes, auth, controller, index, edits, events, logs, compare, cleanup), `simrun-backend-argo` (kube-rs: Argo workflows, Kueue, reservations, BuildKit), snapshots and environments | the contract tests of the API, the k3d tests and the smoke workflows on the Rust service; the web app unchanged against it |
 | 7 client, CLI, MCP | `simrun-client`, `simrun-cli` (every command, `--json`, exit codes 0/1/2), `simrun-mcp`, `simrun edit` | the tests of `test_cli.py`, `test_client.py`, `test_mcp.py`, `test_edit.py` ported and green; agents use the Rust MCP server |
 | 8 packaging and retirement | `simrun` is the maturin wheel, npm `simrun-core`, the release workflow, sbmlsim ships manifests and drops `sbmlsim/simrun.py`, the python implementation and the python bridge are removed, the goldens become fixtures of the Rust tests | `pip install simrun` installs the Rust binaries; a release published; no python in simrun |
+
+## Decisions made in phase 3 (for confirmation)
+
+1. **The ABI is frozen with ask and tell** (the changes above); the ABI messages live in the crate `simrun-unit`, not in `simrun-core`.
+2. **The Rust harness is opt-in** with `SIMRUN_HARNESS=rust` and `SIMRUN_HARNESS_BIN` (the python entry points hand over, the local service passes both to its tasks); the python harness stays the default until the switch of a later phase.
+3. **The python bridge** runs a type whose implementation is `python` in the python harness, which replaces the Rust process (`exec`, `SIMRUN_HARNESS=python`), so its behaviour is the python one exactly; `python -m simrun.unit_serve` serves a python type through the carrier `serve` as well.
+4. **The order of the harness** is native, wasm, serve, command, python, among the implementations which provide the operations and whose services the host has; `SIMRUN_IMPLEMENTATION` forces a kind. A python type declares its Rust implementation with `TaskType.native` (`demo.squares`).
+5. **Threads, not processes**: a Rust worker runs one instance per thread (a process per instance for `serve`, per operation for `command`); `cpu_seconds` of a report counts the threads and the reaped processes.
+6. **The images of the cluster** get the Rust harness with the wheel `simrun-bin` (8.1); until then the k3d criterion of phase 3 stays open and the cluster runs the python harness.
 
 ## Decisions made in phase 1 (for confirmation)
 

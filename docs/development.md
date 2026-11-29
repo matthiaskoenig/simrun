@@ -106,17 +106,27 @@ This needs the interpreters, which uv installs with `uv python install 3.14 3.15
 
 ## Rust workspace { #rust-workspace }
 
-simrun moves from python to Rust and WebAssembly command by command, see the design `docs/superpowers/specs/2026-11-29-rust-wasm-design.md` and its plan `docs/superpowers/plans/2026-11-29-rust-wasm.md`. The python implementation stays the one which runs until a Rust command replaces it. The workspace is `Cargo.toml` at the root of the repository with the crates in `crates/`, on the toolchain of `rust-toolchain.toml` (rustup installs it with the targets `wasm32-unknown-unknown`):
+simrun moves from python to Rust and WebAssembly command by command, see the design `docs/superpowers/specs/2026-11-29-rust-wasm-design.md` and its plan `docs/superpowers/plans/2026-11-29-rust-wasm.md`. The python implementation stays the one which runs until a Rust command replaces it. The workspace is `Cargo.toml` at the root of the repository with the crates in `crates/`, on the toolchain of `rust-toolchain.toml` (rustup installs it with the targets `wasm32-unknown-unknown` and `wasm32-wasip1`):
 
 | crate | content |
 | --- | --- |
 | `simrun-core` | the model of a workflow and its validation (`simrun.workflow`, `validate_workflow` of the service), YAML read as `yaml.safe_load` reads it and a workflow written as `workflow_yaml` writes it, the validation of settings against the JSON Schema of a task type with the semantics and the messages of pydantic, the manifests of the task types (`simrun.task-type/1`), the planner (`simrun.planner`), the learned resources (`resource_key` and the resolution of `simrun.resources`) and the estimate of a workflow (`/estimate`) |
 | `simrun-wasm` | `simrun-core` in the browser for the web app: `wasm32-unknown-unknown` with `wasm-bindgen`, the class `Simrun` of the manifests of a service with `validate`, `validateYaml`, `estimate`, `workflowYaml`, `plan` and `taskTypes`, JSON text in and out |
+| `simrun-unit` | the unit ABI `simrun.unit/1` ([Unit ABI](unit-abi.md)): its messages, the native trait of an implementation (`Units`, `Instance`, `TaskFs`) and, with the feature `guest`, the exports of a `wasm32-wasip1` unit module (`export_units!`) |
+| `simrun-unit-example` | `demo.squares` as a unit implementation: native in the harness and a unit module, the template of a module and the example of the conformance kit |
+| `simrun-exec` | the Rust harness: the carriers (native, wasm in wasmtime, serve, command, the python bridge), the host services, the ledger on a filesystem, cgroup v2 and the memory of a worker, and the binaries `simrun-worker`, `simrun-merge`, `simrun-exec` (opt-in with `SIMRUN_HARNESS=rust`) and `simrun-abi` (the conformance kit) |
 
 ```bash
 cargo fmt --all                                         # format
 cargo clippy --workspace --all-targets -- -D warnings   # lints, pedantic (workspace.lints of Cargo.toml)
 cargo test --workspace                                  # the unit tests and the parity tests
+
+# the example unit module and the conformance kit (the tests build the module themselves)
+cargo build --target wasm32-wasip1 --profile unit -p simrun-unit-example
+cargo run -p simrun-exec --bin simrun-abi -- check target/wasm32-wasip1/unit/simrun_unit_example.wasm --settings '{"n": 5}'
+
+# the parity of the Rust harness with the python one (skipped without the binaries)
+cargo build -p simrun-exec && SIMRUN_HARNESS_BIN=target/debug uv run pytest tests/test_rust_harness.py
 
 # the module of the web app into frontend/src/wasm/pkg (cargo, then wasm-bindgen-cli of the version of
 # Cargo.lock: cargo install wasm-bindgen-cli --version <version> --locked) and its parity tests in node
@@ -139,7 +149,9 @@ The goldens of the task types of sbmlsim and their manifests (`crates/simrun-cor
 
 **The module in the web app.** `npm run wasm` in `frontend/` builds `simrun-wasm` with the profile `wasm` (`opt-level = "z"`, LTO), writes the bindings of `wasm-bindgen --target web` without the name section into the gitignored `frontend/src/wasm/pkg`, which vite bundles into `frontend/dist` (and the release into the wheel), and fails when the module grows past its budget of 1.25 MB (1.16 MB, 0.40 MB with gzip). `npm run dev`, `build`, `test` and `typecheck` run it first. The web app loads it once, when the Editor opens (`frontend/src/wasm/simrun.ts`). `wasm-opt -Oz` (binaryen) makes it 7 % smaller but compresses worse with gzip, so it is not used; the Unicode tables of `regex` (about 230 KB) stay, since a pattern of a schema matches as pydantic's does.
 
-In continuous integration the job `rust` runs the format check, the lints and the tests, the job `frontend` builds the module (`.github/actions/wasm`: the toolchain, the cache and the wasm-bindgen of `Cargo.lock`), runs the node test of the goldens through it and then the checks of the web app; the cache of the builds (`Swatinem/rust-cache`) is saved from `develop` only.
+**Parity of the harness.** The ledger of `simrun-core` (`ledger.rs`, a state machine over a store, with a store in memory) and the one on a directory of `simrun-exec` replay a seeded sequence of the transitions of the python ledger (`ledger.json` of `scripts/rust_parity.py`, every answer and the state after it). `tests/test_rust_harness.py` runs the same split task with the python and the Rust harness, and with both on one ledger, and compares the ledgers, the outputs byte for byte, the fields of the reports and the progress lines; it also runs the python bridge, the carrier `serve` of a python type (`python -m simrun.unit_serve`), the exit codes and `simrun-exec`. The integration tests of `crates/simrun-exec/tests/` run the binaries on task directories with every carrier and the conformance kit on the example module and on faulty ones (its setting `fault`). The smoke workflows run with the Rust harness with `uv run python tests/smoke/run.py --harness rust`.
+
+In continuous integration the job `rust` runs the format check, the lints (also of the module for `wasm32-wasip1`), the build of the example unit module, the tests, the conformance kit on the example and the parity tests of the harness (`tests/test_rust_harness.py` with the binaries of the job), the job `frontend` builds the module (`.github/actions/wasm`: the toolchain, the cache and the wasm-bindgen of `Cargo.lock`), runs the node test of the goldens through it and then the checks of the web app; the cache of the builds (`Swatinem/rust-cache`) is saved from `develop` only.
 
 ## Linting and formatting
 
