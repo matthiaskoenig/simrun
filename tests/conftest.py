@@ -34,6 +34,11 @@ from simrun.service.index import IndexedRunStore
 from simrun.testing import TOKENS, FakeBackend
 from simrun.worker import BIN_DISTRIBUTION
 
+# a relative `SIMRUN_HARNESS_BIN` (`target/debug` of the checkout) names the same
+# binaries for the processes the tests start in other directories
+if (_bin := os.environ.get(worker.HARNESS_BIN_ENV)) and not Path(_bin).is_absolute():
+    os.environ[worker.HARNESS_BIN_ENV] = str(Path(_bin).resolve())
+
 
 @pytest.fixture(scope="session", autouse=True)
 def _uv_cache_with_the_build_backends(

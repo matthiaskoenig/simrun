@@ -1054,26 +1054,7 @@ pub(super) async fn estimate(
         let priority = priority_of(&caller, &s.settings.owner);
         let mut result: IndexMap<String, TaskEstimate> = IndexMap::new();
         for (task_id, (resources, plan)) in s.plan(&request, priority)? {
-            let seconds = match (resources.seconds_per_unit, plan.units) {
-                (Some(seconds), Some(units)) => {
-                    let slots = plan.pods * plan.shape.processes;
-                    let rounds = if slots == 0 {
-                        0
-                    } else {
-                        (units + slots - 1).div_euclid(slots)
-                    };
-                    Some(seconds * rounds as f64)
-                }
-                _ => None,
-            };
-            result.insert(
-                task_id,
-                TaskEstimate {
-                    resources,
-                    plan,
-                    seconds,
-                },
-            );
+            result.insert(task_id, TaskEstimate::new(resources, plan));
         }
         Ok(ok(&result))
     })

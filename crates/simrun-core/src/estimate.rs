@@ -71,6 +71,33 @@ pub struct TaskEstimate {
     pub seconds: Option<f64>,
 }
 
+impl TaskEstimate {
+    /// The estimate of a task of its resources and its plan: the seconds of its
+    /// units over the processes of its pods, and the plan as the model of the
+    /// answer has it, whose scratch is a float (the record of a run keeps the
+    /// number of the plan, the `0` of a command without the setting).
+    pub fn new(resources: ResolvedResources, mut plan: TaskPlan) -> Self {
+        plan.shape.scratch_gb = crate::planner::gib(plan.shape.scratch());
+        let seconds = match (resources.seconds_per_unit, plan.units) {
+            (Some(seconds), Some(units)) => {
+                let slots = plan.pods * plan.shape.processes;
+                let rounds = if slots == 0 {
+                    0
+                } else {
+                    (units + slots - 1).div_euclid(slots)
+                };
+                Some(seconds * rounds as f64)
+            }
+            _ => None,
+        };
+        Self {
+            resources,
+            plan,
+            seconds,
+        }
+    }
+}
+
 /// Why a workflow is not estimated.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum EstimateError {
@@ -207,26 +234,7 @@ pub fn estimate(
         )
         .map_err(|e| refused(422, format!("task {}: {e}", repr_str(&task.id))))?
         .plan;
-        let seconds = match (resources.seconds_per_unit, plan.units) {
-            (Some(seconds), Some(units)) => {
-                let slots = plan.pods * plan.shape.processes;
-                let rounds = if slots == 0 {
-                    0
-                } else {
-                    (units + slots - 1).div_euclid(slots)
-                };
-                Some(seconds * rounds as f64)
-            }
-            _ => None,
-        };
-        planned.insert(
-            task.id.clone(),
-            TaskEstimate {
-                resources,
-                plan,
-                seconds,
-            },
-        );
+        planned.insert(task.id.clone(), TaskEstimate::new(resources, plan));
     }
     Ok(planned)
 }

@@ -87,10 +87,28 @@ pub struct PodShape {
     pub retry_memory_gb: i64,
     /// Memory per worker process of a retry in GiB.
     pub retry_per_worker_gb: f64,
-    /// Local scratch in GiB.
-    pub scratch_gb: f64,
+    /// Local scratch in GiB, a number as python keeps it: the `0` (an int) of a
+    /// command without the setting `scratch_gb`, whose default pydantic does not
+    /// validate, else a float.
+    pub scratch_gb: serde_json::Number,
     /// Number of GPUs.
     pub gpus: i64,
+}
+
+impl PodShape {
+    /// The local scratch in GiB.
+    pub fn scratch(&self) -> f64 {
+        self.scratch_gb.as_f64().unwrap_or(0.0)
+    }
+}
+
+/// A number of GiB as a float of JSON.
+///
+/// # Panics
+///
+/// Never for a finite number; a GiB is one.
+pub fn gib(value: f64) -> serde_json::Number {
+    serde_json::Number::from_f64(value).expect("a finite number of GiB")
 }
 
 /// The plan of a task, as the record of a run keeps it (`plans` of `run.json`).
@@ -305,7 +323,7 @@ pub fn shape(
         per_worker_gb: per_worker,
         retry_memory_gb: retry_memory,
         retry_per_worker_gb: retry_per_worker,
-        scratch_gb: resources.scratch_gb,
+        scratch_gb: gib(resources.scratch_gb),
         gpus: resources.gpus,
     })
 }
@@ -325,8 +343,21 @@ fn integer(settings: &Value, key: &str) -> i64 {
     }
 }
 
+/// The scratch of the settings of a command as python reads it: a value given is
+/// validated into a float, a default (the `0` of `command`) is not validated by
+/// pydantic and keeps its type, an int when it is a whole number.
+fn scratch_of(settings: &Value, given: &Value) -> serde_json::Number {
+    let value = number(settings, "scratch_gb");
+    let defaulted = given.as_map().is_none_or(|m| m.get("scratch_gb").is_none());
+    if defaulted && value.fract() == 0.0 && value.abs() < 1e15 {
+        serde_json::Number::from(value as i64)
+    } else {
+        gib(value)
+    }
+}
+
 /// The pod of a task whose settings name its resources, the type `command`.
-fn settings_shape(settings: &Value, nodes: &[Node]) -> Result<PodShape, PlanError> {
+fn settings_shape(settings: &Value, given: &Value, nodes: &[Node]) -> Result<PodShape, PlanError> {
     let cores = integer(settings, "cores");
     let gpus = integer(settings, "gpus");
     let memory_gb = number(settings, "memory_gb");
@@ -357,7 +388,7 @@ fn settings_shape(settings: &Value, nodes: &[Node]) -> Result<PodShape, PlanErro
         retry_memory_gb: retry,
         // processes is 1, so the memory per worker of a retry is its memory
         retry_per_worker_gb: retry as f64,
-        scratch_gb: number(settings, "scratch_gb"),
+        scratch_gb: scratch_of(settings, given),
         gpus,
     })
 }
@@ -423,7 +454,7 @@ pub fn plan_task(
                             .join("; "),
                     )
                 })?;
-            settings_shape(&settings, nodes)?
+            settings_shape(&settings, &task.settings_value(), nodes)?
         } else {
             // a single command is one process, unless it uses the cores of its pod
             shape(
@@ -485,6 +516,29 @@ pub fn plan_task(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_scratch_of_a_command_is_a_number_as_python_reads_it() {
+        let settings =
+            |text: &str| crate::value::Value::from_json(&serde_json::from_str(text).unwrap());
+        let given = settings(r#"{"scratch_gb": 0}"#);
+        assert_eq!(
+            serde_json::to_string(&scratch_of(&settings(r#"{"scratch_gb": 0.0}"#), &given))
+                .unwrap(),
+            "0.0"
+        );
+        let absent = settings("{}");
+        assert_eq!(
+            serde_json::to_string(&scratch_of(&settings(r#"{"scratch_gb": 0.0}"#), &absent))
+                .unwrap(),
+            "0"
+        );
+        assert_eq!(
+            serde_json::to_string(&scratch_of(&settings(r#"{"scratch_gb": 2.5}"#), &given))
+                .unwrap(),
+            "2.5"
+        );
+    }
 
     fn res(per_worker: f64) -> ResolvedResources {
         ResolvedResources {

@@ -173,7 +173,7 @@ pub fn merge_shape(shape: &PodShape, base_gb: f64) -> PodShape {
         per_worker_gb: shape.per_worker_gb,
         retry_memory_gb: (base_gb + shape.retry_per_worker_gb).ceil() as i64,
         retry_per_worker_gb: shape.retry_per_worker_gb,
-        scratch_gb: 0.0,
+        scratch_gb: crate::planner::gib(0.0),
         gpus: 0,
     }
 }

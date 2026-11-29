@@ -31,7 +31,7 @@ use axum::body::Body;
 use axum::extract::DefaultBodyLimit;
 use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};
-use axum::routing::{get, post};
+use axum::routing::{MethodRouter, delete, get, post, put};
 use indexmap::IndexMap;
 use serde::Serialize;
 use serde_json::Value as Json;
@@ -213,70 +213,124 @@ async fn method_not_allowed() -> Response {
     )
 }
 
+/// A route of the API: its path as axum matches it, its method and its handler.
+type Route = (&'static str, &'static str, MethodRouter<Arc<Service>>);
+
+/// The routes of the API, a method each; the paths and methods are the ones of
+/// `frontend/src/api/openapi.json` (`tests/contract.rs` compares them, and replays
+/// the exchanges of the python service against them).
+fn routes() -> Vec<Route> {
+    vec![
+        ("/validate", "POST", post(runs::validate)),
+        ("/task-types", "GET", get(runs::task_types)),
+        (
+            "/task-types/manifests",
+            "GET",
+            get(runs::task_type_manifests),
+        ),
+        (
+            "/task-types/{name}/modules/{*file}",
+            "GET",
+            get(runs::task_type_module),
+        ),
+        ("/backends", "GET", get(runs::backends)),
+        ("/workflows/yaml", "POST", post(runs::workflow_yaml)),
+        (
+            "/snapshots/{name}/missing",
+            "POST",
+            post(runs::snapshot_missing),
+        ),
+        ("/snapshots/{name}", "POST", post(runs::snapshot_upload)),
+        ("/estimate/context", "POST", post(runs::estimate_context)),
+        ("/estimate", "POST", post(runs::estimate)),
+        ("/runs", "POST", post(runs::submit)),
+        ("/runs", "GET", get(runs::list_runs)),
+        ("/runs/import", "POST", post(run_import::import_run)),
+        // `import` is no run: a GET or a DELETE answers as for an unknown run, as
+        // `/runs/{run_id}` of the python service does
+        ("/runs/import", "GET", get(runs::get_import)),
+        ("/runs/import", "DELETE", delete(runs::delete_import)),
+        ("/me", "GET", get(runs::me)),
+        ("/servers", "GET", get(runs::servers)),
+        ("/events", "GET", get(runs::events)),
+        ("/runs/{run_id}/events", "GET", get(runs::run_events)),
+        (
+            "/runs/{run_id}/tasks/{task_id}/workers",
+            "GET",
+            get(runs::workers),
+        ),
+        ("/runs/{run_id}", "GET", get(runs::get_run)),
+        ("/runs/{run_id}", "DELETE", delete(runs::delete)),
+        ("/runs/{run_id}/wait", "GET", get(runs::wait)),
+        ("/runs/{run_id}/progress", "GET", get(runs::progress)),
+        ("/runs/{run_id}/logs/{task_id}", "GET", get(runs::logs)),
+        (
+            "/runs/{run_id}/outputs/{task_id}",
+            "GET",
+            get(runs::outputs),
+        ),
+        (
+            "/runs/{run_id}/outputs/{task_id}/file",
+            "GET",
+            get(runs::output_file),
+        ),
+        (
+            "/runs/{run_id}/outputs/{task_id}/archive",
+            "GET",
+            get(runs::output_archive),
+        ),
+        ("/runs/{run_id}/cancel", "POST", post(runs::cancel)),
+        ("/cleanup", "POST", post(runs::cleanup)),
+        ("/usage", "GET", get(runs::usage)),
+        ("/compare", "POST", post(runs::compare)),
+        ("/edits", "POST", post(edit_routes::open_edit)),
+        ("/edits", "GET", get(edit_routes::list_edits)),
+        ("/edits/{session_id}", "GET", get(edit_routes::get_edit)),
+        (
+            "/edits/{session_id}/state",
+            "PUT",
+            put(edit_routes::put_state),
+        ),
+        (
+            "/edits/{session_id}/close",
+            "POST",
+            post(edit_routes::close_edit),
+        ),
+        (
+            "/edits/{session_id}/requests",
+            "GET",
+            get(edit_routes::requests),
+        ),
+        (
+            "/edits/{session_id}/requests/{request_id}/result",
+            "POST",
+            post(edit_routes::result),
+        ),
+        ("/edits/{session_id}/save", "POST", post(edit_routes::save)),
+        ("/edits/{session_id}/run", "POST", post(edit_routes::run)),
+        (
+            "/edits/{session_id}/events",
+            "GET",
+            get(edit_routes::events),
+        ),
+    ]
+}
+
+/// The paths and methods of the API, the paths as the document `openapi.json` writes
+/// them (`{file}`, not the `{*file}` of axum), in the order of the routes.
+pub fn route_table() -> Vec<(String, &'static str)> {
+    routes()
+        .into_iter()
+        .map(|(path, method, _)| (path.replace("{*", "{"), method))
+        .collect()
+}
+
 /// The routes of the API, and the web app at `/ui/` when the settings name it.
 pub fn router(service: Arc<Service>) -> Router {
-    let mut app = Router::new()
-        .route("/validate", post(runs::validate))
-        .route("/task-types", get(runs::task_types))
-        .route("/task-types/manifests", get(runs::task_type_manifests))
-        .route(
-            "/task-types/{name}/modules/{*file}",
-            get(runs::task_type_module),
-        )
-        .route("/backends", get(runs::backends))
-        .route("/workflows/yaml", post(runs::workflow_yaml))
-        .route("/snapshots/{name}/missing", post(runs::snapshot_missing))
-        .route("/snapshots/{name}", post(runs::snapshot_upload))
-        .route("/estimate/context", post(runs::estimate_context))
-        .route("/estimate", post(runs::estimate))
-        .route("/runs", post(runs::submit).get(runs::list_runs))
-        // `import` is no run: a GET or a DELETE answers as for an unknown run
-        .route(
-            "/runs/import",
-            post(run_import::import_run)
-                .get(runs::get_import)
-                .delete(runs::delete_import),
-        )
-        .route("/me", get(runs::me))
-        .route("/servers", get(runs::servers))
-        .route("/events", get(runs::events))
-        .route("/runs/{run_id}/events", get(runs::run_events))
-        .route("/runs/{run_id}/tasks/{task_id}/workers", get(runs::workers))
-        .route("/runs/{run_id}", get(runs::get_run).delete(runs::delete))
-        .route("/runs/{run_id}/wait", get(runs::wait))
-        .route("/runs/{run_id}/progress", get(runs::progress))
-        .route("/runs/{run_id}/logs/{task_id}", get(runs::logs))
-        .route("/runs/{run_id}/outputs/{task_id}", get(runs::outputs))
-        .route(
-            "/runs/{run_id}/outputs/{task_id}/file",
-            get(runs::output_file),
-        )
-        .route(
-            "/runs/{run_id}/outputs/{task_id}/archive",
-            get(runs::output_archive),
-        )
-        .route("/runs/{run_id}/cancel", post(runs::cancel))
-        .route("/cleanup", post(runs::cleanup))
-        .route("/usage", get(runs::usage))
-        .route("/compare", post(runs::compare))
-        .route(
-            "/edits",
-            post(edit_routes::open_edit).get(edit_routes::list_edits),
-        )
-        .route("/edits/{session_id}", get(edit_routes::get_edit))
-        .route(
-            "/edits/{session_id}/state",
-            axum::routing::put(edit_routes::put_state),
-        )
-        .route("/edits/{session_id}/close", post(edit_routes::close_edit))
-        .route("/edits/{session_id}/requests", get(edit_routes::requests))
-        .route(
-            "/edits/{session_id}/requests/{request_id}/result",
-            post(edit_routes::result),
-        )
-        .route("/edits/{session_id}/save", post(edit_routes::save))
-        .route("/edits/{session_id}/run", post(edit_routes::run))
-        .route("/edits/{session_id}/events", get(edit_routes::events));
+    let mut app = Router::new();
+    for (path, _, route) in routes() {
+        app = app.route(path, route);
+    }
     if let Some(web) = service.settings.web.clone() {
         app = app.merge(web::router(web));
     }

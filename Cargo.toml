@@ -81,6 +81,8 @@ futures-util = { version = "0.3", default-features = false, features = ["std"] }
 bytes = "1"
 tokio-util = { version = "0.7", features = ["io"] }
 tower = { version = "0.5", features = ["util"] }
+# the contract tests of the service: the answers against the schemas of openapi.json
+jsonschema = { version = "0.63", default-features = false }
 
 [workspace.lints.rust]
 unsafe_code = "forbid"
