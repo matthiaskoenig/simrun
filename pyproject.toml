@@ -62,7 +62,7 @@ dependencies = [
 	# the Rust binaries of the same release (crates/simrun-bin): the harness of the
 	# pods, `simrun-worker`, `simrun-merge` and `simrun-exec`, and the local service;
 	# built for linux only, elsewhere simrun runs its python harness and service
-	"simrun-bin==0.4.0; sys_platform == 'linux'",
+	"simrun-bin==0.4.1; sys_platform == 'linux'",
 ]
 
 [project.optional-dependencies]
