@@ -1,6 +1,6 @@
 [package]
 name = "simrun-wasm"
-description = "simrun-core in the browser: the validation of a workflow and the planner for the web app"
+description = "simrun-core in the browser: the validation, the estimate and the YAML of a workflow for the web app"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

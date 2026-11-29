@@ -15,6 +15,10 @@ use saphyr_parser::{Event, Parser, ScalarStyle, Tag};
 
 use crate::value::{Map, Value};
 
+mod emit;
+
+pub use emit::dump;
+
 /// A document which is no YAML `safe_load` reads.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 #[error("{0}")]

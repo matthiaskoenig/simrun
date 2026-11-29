@@ -13,7 +13,9 @@ authors = ["Matthias König"]
 repository = "https://github.com/matthiaskoenig/simrun"
 
 [workspace.dependencies]
-simrun-core = { path = "crates/simrun-core" }
+# without the feature toml (TOML manifests), which a crate reading them enables:
+# the module of the web app reads the JSON manifests of the service only
+simrun-core = { path = "crates/simrun-core", default-features = false }
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order", "float_roundtrip"] }
 indexmap = { version = "2", features = ["serde"] }

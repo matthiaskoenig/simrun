@@ -83,6 +83,25 @@ def test_workflow_yaml_is_compact_and_round_trips() -> None:
     assert Workflow.model_validate(yaml.safe_load(text)) == wf
 
 
+def test_workflow_yaml_writes_texts_as_it_chooses(monkeypatch) -> None:
+    settings = {"script": "a\nb", "flag": "n", "number": "1e3", "text": "plain"}
+    workflow = Workflow(
+        name="x", tasks=[TaskSpec(id="t", type="command", settings=settings)]
+    )
+    text = workflow_yaml(workflow)
+    assert "    settings:\n      script: |-\n        a\n        b\n" in text
+    assert "      flag: n\n      number: 1e3\n      text: plain\n" in text
+    # the representer of PyYAML, which hera changes when it is imported, is not used
+    monkeypatch.setitem(
+        yaml.SafeDumper.yaml_representers,
+        str,
+        lambda dumper, data: dumper.represent_scalar(
+            "tag:yaml.org,2002:str", data, style='"'
+        ),
+    )
+    assert workflow_yaml(workflow) == text
+
+
 def test_workflow_yaml_keeps_empty_tasks() -> None:
     assert "tasks: []" in workflow_yaml(Workflow(name="x", tasks=[]))
 
@@ -106,11 +125,9 @@ def test_workflow_yaml_indents_sequences_as_the_examples() -> None:
         "  - id: squares\n"
         "    type: demo.squares\n"
         "    settings:\n"
-        "      'n': 1000\n"
+        "      n: 1000\n"
     )
     assert "      args:\n        - echo\n        - hi\n" in text
     assert Workflow.model_validate(yaml.safe_load(text)) == wf
     example = Path(__file__).parent.parent / "examples" / "squares.yaml"
-    assert workflow_yaml(load_workflow(example)) == example.read_text().replace(
-        "n: 1000", "'n': 1000"
-    )
+    assert workflow_yaml(load_workflow(example)) == example.read_text()

@@ -1,5 +1,8 @@
 import yaml
 
+from simrun.demo import SQUARES
+from simrun.resources import ResourceStore, resource_key
+from simrun.worker import WorkerReport
 from simrun.workflow import Workflow
 
 
@@ -36,6 +39,76 @@ def test_builtin_types_describe_themselves():
     assert COMMAND.description == "A command in an image of its own"
     assert SQUARES.description == "Squares of numbers, split over servers"
     assert TaskType(name="x", settings=COMMAND.settings).description == ""
+
+
+def test_the_manifests_of_the_task_types(service):
+    manifests = service.get("/task-types/manifests").json()
+    names = [m["name"] for m in manifests]
+    assert names == [t["name"] for t in service.get("/task-types").json()]
+    squares = manifests[names.index("demo.squares")]
+    assert squares["format"] == "simrun.task-type/1"
+    assert squares["implementations"][0]["count_units"] == {"setting": "n"}
+    assert service.client.get("/task-types/manifests").status_code == 401
+
+
+def test_the_context_of_an_estimate(service):
+    report = WorkerReport(
+        worker="squares-w0",
+        node="srv-02",
+        processes=4,
+        units_done=[0, 1],
+        seconds=2.0,
+        unit_seconds=3.0,
+        peak_memory_bytes=int(2.5 * 2**30),
+    )
+    resources = ResourceStore(service.settings.db)
+    resources.record(resource_key(SQUARES, {"n": 2}, "model"), report, base_gb=0.5)
+    resources.record(resource_key(SQUARES, {"n": 2}, "other"), report, base_gb=0.5)
+    service.backend.reserve("srv-04", "someone")
+    source = {
+        "name": "model",
+        "branch": "develop",
+        "commit": "0" * 40,
+        "dirty": False,
+        "changed_files": [],
+        "diff_sha256": "",
+        "snapshot": "",
+        "patch": None,
+    }
+    # the pods of the fake backend need the code: refused as at a submission
+    refused = service.post("/estimate/context", {"sources": [source]})
+    assert refused.status_code == 422
+    assert "has no snapshot" in refused.json()["detail"]
+    service.backend.runs_images = False
+    context = service.post("/estimate/context", {"sources": [source]}).json()
+    assert context["priority"] == "owner"
+    assert context["model"] == "model"
+    assert context["extra_workers"] is True
+    assert context["pod_start_s"] == service.settings.cluster.pod_start_s
+    assert len(context["nodes"]) == 12
+    assert {n["name"]: n["reserved_by"] for n in context["nodes"]}[
+        "srv-04"
+    ] == "someone"
+    assert context["observations"] == [
+        {
+            "task_type": "demo.squares",
+            "variant": "0.0",
+            "observations": [
+                {
+                    "per_worker_gb": 0.5,
+                    "seconds_per_unit": 1.5,
+                    "oom": False,
+                    "run": "",
+                }
+            ],
+        }
+    ]
+    agent = service.post("/estimate/context", {}, token="t-alice-bot").json()
+    assert (agent["priority"], agent["model"], agent["observations"]) == (
+        "agent",
+        "",
+        [],
+    )
 
 
 def test_workflow_yaml_route(service):

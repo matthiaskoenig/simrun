@@ -6,7 +6,8 @@ Rust implementation of simrun (`crates/simrun-core`) reads task types as
 manifests; this module writes the manifest of a python task type, so that the
 task types of the python plugins of today are manifests as well
 (`python -m simrun.manifest`). A python task type has the implementation
-`python`, its functions as `module:function` references, and a type with a
+`python`, its functions as `module:function` references (the count of its units
+by a setting `{"setting": <name>}` for a type with `units_setting`), and a type with a
 `command` the implementation `command` with that argv as its `run`.
 
 See `docs/superpowers/specs/2026-11-29-rust-wasm-design.md` for the format.
@@ -40,9 +41,12 @@ def manifest_of(task_type: TaskType) -> dict[str, Any]:
         implementations.append(
             {"kind": "command", "run": shlex.split(task_type.command)}
         )
+    count_units: str | dict[str, str] | None = task_type.count_units
+    if task_type.units_setting is not None:
+        count_units = {"setting": task_type.units_setting}
     refs = {
         "plan": task_type.plan,
-        "count_units": task_type.count_units,
+        "count_units": count_units,
         "setup": task_type.setup,
         "unit": task_type.compute_unit,
         "merge": task_type.merge,

@@ -10,10 +10,15 @@ use std::path::{Path, PathBuf};
 
 use indexmap::IndexMap;
 use serde_json::{Value as Json, json};
-use simrun_core::manifest::{Format, Manifest, Registry};
+use simrun_core::estimate::{EstimateContext, EstimateError, estimate};
+use simrun_core::manifest::{Format, Hint, Manifest, Registry};
 use simrun_core::planner::{Node, ResolvedResources, plan_task};
+use simrun_core::resources::{self, Observation};
 use simrun_core::value::{Map, Value};
-use simrun_core::workflow::{LoadError, Priority, SplitMode, TaskSpec, Workflow, load_document};
+use simrun_core::workflow::{
+    LoadError, Priority, ResourceOverride, SplitMode, TaskSpec, Workflow, load_document,
+    load_workflow, workflow_yaml,
+};
 use simrun_core::{validate, validate_workflow, yaml};
 
 fn data() -> PathBuf {
@@ -366,4 +371,136 @@ fn the_views_of_the_types_are_those_of_the_service() {
             assert_eq!(&manifest.view(), view, "{name}");
         }
     }
+}
+
+#[test]
+fn workflows_are_written_as_workflow_yaml_writes_them() {
+    let cases = read(&data().join("parity/workflow-yaml.json"));
+    let cases = cases.as_array().unwrap();
+    let mut failures = Failures(Vec::new());
+    for case in cases {
+        let name = case["name"].as_str().unwrap();
+        let body: Json = serde_json::from_str(case["body"].as_str().unwrap()).unwrap();
+        let written = Workflow::from_json(&body).ok().map(|w| workflow_yaml(&w));
+        let expected = case["yaml"].as_str();
+        failures.check(written.as_deref() == expected, || {
+            format!("{name}:\n{written:?}\n!=\n{expected:?}")
+        });
+        // the text reads back as the workflow it was written of
+        if let Some(text) = &written {
+            let again = yaml::safe_load(text)
+                .ok()
+                .and_then(|v| Workflow::from_value(&v).ok());
+            failures.check(again == Workflow::from_json(&body).ok(), || {
+                format!("{name}: does not read back")
+            });
+        }
+    }
+    failures.finish(cases.len());
+}
+
+#[test]
+fn the_examples_round_trip() {
+    for entry in fs::read_dir(Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples")).unwrap()
+    {
+        let path = entry.unwrap().path();
+        if path.extension().is_none_or(|e| e != "yaml") {
+            continue;
+        }
+        let text = fs::read_to_string(&path).unwrap();
+        let workflow = load_workflow(&text, "w.yaml").unwrap();
+        let written = workflow_yaml(&workflow);
+        assert_eq!(
+            load_workflow(&written, "w.yaml").unwrap(),
+            workflow,
+            "{}",
+            path.display()
+        );
+        assert_eq!(
+            workflow_yaml(&load_workflow(&written, "w.yaml").unwrap()),
+            written
+        );
+    }
+}
+
+fn registry_of(manifests: &Json) -> Registry {
+    let mut registry = Registry::default();
+    for manifest in manifests.as_array().unwrap() {
+        registry
+            .add(Manifest::from_json(manifest.clone()).unwrap())
+            .unwrap();
+    }
+    registry
+}
+
+#[test]
+fn resources_are_resolved_as_the_service_resolves_them() {
+    let golden = read(&data().join("parity/resources.json"));
+    let mut registry = Registry::builtin();
+    for manifest in golden["manifests"].as_array().unwrap() {
+        registry
+            .add(Manifest::from_json(manifest.clone()).unwrap())
+            .unwrap();
+    }
+    let cases = golden["cases"].as_array().unwrap();
+    let mut failures = Failures(Vec::new());
+    for case in cases {
+        let name = case["name"].as_str().unwrap();
+        if let Some(expected) = case.get("resolved") {
+            let observations: Vec<Observation> =
+                serde_json::from_value(case["observations"].clone()).unwrap();
+            let hint: Hint = serde_json::from_value(case["hint"].clone()).unwrap();
+            let resources: Option<ResourceOverride> =
+                serde_json::from_value(case["override"].clone()).unwrap();
+            let got =
+                serde_json::to_value(resources::resolve(&observations, &hint, resources.as_ref()))
+                    .unwrap();
+            failures.check(&got == expected, || format!("{name}: {got} != {expected}"));
+        } else {
+            let task_type = registry.get(case["type"].as_str().unwrap()).unwrap();
+            let Value::Map(settings) = from_typed(&case["settings"]) else {
+                panic!("{name}: settings are a mapping")
+            };
+            let settings: IndexMap<String, Value> = settings
+                .iter()
+                .map(|(k, v)| (k.py_str(), v.clone()))
+                .collect();
+            let key =
+                resources::resource_key(task_type, &settings, case["model"].as_str().unwrap());
+            let expected = case["key"].as_str().unwrap();
+            failures.check(key.text() == expected, || {
+                format!("{name}: {:?} != {expected:?}", key.text())
+            });
+        }
+    }
+    failures.finish(cases.len());
+}
+
+#[test]
+fn workflows_are_estimated_as_the_service_estimates_them() {
+    let golden = read(&data().join("parity/estimate.json"));
+    let registry = registry_of(&golden["manifests"]);
+    let contexts: Vec<EstimateContext> =
+        serde_json::from_value(golden["contexts"].clone()).unwrap();
+    let cases = golden["cases"].as_array().unwrap();
+    let mut failures = Failures(Vec::new());
+    for case in cases {
+        let name = case["name"].as_str().unwrap();
+        let request = &case["request"];
+        let context = &contexts[case["context"].as_u64().unwrap() as usize];
+        let workflow = Workflow::from_json(&request["workflow"]).unwrap();
+        let split: Option<SplitMode> =
+            serde_json::from_value(request.get("split").cloned().unwrap_or(Json::Null)).unwrap();
+        let reserve = request.get("reserve").and_then(Json::as_str);
+        let got = match estimate(&workflow, split, reserve, &registry, context) {
+            Ok(planned) => json!({"status": 200, "answer": planned}),
+            Err(EstimateError::Refused { status, detail }) => {
+                json!({"status": status, "answer": {"detail": detail}})
+            }
+            Err(EstimateError::NeedsService(why)) => json!({"needs service": why}),
+        };
+        let expected = json!({"status": case["status"], "answer": case["answer"]});
+        failures.check(got == expected, || format!("{name}: {got} != {expected}"));
+    }
+    failures.finish(cases.len());
 }

@@ -23,6 +23,7 @@ PYTHONPATH=src ../sbmlsim/.venv/bin/python scripts/rust_parity.py   # with sbmls
 """
 
 import argparse
+import dataclasses
 import datetime
 import io
 import json
@@ -30,6 +31,7 @@ import logging
 import random
 import re
 import sys
+import tempfile
 from collections.abc import Callable, Iterator
 from pathlib import Path
 from typing import Any
@@ -40,11 +42,26 @@ from pydantic import BaseModel, ValidationError
 from simrun.demo import SQUARES
 from simrun.manifest import manifest_of
 from simrun.planner import Node, PlanError, plan_task
-from simrun.plugins import TaskType, load_task_types
+from simrun.plugins import ResourceHint, TaskType, load_task_types
 from simrun.plugins_builtin import COMMAND
-from simrun.resources import ResolvedResources
+from simrun.resources import (
+    Observation,
+    ResolvedResources,
+    ResourceStore,
+    resolve_observations,
+    resource_key,
+)
 from simrun.service.app import TaskTypeView, _errors, validate_workflow
-from simrun.workflow import Priority, SplitMode, TaskSpec, Workflow, WorkflowError
+from simrun.worker import WorkerReport
+from simrun.workflow import (
+    Priority,
+    ResourceOverride,
+    SplitMode,
+    TaskSpec,
+    Workflow,
+    WorkflowError,
+    workflow_yaml,
+)
 
 ROOT = Path(__file__).resolve().parent.parent
 CORE = ROOT / "crates" / "simrun-core"
@@ -743,7 +760,7 @@ def _planner_test_cases() -> Iterator[tuple[str, dict[str, Any]]]:
             f"pod start {start}",
             case(SPLIT, _resources(5.1, seconds=1.0), pod_start_s=start),
         )
-    for units in (40, 36, 1, 3, 0):
+    for units in (40, 36, 1, 3, 0, -5):
         yield f"units {units}", case(SPLIT, _resources(5.1), units=units)
     yield (
         "single learned",
@@ -829,6 +846,557 @@ def planner_cases() -> list[dict[str, Any]]:
     ]
 
 
+# the compact YAML of a workflow
+
+
+LONG_WORDS = " ".join(f"word{i}" for i in range(40))
+YAML_STRINGS: list[Any] = [
+    "plain",
+    "",
+    " lead",
+    "trail ",
+    "two  spaces",
+    "a: b",
+    "a:b",
+    "- a",
+    "-a",
+    "? a",
+    "#a",
+    "a #b",
+    "a#b",
+    "[a]",
+    "a, b",
+    "{a}",
+    "&a",
+    "*a",
+    "!a",
+    "|a",
+    ">a",
+    "'a'",
+    '"a"',
+    "%a",
+    "@a",
+    "`a",
+    "---",
+    "...",
+    "a\nb",
+    "a\n\nb",
+    "a \nb",
+    "a\n b",
+    "\na",
+    "a\n",
+    "tab\there",
+    "bell\x07",
+    "nul\x00",
+    "del\x7f",
+    "café",
+    "smile \U0001f600",
+    "nbsp\xa0x",
+    "line sep",
+    "bom﻿",
+    "back\\slash",
+    "it's",
+    'say "hi"',
+    "yes",
+    "No",
+    "on",
+    "null",
+    "~",
+    "true",
+    "3",
+    "3.0",
+    "1e3",
+    "1_000",
+    "0x1F",
+    "017",
+    "1:30",
+    ".inf",
+    ".nan",
+    "2026-01-02",
+    "2026-01-02 10:00:00",
+    "<<",
+    "=",
+    LONG_WORDS,
+    "x" * 100,
+    "y" * 100 + " " + "z" * 30,
+    LONG_WORDS + " é",
+    LONG_WORDS + "\n" + LONG_WORDS,
+    "'" + LONG_WORDS + "'",
+    "é" * 90,
+    "a" * 79 + " b",
+    "a" * 80 + " b",
+    "a" * 81 + " b c",
+    " " + "x " * 60,
+    "a  " * 40,
+    "k" * 127,
+]
+YAML_VALUES: list[Any] = [
+    *PALETTE,
+    *YAML_STRINGS,
+    1e-05,
+    -0.0,
+    123456789012345678,
+    -7,
+    [[1, 2], [], {}],
+    [{"a": 1, "b": [2]}, {"c": {}}],
+    {"nested": {"deep": {"x": [1, "two", 3.5]}}},
+    {"k" * 127: 1, "k" * 124: 2},
+    {"": "empty key", "3": "digit key", "yes": "bool key", "a: b": 1},
+    {"a\nb": 1},
+    [LONG_WORDS, [LONG_WORDS]],
+]
+
+
+def _yaml_workflow_bodies() -> Iterator[tuple[str, Any]]:
+    """Bodies of `/workflows/yaml`: the workflows of the corpus and settings of many values."""
+    for i, data in enumerate(TEST_WORKFLOWS):
+        yield f"test {i}", data
+    for name, data in _mutations(SMALL):
+        yield name, data
+    for name, text in _yaml_blocks():
+        try:
+            data = yaml.safe_load(text)
+        except yaml.YAMLError:
+            continue
+        if isinstance(data, dict) and "tasks" in data:
+            yield name, data
+    for i, value in enumerate(YAML_VALUES):
+        settings = {"value": value, "after": 1}
+        task = {"id": "t", "type": "command", "settings": settings}
+        yield f"value {i}", {"name": "w", "tasks": [task]}
+        if isinstance(value, str):
+            yield (
+                f"name {i}",
+                {
+                    "name": value,
+                    "reserve": value,
+                    "tasks": [{"id": "t", "type": value}],
+                },
+            )
+            yield (
+                f"key {i}",
+                {
+                    "name": "w",
+                    "tasks": [{"id": "t", "type": "c", "settings": {value: 1}}],
+                },
+            )
+    yield (
+        "defaults",
+        {
+            "name": "w",
+            "split": "fastest",
+            "reserve": None,
+            "tasks": [
+                {
+                    "id": "a",
+                    "type": "x",
+                    "settings": {},
+                    "inputs": {},
+                    "split": "fastest",
+                    "resources": {},
+                    "stage": [],
+                },
+                {
+                    "id": "b",
+                    "type": "x",
+                    "inputs": {"in": "a.out"},
+                    "resources": {"workers": 2, "memory_per_worker_gb": 2, "gpus": 0},
+                    "stage": ["in"],
+                },
+            ],
+        },
+    )
+
+
+def workflow_yaml_cases() -> list[dict[str, Any]]:
+    """JSON bodies and the compact YAML `workflow_yaml` writes of them, `/workflows/yaml`."""
+    cases = []
+    for name, data in _yaml_workflow_bodies():
+        try:
+            body = json.dumps(data, ensure_ascii=False, allow_nan=False)
+        except TypeError, ValueError:
+            continue  # a timestamp, a key which is no string: no JSON body has them
+        try:
+            workflow = Workflow.model_validate(json.loads(body))
+        except ValidationError:
+            cases.append({"name": name, "body": body, "yaml": None})
+            continue
+        text = workflow_yaml(workflow)
+        # the text reads back as the workflow it was written of
+        assert Workflow.model_validate(yaml.safe_load(text)) == workflow, name
+        cases.append({"name": name, "body": body, "yaml": text})
+    return cases
+
+
+# resources
+
+
+class _Cost(BaseModel):
+    subset: str = "all"
+    grid: list[float] = [1.0, 2.5]
+    options: dict[str, Any] = {}
+    level: int | None = None
+    scale: float = 1.0
+
+
+def _cost_type(setting: str) -> TaskType:
+    return TaskType(
+        name=f"demo.cost-{setting}",
+        settings=_Cost,
+        command="run {settings}",
+        cost_setting=setting,
+        hint=ResourceHint(memory_base_gb=1.0, memory_per_worker_gb=2.5, gpus=1),
+    )
+
+
+COST_TYPES = [_cost_type(s) for s in ("subset", "grid", "options", "level", "scale")]
+
+
+def _observation(rng: random.Random, runs: list[str]) -> Observation:
+    return Observation(
+        per_worker_gb=rng.choice(
+            [
+                None,
+                0.01,
+                0.05,
+                0.3,
+                1.0,
+                4.6,
+                5.0,
+                round(rng.uniform(0, 50), 3),
+                rng.uniform(0, 300),
+            ]
+        ),
+        seconds_per_unit=rng.choice([None, 0.001, 1.0, 2.5, rng.uniform(0, 100)]),
+        oom=rng.random() < 0.25,
+        run=rng.choice(runs),
+    )
+
+
+def resources_cases() -> dict[str, Any]:
+    """`resolve_observations` over seeded observations and `resource_key` of settings."""
+    rng = random.Random(2911)
+    hints = [
+        ResourceHint(),
+        ResourceHint(memory_base_gb=0.5, memory_per_worker_gb=0.5),
+        ResourceHint(
+            memory_base_gb=4.0, memory_per_worker_gb=6.0, scratch_gb=10.0, gpus=2
+        ),
+    ]
+    overrides: list[ResourceOverride | None] = [
+        None,
+        None,
+        ResourceOverride(),
+        ResourceOverride(memory_per_worker_gb=3.5),
+        ResourceOverride(scratch_gb=1.5, gpus=0),
+        ResourceOverride(workers=2, gpus=1),
+    ]
+    resolved = []
+    for i in range(400):
+        runs = [f"r{j}" for j in range(rng.randint(1, 4))] + [""]
+        rows = [
+            _observation(rng, runs) for _ in range(rng.choice([0, 1, 2, 3, 5, 12, 20]))
+        ]
+        hint = rng.choice(hints)
+        override = rng.choice(overrides)
+        resolved.append(
+            {
+                "name": f"random {i}",
+                "observations": [dataclasses.asdict(r) for r in rows],
+                "hint": dataclasses.asdict(hint),
+                "override": None if override is None else override.model_dump(),
+                "resolved": dataclasses.asdict(
+                    resolve_observations(rows, hint, override)
+                ),
+            }
+        )
+    keys = []
+    for task_type in [SQUARES, COMMAND, *COST_TYPES]:
+        variants: list[dict[str, Any]] = [{}, {"n": 3}, {"n": 3, "sleep_s": 2}]
+        variants += [{"n": 1, "sleep_s": v} for v in PALETTE]
+        variants += [
+            {task_type.cost_setting or "x": v} for v in [*PALETTE, *YAML_STRINGS[:30]]
+        ]
+        variants += [
+            {"options": {"b": 1, "a": [1.5, "é"]}},
+            {"grid": [3, 1]},
+            {"level": "2"},
+        ]
+        for i, settings in enumerate(variants):
+            for model in ("", "hctz") if i == 0 else ("",):
+                key = resource_key(task_type, settings, model)
+                keys.append(
+                    {
+                        "name": f"{task_type.name} {i} {model}",
+                        "type": task_type.name,
+                        "settings": typed(settings),
+                        "model": model,
+                        "key": key.text(),
+                    }
+                )
+    return {"manifests": [manifest_of(t) for t in COST_TYPES], "cases": resolved + keys}
+
+
+# estimate
+
+
+class _SubsetSettings(SQUARES.settings):  # ty: ignore[unsupported-base]
+    subset: str = "all"
+
+
+ESTIMATE_TYPES = {
+    **BUILTIN,
+    "demo.subset": dataclasses.replace(
+        SQUARES, name="demo.subset", settings=_SubsetSettings, cost_setting="subset"
+    ),
+    "demo.report": TaskType(
+        name="demo.report",
+        settings=_Cost,
+        command="report --settings {settings} --out {out}",
+        uses_cores=True,
+        hint=ResourceHint(memory_base_gb=0.5, memory_per_worker_gb=1.0),
+    ),
+}
+
+
+def _source(name: str) -> dict[str, Any]:
+    return {
+        "name": name,
+        "branch": "develop",
+        "commit": "0" * 40,
+        "dirty": False,
+        "changed_files": [],
+        "diff_sha256": "",
+        "snapshot": "",
+        "patch": None,
+    }
+
+
+def _report(
+    per_worker: float, processes: int, units: int, unit_s: float
+) -> WorkerReport:
+    return WorkerReport(
+        worker="w",
+        node="srv-02",
+        processes=processes,
+        units_done=list(range(units)),
+        seconds=unit_s * units / processes,
+        unit_seconds=unit_s * units,
+        peak_memory_bytes=int((0.5 + per_worker * processes) * 2**30),
+        memory_limit_bytes=int((0.5 + per_worker * processes) * 2**30),
+    )
+
+
+def _squares(n: Any = 4, **task: Any) -> dict[str, Any]:
+    return {"id": "squares", "type": "demo.squares", "settings": {"n": n}, **task}
+
+
+def _estimate_requests() -> Iterator[tuple[str, str, dict[str, Any]]]:
+    """Requests of `/estimate`: a name, the token and the body."""
+    command = {"image": "i", "args": ["sum", "{input}"], "cores": 2, "memory_gb": 4}
+    for n in (-5, 0, 1, 4, 36, 100, 360, 1000, 5000):
+        yield f"n {n}", "t-mk", {"workflow": {"name": "w", "tasks": [_squares(n)]}}
+    for token in ("t-alice", "t-alice-bot", "t-mk-bot"):
+        yield (
+            f"token {token}",
+            token,
+            {"workflow": {"name": "w", "tasks": [_squares(100)]}},
+        )
+    for sleep in (0.0, 0.5, 2):
+        for model in ("", "hctz"):
+            body = {
+                "workflow": {
+                    "name": "w",
+                    "tasks": [_squares(360, settings={"n": 360, "sleep_s": sleep})],
+                },
+                "sources": [_source(model)] if model else [],
+            }
+            yield f"learned {sleep} {model}", "t-mk", body
+    for subset in ("all", "a", "b"):
+        task = {
+            "id": "sub",
+            "type": "demo.subset",
+            "settings": {"n": 50, "subset": subset},
+        }
+        body = {
+            "workflow": {"name": "w", "tasks": [task]},
+            "sources": [_source("hctz")],
+        }
+        yield f"subset {subset}", "t-mk", body
+    for split in ("fastest", "single-server"):
+        workflow = {"name": "w", "split": split, "tasks": [_squares(100)]}
+        yield f"workflow split {split}", "t-mk", {"workflow": workflow}
+        workflow = {"name": "w", "tasks": [_squares(100, split=split)]}
+        yield f"task split {split}", "t-mk", {"workflow": workflow}
+        workflow = {"name": "w", "tasks": [_squares(100, split="fastest")]}
+        yield f"request split {split}", "t-mk", {"workflow": workflow, "split": split}
+    for override in (
+        {"memory_per_worker_gb": 4.0},
+        {"memory_per_worker_gb": 400.0},
+        {"memory_per_worker_gb": 2000.0},
+        {"gpus": 1},
+        {"gpus": 5},
+        {"scratch_gb": 20.0},
+        {"workers": 3},
+    ):
+        workflow = {"name": "w", "tasks": [_squares(360, resources=override)]}
+        yield f"override {override}", "t-mk", {"workflow": workflow}
+    for reserve in ("srv-03", "srv-04", "nope"):
+        workflow = {"name": "w", "reserve": reserve, "tasks": [_squares(100)]}
+        yield f"reserve {reserve}", "t-mk", {"workflow": workflow}
+        workflow = {"name": "w", "tasks": [_squares(100)]}
+        yield (
+            f"request reserve {reserve}",
+            "t-mk",
+            {"workflow": workflow, "reserve": reserve},
+        )
+    chain = {
+        "name": "w",
+        "tasks": [
+            {
+                "id": "sum",
+                "type": "command",
+                "settings": command,
+                "inputs": {"in": "squares.squares"},
+            },
+            {"id": "report", "type": "demo.report", "inputs": {"in": "sum.out"}},
+            _squares(40),
+        ],
+    }
+    yield "chain", "t-mk", {"workflow": chain}
+    for kw in (
+        {"cores": 500},
+        {"memory_gb": 2000},
+        {"gpus": 1},
+        {"scratch_gb": 5.5},
+        {"cores": 40, "memory_gb": 188},
+    ):
+        task = {"id": "cmd", "type": "command", "settings": command | kw}
+        yield f"command {kw}", "t-mk", {"workflow": {"name": "w", "tasks": [task]}}
+    yield (
+        "invalid",
+        "t-mk",
+        {
+            "workflow": {
+                "name": "w",
+                "tasks": [_squares("x"), {"id": "b", "type": "nope"}],
+            }
+        },
+    )
+    yield "no tasks", "t-mk", {"workflow": {"name": "w", "tasks": []}}
+
+
+def estimate_cases() -> dict[str, Any]:
+    """`/estimate` and `/estimate/context` of the service on the fake backend.
+
+    A case names its request, the answer of `/estimate` and the answer of
+    `/estimate/context` to its sources, an index into `contexts`.
+    """
+    from fastapi.testclient import TestClient
+
+    from simrun.config import ClusterConfig
+    from simrun.service.app import ServiceSettings, create_app
+    from simrun.testing import TEST_NODES, TOKENS, FakeBackend
+
+    configs = {
+        "cluster": (list(TEST_NODES), True, 10.0),
+        "local": ([Node("host", 20, 62.5)], False, 10.0),
+        "small": (
+            [Node("a", 8, 31.0), Node("g", 16, 128.0, gpus=2, allocatable_cores=15.5)],
+            True,
+            2.0,
+        ),
+    }
+    manifests: list[Any] = []
+    contexts: list[Any] = []
+    cases = []
+    with tempfile.TemporaryDirectory() as tmp:
+        for config, (nodes, extra_workers, pod_start_s) in configs.items():
+            root = Path(tmp) / config
+            tokens = root / "tokens.yaml"
+            tokens.parent.mkdir(parents=True)
+            tokens.write_text(yaml.safe_dump(TOKENS))
+            settings = ServiceSettings(
+                store=root / "store",
+                db=root / "db" / "resources.sqlite",
+                tokens=tokens,
+                owner="mk",
+                cluster=ClusterConfig(
+                    registry="localhost:5000", pod_start_s=pod_start_s
+                ),
+                poll_s=3600.0,
+                default_image="localhost:5000/base:1",
+                web=None,
+            )
+            backend = FakeBackend(nodes=nodes)
+            backend.store = settings.store
+            backend.runs_images = False  # the sources of the cases have no snapshot
+            backend.extra_workers = extra_workers
+            if config == "cluster":
+                backend.reserve("srv-04", "run-1")
+            store = ResourceStore(settings.db)
+            squares = ESTIMATE_TYPES["demo.squares"]
+            subset = ESTIMATE_TYPES["demo.subset"]
+            for model in ("", "hctz"):
+                for _ in range(3):
+                    store.record(
+                        resource_key(squares, {"n": 1}, model),
+                        _report(1.7, 8, 40, 0.25),
+                        0.5,
+                        run="r1",
+                    )
+                store.record(
+                    resource_key(squares, {"n": 1, "sleep_s": 0.5}, model),
+                    _report(2.2, 4, 12, 3.0),
+                    0.5,
+                    run="r2",
+                )
+                store.record(
+                    resource_key(squares, {"n": 1, "sleep_s": 0.5}, model),
+                    _report(3.0, 4, 0, 3.0),
+                    0.5,
+                    oom=True,
+                    run="r3",
+                )
+            store.record(
+                resource_key(subset, {"n": 1, "subset": "a"}, "hctz"),
+                _report(12.0, 2, 10, 30.0),
+                0.5,
+                run="r4",
+            )
+            store.record(
+                resource_key(subset, {"n": 1, "subset": "b"}, "hctz"),
+                _report(0.3, 30, 300, 0.01),
+                0.5,
+                run="r5",
+            )
+            with TestClient(create_app(settings, backend, ESTIMATE_TYPES)) as client:
+                headers = {"Authorization": "Bearer t-mk"}
+                manifests = client.get("/task-types/manifests", headers=headers).json()
+                for name, token, body in _estimate_requests():
+                    headers = {"Authorization": f"Bearer {token}"}
+                    context = client.post(
+                        "/estimate/context",
+                        json={"sources": body.get("sources", [])},
+                        headers=headers,
+                    )
+                    answer = client.post("/estimate", json=body, headers=headers)
+                    assert context.status_code == 200, context.text
+                    assert answer.status_code in (200, 409, 422), (name, answer.text)
+                    if context.json() not in contexts:
+                        contexts.append(context.json())
+                    cases.append(
+                        {
+                            "name": f"{config} {name}",
+                            "request": body,
+                            "context": contexts.index(context.json()),
+                            "status": answer.status_code,
+                            "answer": answer.json(),
+                        }
+                    )
+    return {"manifests": manifests, "contexts": contexts, "cases": cases}
+
+
 # writing
 
 
@@ -873,6 +1441,9 @@ def outputs(sbmlsim: dict[str, TaskType] | None) -> dict[Path, str]:
     for task_type in types.values():
         put(PARITY / "settings" / f"{task_type.name}.json", settings_cases(task_type))
     put(PARITY / "planner.json", planner_cases())
+    put(PARITY / "workflow-yaml.json", workflow_yaml_cases())
+    put(PARITY / "resources.json", resources_cases())
+    put(PARITY / "estimate.json", estimate_cases())
     views = {
         name: TaskTypeView.of(t).model_dump(mode="json") for name, t in BUILTIN.items()
     }

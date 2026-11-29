@@ -135,6 +135,7 @@ const rows = (field: Field): number =>
       <label v-else-if="field.kind === 'boolean'" class="block">
         <span class="mb-1 block text-xs text-gray-600" :title="field.description">{{ label(field) }}</span>
         <select
+          :name="field.key"
           :class="[INPUT, border(field)]"
           :value="value[field.key] === undefined ? '' : String(value[field.key])"
           @change="(e) => put(field.key, (e.target as HTMLSelectElement).value === '' ? undefined : (e.target as HTMLSelectElement).value === 'true')"
@@ -147,6 +148,7 @@ const rows = (field: Field): number =>
       <label v-else-if="field.kind === 'enum'" class="block">
         <span class="mb-1 block text-xs text-gray-600" :title="field.description">{{ label(field) }}</span>
         <select
+          :name="field.key"
           :class="[INPUT, border(field)]"
           :value="String(field.options!.indexOf(value[field.key]) === -1 ? '' : field.options!.indexOf(value[field.key]))"
           @change="(e) => onEnum(field, (e.target as HTMLSelectElement).value)"
@@ -161,6 +163,7 @@ const rows = (field: Field): number =>
         </span>
         <!-- a list is one item per line: a long item scrolls instead of wrapping into what looks like two -->
         <textarea
+          :name="field.key"
           :class="[INPUT, border(field), 'font-mono text-xs', field.kind === 'list' ? 'overflow-x-auto whitespace-pre' : '']"
           :wrap="field.kind === 'list' ? 'off' : 'soft'"
           :rows="rows(field)"
@@ -174,6 +177,7 @@ const rows = (field: Field): number =>
         <span class="mb-1 block text-xs text-gray-600" :title="field.description">{{ label(field) }}</span>
         <input
           v-if="field.kind === 'string'"
+          :name="field.key"
           :class="[INPUT, border(field)]"
           :value="(value[field.key] as string | undefined) ?? ''"
           :placeholder="placeholder(field)"
@@ -181,6 +185,7 @@ const rows = (field: Field): number =>
         />
         <input
           v-else
+          :name="field.key"
           type="number"
           :step="field.kind === 'integer' ? 1 : 'any'"
           :class="[INPUT, border(field)]"

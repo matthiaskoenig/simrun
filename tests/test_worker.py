@@ -541,7 +541,7 @@ TYPES = {
     "failing.setup": TaskType(
         name="failing.setup",
         settings=SquaresSettings,
-        count_units="simrun.demo:count_units",
+        units_setting="n",
         setup="plugin:setup",
         compute_unit="simrun.demo:compute_unit",
         merge="simrun.demo:merge",

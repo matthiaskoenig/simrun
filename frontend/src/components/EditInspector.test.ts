@@ -73,6 +73,17 @@ describe("EditInspector", () => {
     expect(workflow.tasks[1]!.resources).toBeUndefined();
   });
 
+  it("says why a task has no estimate", () => {
+    const note = (props: Record<string, unknown>) =>
+      mount(EditInspector, { props: { ...base, ...props, selected: "a" } }).get("[data-no-estimate]");
+    expect(note({ valid: false }).text()).toBe("No estimate while the workflow is not valid.");
+    expect(note({ valid: true }).text()).toBe("No estimate yet.");
+    const own = note({ valid: true, estimateError: "task 'a': one worker needs 2000.0 GiB" });
+    expect(own.text()).toBe("No estimate: one worker needs 2000.0 GiB");
+    expect(own.classes()).toContain("text-amber-700");
+    expect(note({ valid: true, estimateError: "node 'n' is reserved by run r" }).text()).toBe("No estimate: node 'n' is reserved by run r");
+  });
+
   it("refuses a fractional workers count in place", async () => {
     const wrapper = mount(EditInspector, { props: { ...base, selected: "b" } });
     await wrapper.get("[data-workers]").setValue("2.5");

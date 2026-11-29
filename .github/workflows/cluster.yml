@@ -53,6 +53,8 @@ jobs:
       with:
         python-version: "3.14"
         sync: --extra dev
+    - name: Set up the build of the WebAssembly module of the web app
+      uses: ./.github/actions/wasm
     - name: Set up node
       # the image of the service has the web app, built in frontend/
       # (`build_service_image` of tests/cluster/k3d_cluster.py)

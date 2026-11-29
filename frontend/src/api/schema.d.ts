@@ -209,6 +209,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/estimate/context": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Estimate Context */
+        post: operations["estimate_context_estimate_context_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/events": {
         parameters: {
             query?: never;
@@ -528,6 +545,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/task-types/manifests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Task Type Manifests */
+        get: operations["task_type_manifests_task_types_manifests_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/usage": {
         parameters: {
             query?: never;
@@ -787,6 +821,48 @@ export interface components {
             tree: components["schemas"]["TreeState"][];
             workflow: components["schemas"]["Workflow"];
         };
+        /**
+         * EstimateContext
+         * @description What `/estimate` plans with besides the workflow, for the planner of the web app.
+         *
+         *     The web app estimates a workflow in the browser (`simrun-core` in WebAssembly)
+         *     with the manifests of `/task-types/manifests` and this context, with the
+         *     answers of `/estimate`; the service stays the authority at a submission.
+         *
+         *     Attributes:
+         *         priority: The priority of the caller.
+         *         nodes: The nodes of the cluster with their reservations.
+         *         pod_start_s: The seconds a pod takes to start, see `ClusterConfig`.
+         *         extra_workers: Whether the backend runs extra workers of a split task;
+         *             without, every task is planned on one server.
+         *         model: The name of the model, the first source, empty without.
+         *         observations: The learned resources of every key of the model.
+         */
+        EstimateContext: {
+            /** Extra Workers */
+            extra_workers: boolean;
+            /** Model */
+            model: string;
+            /** Nodes */
+            nodes: components["schemas"]["NodeView"][];
+            /** Observations */
+            observations: components["schemas"]["KeyObservations"][];
+            /** Pod Start S */
+            pod_start_s: number;
+            priority: components["schemas"]["Priority"];
+        };
+        /**
+         * EstimateContextRequest
+         * @description The sources an estimate in the browser is made for.
+         *
+         *     Attributes:
+         *         sources: The snapshots of the sources, the model first, as a submission
+         *             of the workflow names them.
+         */
+        EstimateContextRequest: {
+            /** Sources */
+            sources?: components["schemas"]["SourceProvenance"][];
+        };
         /** HTTPValidationError */
         HTTPValidationError: {
             /** Detail */
@@ -827,6 +903,23 @@ export interface components {
             owner: string;
         };
         /**
+         * KeyObservations
+         * @description The observations of a key of the model of an estimate.
+         *
+         *     Attributes:
+         *         task_type: The task type of the key.
+         *         variant: The variant of the key, see `simrun.resources.resource_key`.
+         *         observations: The last `simrun.resources.WINDOW` observations, oldest first.
+         */
+        KeyObservations: {
+            /** Observations */
+            observations: components["schemas"]["Observation"][];
+            /** Task Type */
+            task_type: string;
+            /** Variant */
+            variant: string;
+        };
+        /**
          * LedgerCounts
          * @description The number of units per state.
          */
@@ -839,6 +932,48 @@ export interface components {
             pending: number;
             /** Total */
             total: number;
+        };
+        /**
+         * NodeView
+         * @description A node as the planner plans with it, see `simrun.planner.Node`.
+         */
+        NodeView: {
+            /** Allocatable Cores */
+            allocatable_cores: number;
+            /** Allocatable Memory Gb */
+            allocatable_memory_gb: number;
+            /** Cores */
+            cores: number;
+            /** Gpus */
+            gpus: number;
+            /** Memory Gb */
+            memory_gb: number;
+            /** Name */
+            name: string;
+            /** Reserved By */
+            reserved_by: string | null;
+        };
+        /**
+         * Observation
+         * @description An observation of a key, a row of the store.
+         *
+         *     Attributes:
+         *         per_worker_gb: The memory per worker process in GiB, the limit of a worker
+         *             killed for memory; None when not measured.
+         *         seconds_per_unit: The seconds of a unit in one process, None without units.
+         *         oom: Whether the worker was killed for memory.
+         *         run: The id of the run of the report, empty for a record of an earlier
+         *             version.
+         */
+        Observation: {
+            /** Oom */
+            oom: boolean;
+            /** Per Worker Gb */
+            per_worker_gb: number | null;
+            /** Run */
+            run: string;
+            /** Seconds Per Unit */
+            seconds_per_unit: number | null;
         };
         /**
          * OpenEdit
@@ -1960,6 +2095,39 @@ export interface operations {
             };
         };
     };
+    estimate_context_estimate_context_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EstimateContextRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EstimateContext"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     events_events_get: {
         parameters: {
             query?: {
@@ -2561,6 +2729,28 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TaskTypeView"][];
+                };
+            };
+        };
+    };
+    task_type_manifests_task_types_manifests_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    }[];
                 };
             };
         };

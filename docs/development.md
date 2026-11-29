@@ -24,7 +24,7 @@ A pull request can only be merged once the four required checks are green:
 | `ty` | `lint.yml` | `ty check` |
 | `docs` | `docs.yml` | the strict zensical build including the API reference and the agent files |
 
-`tests` aggregates the test matrix, the job `plain install`, the job `frontend` and the jobs `rust` and `wasm` of the [Rust workspace](#rust-workspace) into a single job, so the name of the required check stays the same when the matrix changes. `plain install` installs the package without extras, as `pip install simrun` does, imports every module and runs `simrun --help`: the test matrix has the extras of `dev`, which would hide a dependency the package needs and does not declare. It is the one job which does not use the lock, see [Dependencies](#dependencies).
+`tests` aggregates the test matrix, the job `plain install`, the job `frontend` (the web app with the WebAssembly module of the [Rust workspace](#rust-workspace)) and the job `rust` into a single job, so the name of the required check stays the same when the matrix changes. `plain install` installs the package without extras, as `pip install simrun` does, imports every module and runs `simrun --help`: the test matrix has the extras of `dev`, which would hide a dependency the package needs and does not declare. It is the one job which does not use the lock, see [Dependencies](#dependencies).
 
 The tests on the k3d cluster, the job `cluster` (`cluster.yml`), take about half an hour and are no required check. They run on every push to `develop`, on a release, which waits for them, and when `CI-CD` is started by hand (`workflow_dispatch`). A pull request which changes what runs on the cluster gets the label `cluster`: the tests run once the label is added and with every push after it.
 
@@ -110,23 +110,23 @@ simrun moves from python to Rust and WebAssembly command by command, see the des
 
 | crate | content |
 | --- | --- |
-| `simrun-core` | the model of a workflow and its validation (`simrun.workflow`, `validate_workflow` of the service), YAML read as `yaml.safe_load` reads it, the validation of settings against the JSON Schema of a task type with the semantics and the messages of pydantic, the manifests of the task types (`simrun.task-type/1`) and the planner (`simrun.planner`) |
-| `simrun-wasm` | `simrun-core` in the browser for the web app: `wasm32-unknown-unknown` with `wasm-bindgen`, the class `Simrun` with `validate`, `validateYaml`, `plan` and `taskTypes`, JSON text in and out |
+| `simrun-core` | the model of a workflow and its validation (`simrun.workflow`, `validate_workflow` of the service), YAML read as `yaml.safe_load` reads it and a workflow written as `workflow_yaml` writes it, the validation of settings against the JSON Schema of a task type with the semantics and the messages of pydantic, the manifests of the task types (`simrun.task-type/1`), the planner (`simrun.planner`), the learned resources (`resource_key` and the resolution of `simrun.resources`) and the estimate of a workflow (`/estimate`); the feature `toml` (on by default, off for the module) reads TOML manifests |
+| `simrun-wasm` | `simrun-core` in the browser for the web app: `wasm32-unknown-unknown` with `wasm-bindgen`, the class `Simrun` of the manifests of a service with `validate`, `validateYaml`, `estimate`, `workflowYaml`, `plan` and `taskTypes`, JSON text in and out |
 
 ```bash
 cargo fmt --all                                         # format
 cargo clippy --workspace --all-targets -- -D warnings   # lints, pedantic (workspace.lints of Cargo.toml)
 cargo test --workspace                                  # the unit tests and the parity tests
 
-# the module of the web app and its parity tests in node (wasm-bindgen-cli of the version of Cargo.lock)
-cargo build --target wasm32-unknown-unknown --profile wasm -p simrun-wasm
-wasm-bindgen --target nodejs --out-dir target/simrun-wasm/node target/wasm32-unknown-unknown/wasm/simrun_wasm.wasm
-node crates/simrun-wasm/tests/parity.mjs target/simrun-wasm/node
+# the module of the web app into frontend/src/wasm/pkg (cargo, then wasm-bindgen-cli of the version of
+# Cargo.lock: cargo install wasm-bindgen-cli --version <version> --locked) and its parity tests in node
+(cd frontend && npm run wasm)
+node crates/simrun-wasm/tests/parity.mjs frontend/src/wasm/pkg
 ```
 
 Heavy builds are capped in memory on a workstation, e.g. `systemd-run --user --scope -q -p MemoryMax=24G -p MemorySwapMax=0 -- cargo test --workspace`.
 
-**Parity with the python implementation.** The Rust core gives the same refusals with the same messages and the same plans as the python implementation. `scripts/rust_parity.py` runs the python implementation on a corpus and writes its answers, the goldens, into `crates/simrun-core/tests/data/parity/`: the YAML of the examples, of the smoke workflows and of the documentation and YAML edge cases (`yaml.json`), the cases of `tests/test_workflow.py` and every field of a workflow changed to a palette of values (`workflows-*.json`, the answer of `/validate` and of `load_workflow`), every setting of every task type changed to the palette (`settings/<type>.json`, the errors and the dump of the settings model), the cases of `tests/test_planner.py` and a seeded sweep of random plans (`planner.json`) and the views of `/task-types` (`views-*.json`). It also writes the files the core embeds, the JSON Schema of a workflow (`crates/simrun-core/schemas/workflow.schema.json`) and the manifests of the built-in types (`crates/simrun-core/manifests/`). `cargo test` (`crates/simrun-core/tests/parity.rs`) and the node test of the module compare the Rust implementation with the goldens; `tests/test_rust_parity.py` fails when a golden is out of date, so a change of the python implementation which changes an answer needs the goldens written again:
+**Parity with the python implementation.** The Rust core gives the same refusals with the same messages and the same plans as the python implementation. `scripts/rust_parity.py` runs the python implementation on a corpus and writes its answers, the goldens, into `crates/simrun-core/tests/data/parity/`: the YAML of the examples, of the smoke workflows and of the documentation and YAML edge cases (`yaml.json`), the cases of `tests/test_workflow.py` and every field of a workflow changed to a palette of values (`workflows-*.json`, the answer of `/validate` and of `load_workflow`), every setting of every task type changed to the palette (`settings/<type>.json`, the errors and the dump of the settings model), the cases of `tests/test_planner.py` and a seeded sweep of random plans (`planner.json`), the views of `/task-types` (`views-*.json`), the YAML `/workflows/yaml` writes of the workflows of the corpus and of settings of many texts and values (`workflow-yaml.json`), the resolution of seeded observations and the keys of settings of the learned resources (`resources.json`) and the answers of `/estimate` and `/estimate/context` of the service on the fake backend for three clusters (`estimate.json`). It also writes the files the core embeds, the JSON Schema of a workflow (`crates/simrun-core/schemas/workflow.schema.json`) and the manifests of the built-in types (`crates/simrun-core/manifests/`). `cargo test` (`crates/simrun-core/tests/parity.rs`) and the node test of the module compare the Rust implementation with the goldens; `tests/test_rust_parity.py` fails when a golden is out of date, so a change of the python implementation which changes an answer needs the goldens written again:
 
 ```bash
 uv run python scripts/rust_parity.py            # write the goldens
@@ -137,7 +137,9 @@ The goldens of the task types of sbmlsim and their manifests (`crates/simrun-cor
 
 `python -m simrun.manifest` writes the manifests of the installed python task types (`simrun.manifest.manifest_of`), the bridge of the python plugins of today to the Rust implementation.
 
-In continuous integration the job `rust` runs the format check, the lints and the tests, the job `wasm` builds the module, its bindings and runs the node test; the cache of the builds (`Swatinem/rust-cache`) is saved from `develop` only.
+**The module in the web app.** `npm run wasm` in `frontend/` builds `simrun-wasm` with the profile `wasm` (`opt-level = "z"`, LTO), writes the bindings of `wasm-bindgen --target web` without the name section into the gitignored `frontend/src/wasm/pkg`, which vite bundles into `frontend/dist` (and the release into the wheel), and fails when the module grows past its budget of 1.2 MB (about 1.05 MB, 0.37 MB with gzip). `npm run dev`, `build`, `test` and `typecheck` run it first. The web app loads it once, when the Editor opens (`frontend/src/wasm/simrun.ts`). `wasm-opt -Oz` (binaryen) makes it 7 % smaller but compresses worse with gzip, so it is not used; the Unicode tables of `regex` (about 230 KB) stay, since a pattern of a schema matches as pydantic's does.
+
+In continuous integration the job `rust` runs the format check, the lints and the tests, the job `frontend` builds the module (`.github/actions/wasm`: the toolchain, the cache and the wasm-bindgen of `Cargo.lock`), runs the node test of the goldens through it and then the checks of the web app; the cache of the builds (`Swatinem/rust-cache`) is saved from `develop` only.
 
 ## Linting and formatting
 
@@ -218,7 +220,7 @@ A release is made from `develop`. Since `develop` only accepts pull requests, th
 
     This starts the `CI-CD` workflow, which checks that the tag is the version of the package, builds the sdist and the wheel, publishes them to [PyPI](https://pypi.org/project/simrun/), creates the GitHub release from `release-notes/x.y.z.md` and fast-forwards `main` to the tagged commit. It does not run the test matrix again: the merge into `develop` ran it on the same commit, and the job `tested on develop` waits for that run and stops the release unless it passed, so the tag can be pushed right after the merge. Next to it the tests on the k3d cluster run on the tag, and the release waits for them. Check the version before pushing, a tag cannot be moved or deleted afterwards.
 
-    The wheel and the sdist contain the built web app in `simrun/web`, which `simrun serve --local` serves: the job builds `frontend/` and copies `frontend/dist` to the gitignored `src/simrun/web` before the build (`artifacts` of `pyproject.toml`). A package built without it has no web app, and a checkout serves `frontend/dist` once built. To build the package with the web app locally:
+    The wheel and the sdist contain the built web app in `simrun/web`, which `simrun serve --local` serves: the job builds `frontend/` (with its WebAssembly module, which needs the Rust toolchain and the wasm-bindgen of `Cargo.lock`, see [the module in the web app](#rust-workspace)) and copies `frontend/dist` to the gitignored `src/simrun/web` before the build (`artifacts` of `pyproject.toml`). A package built without it has no web app, and a checkout serves `frontend/dist` once built. To build the package with the web app locally:
 
     ```bash
     (cd frontend && npm ci && npm run build)

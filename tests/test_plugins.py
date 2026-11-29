@@ -1,10 +1,11 @@
+import dataclasses
 import json
 from pathlib import Path
 
 import pytest
 
-from simrun.demo import SQUARES, SquaresSettings
-from simrun.plugins import TaskPaths, load_task_types, resolve
+from simrun.demo import SQUARES, SquaresSettings, merge
+from simrun.plugins import TaskPaths, UnitsError, load_task_types, resolve
 from simrun.plugins_builtin import COMMAND
 
 
@@ -20,7 +21,23 @@ def test_squares_splittable() -> None:
 
 
 def test_resolve() -> None:
-    assert resolve("simrun.demo:count_units")(SquaresSettings(n=5)) == 5
+    assert resolve("simrun.demo:merge") is merge
+
+
+def test_the_units_of_a_type() -> None:
+    assert SQUARES.units(SquaresSettings(n=5)) == 5
+    counted = dataclasses.replace(
+        SQUARES, units_setting=None, count_units="builtins:len"
+    )
+    assert counted.splittable
+    assert counted.units([1, 2]) == 2  # ty: ignore[invalid-argument-type]
+    for value in (None, True):
+        settings = SquaresSettings.model_construct(n=value)
+        with pytest.raises(UnitsError, match="setting 'n'"):
+            SQUARES.units(settings)
+    with pytest.raises(UnitsError, match="counts no units"):
+        COMMAND.units(SquaresSettings(n=1))
+    assert not dataclasses.replace(SQUARES, units_setting=None).splittable
 
 
 def test_squares_end_to_end_in_process(tmp_path: Path) -> None:
@@ -34,11 +51,10 @@ def test_squares_end_to_end_in_process(tmp_path: Path) -> None:
         scratch=tmp_path / "scratch",
     )
     settings = SquaresSettings(n=5)
-    assert SQUARES.count_units is not None
     assert SQUARES.setup is not None
     assert SQUARES.compute_unit is not None
     assert SQUARES.merge is not None
-    n = resolve(SQUARES.count_units)(settings)
+    n = SQUARES.units(settings)
     resolve(SQUARES.setup)(settings, paths)
     for i in range(n):
         resolve(SQUARES.compute_unit)(settings, i, paths)

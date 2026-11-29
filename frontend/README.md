@@ -6,10 +6,11 @@ The web app of simrun: Vue 3, Vue Flow and Tailwind, served by the service and t
 - **Executions**: the runs of people and agents with filters and groups, the canvas of a run with the live state of every task, progress and metrics from `progress.jsonl`, the pods of a split task with their servers, the outputs and the logs, a strip of the servers with the cores and memory used per run; live updates by server-sent events.
 - **Compare**: the runs of a group side by side.
 
-The service serves the build (`dist/`) at `/ui/` when its setting `web` names it; the service image has it at `/opt/simrun/web`. Node 24, the versions of `package-lock.json`:
+The service serves the build (`dist/`) at `/ui/` when its setting `web` names it; the service image has it at `/opt/simrun/web`. The Editor validates and estimates in the browser with the WebAssembly module of `crates/simrun-wasm` (`src/wasm/`), built by `npm run wasm` with the Rust toolchain and the `wasm-bindgen` of `Cargo.lock`. Node 24, the versions of `package-lock.json`:
 
 ```bash
 npm ci                 # the dependencies of the lock
+npm run wasm           # the module into src/wasm/pkg (gitignored); dev, build, test and typecheck run it first
 npm run dev            # the dev server at http://localhost:5173/ui/, the API proxied to SIMRUN_URL or http://localhost:8000
 npm test               # the tests (Vitest, jsdom)
 npm run typecheck      # vue-tsc of the app and of the configuration

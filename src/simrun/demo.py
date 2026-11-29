@@ -31,18 +31,6 @@ class SquaresSettings(BaseModel):
     memory_mb: int = Field(0, title="Memory per unit (MB)")
 
 
-def count_units(settings: SquaresSettings) -> int:
-    """Count the units of work.
-
-    Args:
-        settings: Settings of the task.
-
-    Returns:
-        The number of units.
-    """
-    return settings.n
-
-
 PORT = "squares"
 
 
@@ -98,7 +86,7 @@ SQUARES = TaskType(
     settings=SquaresSettings,
     outputs=(PORT,),
     hint=ResourceHint(memory_base_gb=0.5, memory_per_worker_gb=0.5),
-    count_units="simrun.demo:count_units",
+    units_setting="n",
     setup="simrun.demo:setup",
     compute_unit="simrun.demo:compute_unit",
     merge="simrun.demo:merge",

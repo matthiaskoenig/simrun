@@ -15,7 +15,7 @@ import logging
 import math
 import sqlite3
 import time
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from contextlib import closing
 from dataclasses import dataclass
 from pathlib import Path
@@ -82,6 +82,25 @@ def resource_key(
         value = values.get(task_type.cost_setting)
         variant = value if isinstance(value, str) else json.dumps(value, sort_keys=True)
     return ResourceKey(task_type.name, model, variant)
+
+
+@dataclass(frozen=True)
+class Observation:
+    """An observation of a key, a row of the store.
+
+    Attributes:
+        per_worker_gb: The memory per worker process in GiB, the limit of a worker
+            killed for memory; None when not measured.
+        seconds_per_unit: The seconds of a unit in one process, None without units.
+        oom: Whether the worker was killed for memory.
+        run: The id of the run of the report, empty for a record of an earlier
+            version.
+    """
+
+    per_worker_gb: float | None
+    seconds_per_unit: float | None
+    oom: bool
+    run: str
 
 
 @dataclass(frozen=True)
@@ -207,10 +226,42 @@ class ResourceStore:
             )
             con.commit()
 
+    def observations(self, key: ResourceKey) -> list[Observation]:
+        """The last `WINDOW` observations of a key, oldest first.
+
+        Args:
+            key: The key of the task.
+
+        Returns:
+            The observations a request of the key is resolved from.
+        """
+        with self._connect() as con:
+            rows = con.execute(
+                "SELECT per_worker_gb, seconds_per_unit, oom, run FROM observations "
+                "WHERE key = ? ORDER BY rowid DESC LIMIT ?",
+                (key.text(), WINDOW),
+            ).fetchall()
+        return [Observation(r[0], r[1], bool(r[2]), r[3]) for r in reversed(rows)]
+
+    def observations_of_model(self, model: str) -> dict[ResourceKey, list[Observation]]:
+        """The observations of every key of a model, what the web app estimates with.
+
+        Args:
+            model: The name of the model, empty for the runs without sources.
+
+        Returns:
+            The last `WINDOW` observations of every key of the model, oldest first,
+            by the key, sorted by its text.
+        """
+        with self._connect() as con:
+            texts = [r[0] for r in con.execute("SELECT DISTINCT key FROM observations")]
+        keys = [ResourceKey(*text.split("\x1f", 2)) for text in sorted(texts)]
+        return {key: self.observations(key) for key in keys if key.model == model}
+
     def resolve(
         self, key: ResourceKey, hint: ResourceHint, override: ResourceOverride | None
     ) -> ResolvedResources:
-        """Returns the resources to request.
+        """Returns the resources to request, see `resolve_observations`.
 
         Args:
             key: The key of the task.
@@ -220,51 +271,65 @@ class ResourceStore:
         Returns:
             The resolved resources; an override wins over learned values.
         """
-        with self._connect() as con:
-            rows = con.execute(
-                "SELECT per_worker_gb, seconds_per_unit, oom, run FROM observations "
-                "WHERE key = ? ORDER BY rowid DESC LIMIT ?",
-                (key.text(), WINDOW),
-            ).fetchall()
-        rows.reverse()  # oldest first
-        measured = [r[0] for r in rows if r[0] is not None and not r[2]]
-        seconds = [r[1] for r in rows if r[1] is not None]
-        # a kill counts until a later run of the key succeeded
-        ooms = [
-            r[0]
-            for i, r in enumerate(rows)
-            if r[0] is not None
-            and r[2]
-            and not any(not later[2] and later[3] != r[3] for later in rows[i + 1 :])
-        ]
-        if measured or ooms:
-            wanted = _percentile(measured, PERCENTILE) * MARGIN if measured else 0.0
-            if ooms:
-                wanted = max(wanted, max(ooms) * RETRY_FACTOR)
-            per_worker = max(MIN_PER_WORKER_GB, _round_up(wanted))
-            source = f"learned from {len(measured) + len(ooms)} runs"
-        elif hint.memory_per_worker_gb != DEFAULT_PER_WORKER_GB:
-            per_worker = hint.memory_per_worker_gb
-            source = "plugin hint"
-        else:
-            per_worker = DEFAULT_PER_WORKER_GB
-            source = "default"
-        if override is not None and override.memory_per_worker_gb is not None:
-            per_worker = override.memory_per_worker_gb
-            source = "override"
-        scratch = hint.scratch_gb
-        gpus = hint.gpus
-        if override is not None:
-            if override.scratch_gb is not None:
-                scratch = override.scratch_gb
-            if override.gpus is not None:
-                gpus = override.gpus
-        return ResolvedResources(
-            memory_base_gb=hint.memory_base_gb,
-            memory_per_worker_gb=per_worker,
-            scratch_gb=scratch,
-            gpus=gpus,
-            seconds_per_unit=_median(seconds) if seconds else None,
-            samples=len(measured) + len(ooms),
-            source=source,
-        )
+        return resolve_observations(self.observations(key), hint, override)
+
+
+def resolve_observations(
+    observations: Sequence[Observation],
+    hint: ResourceHint,
+    override: ResourceOverride | None,
+) -> ResolvedResources:
+    """The resources to request after observations of a key.
+
+    Args:
+        observations: The last `WINDOW` observations of the key, oldest first.
+        hint: The hint of the plugin.
+        override: The override of the workflow.
+
+    Returns:
+        The resolved resources; an override wins over learned values.
+    """
+    rows = list(observations)
+    measured = [
+        r.per_worker_gb for r in rows if r.per_worker_gb is not None and not r.oom
+    ]
+    seconds = [r.seconds_per_unit for r in rows if r.seconds_per_unit is not None]
+    # a kill counts until a later run of the key succeeded
+    ooms = [
+        r.per_worker_gb
+        for i, r in enumerate(rows)
+        if r.per_worker_gb is not None
+        and r.oom
+        and not any(not later.oom and later.run != r.run for later in rows[i + 1 :])
+    ]
+    if measured or ooms:
+        wanted = _percentile(measured, PERCENTILE) * MARGIN if measured else 0.0
+        if ooms:
+            wanted = max(wanted, max(ooms) * RETRY_FACTOR)
+        per_worker = max(MIN_PER_WORKER_GB, _round_up(wanted))
+        source = f"learned from {len(measured) + len(ooms)} runs"
+    elif hint.memory_per_worker_gb != DEFAULT_PER_WORKER_GB:
+        per_worker = hint.memory_per_worker_gb
+        source = "plugin hint"
+    else:
+        per_worker = DEFAULT_PER_WORKER_GB
+        source = "default"
+    if override is not None and override.memory_per_worker_gb is not None:
+        per_worker = override.memory_per_worker_gb
+        source = "override"
+    scratch = hint.scratch_gb
+    gpus = hint.gpus
+    if override is not None:
+        if override.scratch_gb is not None:
+            scratch = override.scratch_gb
+        if override.gpus is not None:
+            gpus = override.gpus
+    return ResolvedResources(
+        memory_base_gb=hint.memory_base_gb,
+        memory_per_worker_gb=per_worker,
+        scratch_gb=scratch,
+        gpus=gpus,
+        seconds_per_unit=_median(seconds) if seconds else None,
+        samples=len(measured) + len(ooms),
+        source=source,
+    )

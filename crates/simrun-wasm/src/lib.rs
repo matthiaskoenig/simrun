@@ -1,6 +1,6 @@
-//! `simrun-core` in the browser: the validation of a workflow and the planner of
-//! the service, for the web app (`frontend/`), compiled to
-//! `wasm32-unknown-unknown` with `wasm-bindgen`.
+//! `simrun-core` in the browser: the validation, the estimate and the YAML of a
+//! workflow as the service answers them, for the web app (`frontend/`),
+//! compiled to `wasm32-unknown-unknown` with `wasm-bindgen`.
 //!
 //! The values cross the boundary as JSON text, so that a number keeps whether it
 //! is an integer or a float as far as the text says, as a body of the service
@@ -9,17 +9,20 @@
 //! ```js
 //! import init, { Simrun } from "./simrun_wasm.js";
 //! await init();
-//! const simrun = new Simrun("[]");          // the builtin types and these manifests
-//! JSON.parse(simrun.validate(JSON.stringify(workflow)));   // {ok, errors}
+//! const simrun = new Simrun(JSON.stringify(manifests));    // of /task-types/manifests
+//! JSON.parse(simrun.validate(JSON.stringify(workflow)));   // {ok, errors}, /validate
+//! JSON.parse(simrun.estimate(JSON.stringify({workflow}), JSON.stringify(context)));
+//! simrun.workflowYaml(JSON.stringify(workflow));           // /workflows/yaml
 //! JSON.parse(simrun.plan(JSON.stringify(request)));        // {plan, warnings}
 //! ```
 
 use serde::Deserialize;
 use serde_json::{Value as Json, json};
+use simrun_core::estimate::{EstimateContext, EstimateError, estimate};
 use simrun_core::manifest::{Manifest, Registry};
 use simrun_core::planner::{Node, POD_START_S, ResolvedResources, plan_task};
 use simrun_core::value::Value;
-use simrun_core::workflow::{Priority, SplitMode, Workflow};
+use simrun_core::workflow::{Priority, SplitMode, Workflow, workflow_yaml};
 use simrun_core::{validate, yaml};
 use wasm_bindgen::prelude::*;
 
@@ -46,18 +49,36 @@ fn pod_start() -> f64 {
     POD_START_S
 }
 
+/// The request of an estimate, the fields of a submission `/estimate` plans with.
+#[derive(Deserialize)]
+struct EstimateRequest {
+    workflow: Json,
+    #[serde(default)]
+    split: Option<SplitMode>,
+    #[serde(default)]
+    reserve: Option<String>,
+}
+
 impl Simrun {
-    /// The builtin task types and the manifests of a JSON list.
+    /// The manifests of a JSON list and the builtin task types they do not name,
+    /// so that the manifests of a service (`/task-types/manifests`, which has
+    /// the builtin ones as well) are its registry.
     ///
     /// # Errors
     ///
-    /// The text is no list of manifests, or a manifest is not valid.
+    /// The text is no list of manifests, a manifest is not valid or two have
+    /// one name.
     pub fn with_manifests(manifests: &str) -> Result<Self, String> {
         let list: Vec<Json> = serde_json::from_str(manifests).map_err(|e| e.to_string())?;
-        let mut registry = Registry::builtin();
+        let mut registry = Registry::default();
         for json in list {
             let manifest = Manifest::from_json(json).map_err(|e| e.0)?;
             registry.add(manifest).map_err(|e| e.0)?;
+        }
+        for manifest in Registry::builtin().iter() {
+            if registry.get(&manifest.name).is_none() {
+                registry.add(manifest.clone()).map_err(|e| e.0)?;
+            }
         }
         Ok(Self { registry })
     }
@@ -113,6 +134,46 @@ impl Simrun {
             .map_err(|e| e.to_string())
     }
 
+    /// The estimate of a workflow with the context of `/estimate/context`, as
+    /// JSON: `{"estimate": ...}` the answer of `/estimate`, `{"refused":
+    /// {"status", "detail"}}` its refusal, or `{"service": why}` when only the
+    /// service estimates it (a type counts its units with python).
+    ///
+    /// # Errors
+    ///
+    /// The request or the context is not valid, or the workflow is no workflow.
+    pub fn estimate_json(&self, request: &str, context: &str) -> Result<String, String> {
+        let request: EstimateRequest = serde_json::from_str(request).map_err(|e| e.to_string())?;
+        let context: EstimateContext = serde_json::from_str(context).map_err(|e| e.to_string())?;
+        let workflow =
+            Workflow::from_json(&request.workflow).map_err(|refusal| refusal.lines().join("; "))?;
+        let answer = match estimate(
+            &workflow,
+            request.split,
+            request.reserve.as_deref(),
+            &self.registry,
+            &context,
+        ) {
+            Ok(planned) => json!({"estimate": planned}),
+            Err(EstimateError::Refused { status, detail }) => {
+                json!({"refused": {"status": status, "detail": detail}})
+            }
+            Err(EstimateError::NeedsService(why)) => json!({"service": why}),
+        };
+        serde_json::to_string(&answer).map_err(|e| e.to_string())
+    }
+
+    /// The compact YAML of a workflow, as `/workflows/yaml` answers.
+    ///
+    /// # Errors
+    ///
+    /// The body is no JSON or no workflow.
+    pub fn workflow_yaml_json(&self, body: &str) -> Result<String, String> {
+        let body: Json = serde_json::from_str(body).map_err(|e| e.to_string())?;
+        let workflow = Workflow::from_json(&body).map_err(|refusal| refusal.lines().join("; "))?;
+        Ok(workflow_yaml(&workflow))
+    }
+
     /// The views of the task types for the Editor, as `/task-types` answers.
     pub fn task_types_json(&self) -> String {
         Json::Array(self.registry.iter().map(Manifest::view).collect()).to_string()
@@ -121,7 +182,7 @@ impl Simrun {
 
 #[wasm_bindgen]
 impl Simrun {
-    /// The builtin task types and the manifests of a JSON list.
+    /// The manifests of a JSON list and the builtin types they do not name.
     ///
     /// # Errors
     ///
@@ -159,6 +220,27 @@ impl Simrun {
         self.plan_json(request).map_err(|e| JsError::new(&e))
     }
 
+    /// The estimate of a workflow, see [`Simrun::estimate_json`].
+    ///
+    /// # Errors
+    ///
+    /// See [`Simrun::estimate_json`].
+    #[wasm_bindgen(js_name = estimate)]
+    pub fn estimate_js(&self, request: &str, context: &str) -> Result<String, JsError> {
+        self.estimate_json(request, context)
+            .map_err(|e| JsError::new(&e))
+    }
+
+    /// The compact YAML of a workflow, as `/workflows/yaml` answers.
+    ///
+    /// # Errors
+    ///
+    /// See [`Simrun::workflow_yaml_json`].
+    #[wasm_bindgen(js_name = workflowYaml)]
+    pub fn workflow_yaml_js(&self, body: &str) -> Result<String, JsError> {
+        self.workflow_yaml_json(body).map_err(|e| JsError::new(&e))
+    }
+
     /// The views of the task types, as `/task-types` answers.
     #[wasm_bindgen(js_name = taskTypes)]
     pub fn task_types(&self) -> String {
@@ -191,5 +273,55 @@ mod tests {
         assert_eq!(planned["plan"]["pods"], 1);
         let types: Json = serde_json::from_str(&simrun.task_types_json()).unwrap();
         assert_eq!(types[0]["name"], "command");
+        let text = simrun
+            .workflow_yaml_json(&json!({"name": "w", "tasks": []}).to_string())
+            .unwrap();
+        assert_eq!(text, "name: w\ntasks: []\n");
+        assert!(simrun.workflow_yaml_json(r#"{"name": "w"}"#).is_err());
+    }
+
+    #[test]
+    fn the_manifests_of_a_service_replace_the_builtin_ones() {
+        let builtin = Registry::builtin();
+        let mut squares = serde_json::to_value(builtin.get("demo.squares").unwrap()).unwrap();
+        squares["description"] = json!("the service's");
+        let simrun = Simrun::with_manifests(&json!([squares]).to_string()).unwrap();
+        let types: Json = serde_json::from_str(&simrun.task_types_json()).unwrap();
+        assert_eq!(types[0]["name"], "command");
+        assert_eq!(types[1]["description"], "the service's");
+        assert!(Simrun::with_manifests(&json!([squares, squares]).to_string()).is_err());
+    }
+
+    #[test]
+    fn estimates_or_names_the_refusal() {
+        let simrun = Simrun::with_manifests("[]").unwrap();
+        let context = json!({
+            "priority": "standard",
+            "nodes": [{"name": "a", "cores": 8, "memory_gb": 31.0, "gpus": 0, "reserved_by": null, "allocatable_cores": 8.0, "allocatable_memory_gb": 31.0}],
+            "pod_start_s": 10.0,
+            "extra_workers": true,
+            "model": "",
+            "observations": [],
+        });
+        let workflow = json!({"name": "w", "tasks": [{"id": "s", "type": "demo.squares", "settings": {"n": 4}}]});
+        let answer: Json = serde_json::from_str(
+            &simrun
+                .estimate_json(
+                    &json!({"workflow": workflow}).to_string(),
+                    &context.to_string(),
+                )
+                .unwrap(),
+        )
+        .unwrap();
+        assert_eq!(answer["estimate"]["s"]["plan"]["units"], 4);
+        let reserved = json!({"workflow": workflow, "reserve": "b"});
+        let answer: Json = serde_json::from_str(
+            &simrun
+                .estimate_json(&reserved.to_string(), &context.to_string())
+                .unwrap(),
+        )
+        .unwrap();
+        assert_eq!(answer["refused"]["status"], 422);
+        assert_eq!(answer["refused"]["detail"], "unknown node 'b' to reserve");
     }
 }

@@ -97,11 +97,14 @@ jobs:
         "$RUNNER_TEMP/plain/bin/simrun" submit --help
 
   frontend:
-    # the web app in frontend/: the versions of package-lock.json, the types,
+    # the web app in frontend/: the versions of package-lock.json, the
+    # WebAssembly module of simrun-wasm (`npm run wasm`: cargo, then the
+    # wasm-bindgen of Cargo.lock; the cache of its build is saved from develop
+    # only) with the goldens of the parity tests through it in node, the types,
     # the tests and the build the service serves at /ui/
     if: ${{ !startsWith(github.ref, 'refs/tags/') }}
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
     defaults:
       run:
         working-directory: frontend
@@ -109,6 +112,8 @@ jobs:
     - uses: actions/checkout@v7
       with:
         persist-credentials: false
+    - name: Set up the build of the WebAssembly module
+      uses: ./.github/actions/wasm
     - name: Set up node
       uses: actions/setup-node@v7
       with:
@@ -117,6 +122,10 @@ jobs:
         cache-dependency-path: frontend/package-lock.json
     - name: Install the dependencies
       run: npm ci
+    - name: Build the WebAssembly module
+      run: npm run wasm
+    - name: The goldens of the parity tests in the module
+      run: node ../crates/simrun-wasm/tests/parity.mjs src/wasm/pkg
     - name: Check the types
       run: npm run typecheck
     - name: Test
@@ -157,49 +166,11 @@ jobs:
     - name: Test
       run: cargo test --workspace --locked
 
-  wasm:
-    # simrun-core in the browser: the module of the web app built for
-    # wasm32-unknown-unknown, its bindings (wasm-bindgen, the version of
-    # Cargo.lock) and the goldens of the parity tests through them in node
-    if: ${{ !startsWith(github.ref, 'refs/tags/') }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    steps:
-    - uses: actions/checkout@v7
-      with:
-        persist-credentials: false
-    - name: Install the toolchain of rust-toolchain.toml
-      run: rustup show active-toolchain || rustup toolchain install
-    - uses: Swatinem/rust-cache@v2
-      with:
-        shared-key: wasm
-        save-if: ${{ github.ref == 'refs/heads/develop' }}
-    - name: Install wasm-bindgen, the version of Cargo.lock
-      run: |
-        version=$(cargo metadata --format-version 1 --locked | jq -r '.packages[] | select(.name == "wasm-bindgen") | .version')
-        echo "wasm-bindgen $version"
-        curl -sSfL "https://github.com/wasm-bindgen/wasm-bindgen/releases/download/$version/wasm-bindgen-$version-x86_64-unknown-linux-musl.tar.gz" \
-          | tar -xz -C "$RUNNER_TEMP"
-        echo "$RUNNER_TEMP/wasm-bindgen-$version-x86_64-unknown-linux-musl" >> "$GITHUB_PATH"
-    - name: Set up node
-      uses: actions/setup-node@v7
-      with:
-        node-version: 24
-    - name: Build the module
-      run: cargo build --locked --target wasm32-unknown-unknown --profile wasm -p simrun-wasm
-    - name: Bindings for node and for the browser
-      run: |
-        wasm-bindgen --target nodejs --out-dir target/simrun-wasm/node target/wasm32-unknown-unknown/wasm/simrun_wasm.wasm
-        wasm-bindgen --target web --out-dir target/simrun-wasm/web target/wasm32-unknown-unknown/wasm/simrun_wasm.wasm
-        ls -l target/simrun-wasm/web
-    - name: The goldens of the parity tests in the module
-      run: node crates/simrun-wasm/tests/parity.mjs target/simrun-wasm/node
-
   tests:
     # the one check the branch protection requires; the names of the matrix
     # jobs change with the matrix, this name does not, see .github/rulesets/
     name: tests
-    needs: [test, install, frontend, rust, wasm]
+    needs: [test, install, frontend, rust]
     if: ${{ always() && !startsWith(github.ref, 'refs/tags/') }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -210,11 +181,10 @@ jobs:
         INSTALL: ${{ needs.install.result }}
         FRONTEND: ${{ needs.frontend.result }}
         RUST: ${{ needs.rust.result }}
-        WASM: ${{ needs.wasm.result }}
       run: |
-        echo "test matrix: $RESULT, plain install: $INSTALL, web app: $FRONTEND, rust: $RUST, wasm: $WASM"
+        echo "test matrix: $RESULT, plain install: $INSTALL, web app and module: $FRONTEND, rust: $RUST"
         test "$RESULT" = "success" && test "$INSTALL" = "success" && test "$FRONTEND" = "success" \
-          && test "$RUST" = "success" && test "$WASM" = "success"
+          && test "$RUST" = "success"
 
   cluster:
     # the tests on a k3d cluster with Kueue, Argo Workflows and BuildKit, on a
@@ -306,6 +276,10 @@ jobs:
           echo "::error::the tag $GITHUB_REF_NAME is not the version $version of src/simrun/__init__.py"
           exit 1
         fi
+    - name: Set up the build of the WebAssembly module of the web app
+      uses: ./.github/actions/wasm
+      with:
+        cache: "false"
     - name: Set up node
       uses: actions/setup-node@v7
       with:

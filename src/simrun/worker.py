@@ -777,11 +777,10 @@ def run_worker(
     work_started = time.time()
     if not task_type.splittable:
         raise ValueError(f"task type {task_type.name!r} is not splittable")
-    assert task_type.count_units is not None
     if stop is None:
         stop = threading.Event()
     with _stop_on_sigterm(stop):
-        n_units = resolve(task_type.count_units)(settings)
+        n_units = task_type.units(settings)
         ledger = Ledger.create(paths.task_dir / UNITS_DIR, n_units)
         released = ledger.release_all(worker)
         if released:
@@ -856,9 +855,9 @@ def run_merge(task_type: TaskType, settings: BaseModel, paths: TaskPaths) -> Non
         ValueError: The task type is not splittable.
         RuntimeError: Units are not done; the message names them.
     """
-    if task_type.count_units is None or task_type.merge is None:
+    if not task_type.splittable or task_type.merge is None:
         raise ValueError(f"task type {task_type.name!r} is not splittable")
-    n_units = resolve(task_type.count_units)(settings)
+    n_units = task_type.units(settings)
     root = paths.task_dir / UNITS_DIR
     missing = Ledger(root, n_units).missing() if root.exists() else list(range(n_units))
     if missing:

@@ -19,6 +19,8 @@ const props = defineProps<{
   task: TaskSpec;
   type: TaskTypeView | null;
   estimate: TaskEstimate | null;
+  /** What the panel says without an estimate, a refusal of the estimate in amber. */
+  noEstimate?: { text: string; refused: boolean };
   errors: string[];
 }>();
 const emit = defineEmits<{
@@ -131,7 +133,7 @@ function remove(): void {
         <p v-if="!type" class="text-xs text-amber-700">This task type is not installed on the service.</p>
         <label class="block">
           <span class="mb-1 block text-xs text-gray-600">Id</span>
-          <input v-model="idText" data-task-id :class="INPUT" class="font-mono" @change="rename" @keydown.enter="rename" />
+          <input v-model="idText" data-task-id name="task-id" :class="INPUT" class="font-mono" @change="rename" @keydown.enter="rename" />
           <span v-if="idProblem" class="mt-0.5 block text-[11px] text-red-700">{{ idProblem }}</span>
         </label>
         <ul v-if="split.other.length" data-task-errors class="space-y-1 rounded-md bg-red-50 px-3 py-2 text-xs text-red-800 ring-1 ring-red-200">
@@ -156,7 +158,7 @@ function remove(): void {
             <span v-else class="text-xs text-gray-400">not connected</span>
           </div>
           <label v-if="task.inputs?.[port] && !command" class="mt-1.5 flex items-center gap-2 text-xs text-gray-600">
-            <input type="checkbox" :data-stage="port" :checked="task.stage?.includes(port) ?? false" @change="(e) => stage(port, (e.target as HTMLInputElement).checked)" />
+            <input type="checkbox" :name="`stage-${port}`" :data-stage="port" :checked="task.stage?.includes(port) ?? false" @change="(e) => stage(port, (e.target as HTMLInputElement).checked)" />
             Stage a copy in the scratch of the pod
           </label>
         </div>
@@ -176,18 +178,19 @@ function remove(): void {
           </div>
           <div v-if="estimate.plan.units !== null" class="mt-1.5 text-[11px] text-gray-500">{{ estimate.plan.units }} units</div>
         </div>
-        <p v-else class="text-xs text-gray-400">No estimate while the workflow is not valid.</p>
+        <p v-else data-no-estimate class="text-xs" :class="noEstimate?.refused ? 'text-amber-700' : 'text-gray-400'">{{ noEstimate?.text ?? "No estimate while the workflow is not valid." }}</p>
         <p v-if="command" data-command-resources class="text-xs text-gray-500">A command gets the cores, memory, scratch and GPUs of its settings.</p>
         <div v-else class="grid grid-cols-2 gap-3">
           <label class="block">
             <span class="mb-1 block text-xs text-gray-600">Workers</span>
-            <input data-workers type="number" min="1" step="1" placeholder="auto" :class="INPUT" :value="task.resources?.workers ?? ''" @input="(e) => override('workers', (e.target as HTMLInputElement).value)" />
+            <input data-workers name="workers" type="number" min="1" step="1" placeholder="auto" :class="INPUT" :value="task.resources?.workers ?? ''" @input="(e) => override('workers', (e.target as HTMLInputElement).value)" />
             <span v-if="problems.workers" data-workers-problem class="mt-0.5 block text-[11px] text-red-700">{{ problems.workers }}</span>
           </label>
           <label class="block">
             <span class="mb-1 block text-xs text-gray-600">Memory per worker (GB)</span>
             <input
               data-memory
+              name="memory_per_worker_gb"
               type="number"
               min="0"
               step="any"
@@ -200,7 +203,7 @@ function remove(): void {
           </label>
           <label class="block">
             <span class="mb-1 block text-xs text-gray-600">Split</span>
-            <select data-split :class="INPUT" :value="task.split ?? ''" @change="(e) => setSplit((e.target as HTMLSelectElement).value)">
+            <select data-split name="task-split" :class="INPUT" :value="task.split ?? ''" @change="(e) => setSplit((e.target as HTMLSelectElement).value)">
               <option value="">inherit</option>
               <option value="fastest">fastest</option>
               <option value="single-server">single server</option>

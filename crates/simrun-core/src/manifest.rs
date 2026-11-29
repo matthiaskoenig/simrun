@@ -180,9 +180,10 @@ pub enum Implementation {
         /// Completes the settings before a submission.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         plan: Option<String>,
-        /// Counts the units.
+        /// Counts the units: a `module:function` reference, or the setting
+        /// which is the number of units (`units_setting` of the python type).
         #[serde(default, skip_serializing_if = "Option::is_none")]
-        count_units: Option<String>,
+        count_units: Option<CountUnits>,
         /// Prepares a process.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         setup: Option<String>,
@@ -334,7 +335,14 @@ impl Manifest {
     ) -> Result<Self, ManifestError> {
         let mut json: Json = match format {
             Format::Json => serde_json::from_str(text).map_err(|e| ManifestError(e.to_string()))?,
+            #[cfg(feature = "toml")]
             Format::Toml => toml::from_str(text).map_err(|e| ManifestError(e.to_string()))?,
+            #[cfg(not(feature = "toml"))]
+            Format::Toml => {
+                return Err(ManifestError(
+                    "a TOML manifest needs the feature toml of simrun-core".to_owned(),
+                ));
+            }
         };
         if let Some(Json::String(file)) = json.get("settings") {
             let schema = read(file).map_err(|e| ManifestError(format!("settings {file}: {e}")))?;
@@ -577,6 +585,7 @@ mod tests {
         );
     }
 
+    #[cfg(feature = "toml")]
     #[test]
     fn toml_names_the_file_of_the_settings() {
         let text = r#"

@@ -16,7 +16,12 @@ saphyr-parser.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true
-toml.workspace = true
+toml = { workspace = true, optional = true }
+
+[features]
+# TOML manifests; the module of the web app reads the JSON of the service only
+default = ["toml"]
+toml = ["dep:toml"]
 
 [lints]
 workspace = true

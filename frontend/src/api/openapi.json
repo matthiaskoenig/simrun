@@ -351,6 +351,64 @@
         "title": "EditState",
         "type": "object"
       },
+      "EstimateContext": {
+        "description": "What `/estimate` plans with besides the workflow, for the planner of the web app.\n\nThe web app estimates a workflow in the browser (`simrun-core` in WebAssembly)\nwith the manifests of `/task-types/manifests` and this context, with the\nanswers of `/estimate`; the service stays the authority at a submission.\n\nAttributes:\n    priority: The priority of the caller.\n    nodes: The nodes of the cluster with their reservations.\n    pod_start_s: The seconds a pod takes to start, see `ClusterConfig`.\n    extra_workers: Whether the backend runs extra workers of a split task;\n        without, every task is planned on one server.\n    model: The name of the model, the first source, empty without.\n    observations: The learned resources of every key of the model.",
+        "properties": {
+          "extra_workers": {
+            "title": "Extra Workers",
+            "type": "boolean"
+          },
+          "model": {
+            "title": "Model",
+            "type": "string"
+          },
+          "nodes": {
+            "items": {
+              "$ref": "#/components/schemas/NodeView"
+            },
+            "title": "Nodes",
+            "type": "array"
+          },
+          "observations": {
+            "items": {
+              "$ref": "#/components/schemas/KeyObservations"
+            },
+            "title": "Observations",
+            "type": "array"
+          },
+          "pod_start_s": {
+            "title": "Pod Start S",
+            "type": "number"
+          },
+          "priority": {
+            "$ref": "#/components/schemas/Priority"
+          }
+        },
+        "required": [
+          "priority",
+          "nodes",
+          "pod_start_s",
+          "extra_workers",
+          "model",
+          "observations"
+        ],
+        "title": "EstimateContext",
+        "type": "object"
+      },
+      "EstimateContextRequest": {
+        "description": "The sources an estimate in the browser is made for.\n\nAttributes:\n    sources: The snapshots of the sources, the model first, as a submission\n        of the workflow names them.",
+        "properties": {
+          "sources": {
+            "items": {
+              "$ref": "#/components/schemas/SourceProvenance"
+            },
+            "title": "Sources",
+            "type": "array"
+          }
+        },
+        "title": "EstimateContextRequest",
+        "type": "object"
+      },
       "HTTPValidationError": {
         "properties": {
           "detail": {
@@ -421,6 +479,33 @@
         "title": "Identity",
         "type": "object"
       },
+      "KeyObservations": {
+        "description": "The observations of a key of the model of an estimate.\n\nAttributes:\n    task_type: The task type of the key.\n    variant: The variant of the key, see `simrun.resources.resource_key`.\n    observations: The last `simrun.resources.WINDOW` observations, oldest first.",
+        "properties": {
+          "observations": {
+            "items": {
+              "$ref": "#/components/schemas/Observation"
+            },
+            "title": "Observations",
+            "type": "array"
+          },
+          "task_type": {
+            "title": "Task Type",
+            "type": "string"
+          },
+          "variant": {
+            "title": "Variant",
+            "type": "string"
+          }
+        },
+        "required": [
+          "task_type",
+          "variant",
+          "observations"
+        ],
+        "title": "KeyObservations",
+        "type": "object"
+      },
       "LedgerCounts": {
         "description": "The number of units per state.",
         "properties": {
@@ -448,6 +533,100 @@
           "total"
         ],
         "title": "LedgerCounts",
+        "type": "object"
+      },
+      "NodeView": {
+        "description": "A node as the planner plans with it, see `simrun.planner.Node`.",
+        "properties": {
+          "allocatable_cores": {
+            "title": "Allocatable Cores",
+            "type": "number"
+          },
+          "allocatable_memory_gb": {
+            "title": "Allocatable Memory Gb",
+            "type": "number"
+          },
+          "cores": {
+            "title": "Cores",
+            "type": "integer"
+          },
+          "gpus": {
+            "title": "Gpus",
+            "type": "integer"
+          },
+          "memory_gb": {
+            "title": "Memory Gb",
+            "type": "number"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "reserved_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reserved By"
+          }
+        },
+        "required": [
+          "name",
+          "cores",
+          "memory_gb",
+          "gpus",
+          "reserved_by",
+          "allocatable_cores",
+          "allocatable_memory_gb"
+        ],
+        "title": "NodeView",
+        "type": "object"
+      },
+      "Observation": {
+        "description": "An observation of a key, a row of the store.\n\nAttributes:\n    per_worker_gb: The memory per worker process in GiB, the limit of a worker\n        killed for memory; None when not measured.\n    seconds_per_unit: The seconds of a unit in one process, None without units.\n    oom: Whether the worker was killed for memory.\n    run: The id of the run of the report, empty for a record of an earlier\n        version.",
+        "properties": {
+          "oom": {
+            "title": "Oom",
+            "type": "boolean"
+          },
+          "per_worker_gb": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Per Worker Gb"
+          },
+          "run": {
+            "title": "Run",
+            "type": "string"
+          },
+          "seconds_per_unit": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Seconds Per Unit"
+          }
+        },
+        "required": [
+          "per_worker_gb",
+          "seconds_per_unit",
+          "oom",
+          "run"
+        ],
+        "title": "Observation",
         "type": "object"
       },
       "OpenEdit": {
@@ -2568,6 +2747,49 @@
         "summary": "Estimate"
       }
     },
+    "/estimate/context": {
+      "post": {
+        "operationId": "estimate_context_estimate_context_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EstimateContextRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EstimateContext"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Estimate Context"
+      }
+    },
     "/events": {
       "get": {
         "operationId": "events_events_get",
@@ -3625,6 +3847,34 @@
           }
         ],
         "summary": "Task Types"
+      }
+    },
+    "/task-types/manifests": {
+      "get": {
+        "operationId": "task_type_manifests_task_types_manifests_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "additionalProperties": true,
+                    "type": "object"
+                  },
+                  "title": "Response Task Type Manifests Task Types Manifests Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Task Type Manifests"
       }
     },
     "/usage": {

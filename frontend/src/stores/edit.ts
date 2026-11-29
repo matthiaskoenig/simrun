@@ -5,16 +5,25 @@
  *
  * The draft is the browser's; the session brings the file on disk. A new hash
  * of the file replaces a clean draft and only flags a dirty one
- * (`changedOnDisk`). Every change validates (debounced) and, when valid,
- * estimates with the last snapshots of the sources.
+ * (`changedOnDisk`). Every change is validated at once in the browser by the
+ * core of simrun (`src/wasm/`, with the manifests of the task types of the
+ * service) and, when valid, estimated with the context of the service for the
+ * last snapshots of the sources (`/estimate/context`, asked again when it is
+ * older than `CONTEXT_MAX_AGE_MS`); the service validates again at a save and
+ * a run, and its answer replaces the one of the browser. When the core does not
+ * load, the service validates and estimates every change (debounced).
  */
 import { computed, getCurrentScope, onScopeDispose, ref, shallowRef, type ComputedRef, type Ref } from "vue";
 import { ApiError, api } from "../api/client";
-import type { EditSession, RunSummary, SourceProvenance, TaskEstimate, TaskTypeView, Workflow } from "../api/client";
+import type { EditSession, EstimateContext, RunSummary, SourceProvenance, TaskEstimate, TaskTypeView, ValidationResult, Workflow } from "../api/client";
 import { stream } from "../api/sse";
+import { createCore, type Core } from "../wasm/simrun";
 
-/** How long after the last change the draft is validated. */
+/** How long after the last change the service validates the draft, when the core of the browser is not loaded. */
 export const VALIDATE_DEBOUNCE_MS = 400;
+
+/** How long the context of the estimates (nodes, learned resources) is used before the service is asked again. */
+export const CONTEXT_MAX_AGE_MS = 30_000;
 
 /** How long the URL of a downloaded YAML stays valid after the click. */
 const REVOKE_AFTER_MS = 30_000;
@@ -40,7 +49,9 @@ export interface Edit {
   /** The errors per task, without the `task '<id>':` prefix. */
   taskErrors: ComputedRef<Record<string, string[]>>;
   estimate: Ref<Record<string, TaskEstimate>>;
-  /** What the service said of the draft: null while never validated or when the validation itself failed. */
+  /** Why a valid draft has no estimate (a task which fits no node, a reserved node, sources without snapshots), null otherwise. */
+  estimateError: Ref<string | null>;
+  /** Whether the draft is valid: null while never validated or when the validation itself failed. */
   valid: Ref<boolean | null>;
   /** Why the run could not be opened, null otherwise. */
   loadError: Ref<string | null>;
@@ -75,6 +86,7 @@ export function useEdit(): Edit {
   const changedOnDisk = ref(false);
   const messages = ref<string[]>([]);
   const estimate = shallowRef<Record<string, TaskEstimate>>({});
+  const estimateError = ref<string | null>(null);
   const valid = ref<boolean | null>(null);
   const loadError = ref<string | null>(null);
   const types = shallowRef<TaskTypeView[]>([]);
@@ -88,6 +100,16 @@ export function useEdit(): Edit {
   let generation = 0;
   // a later open makes the answer of an earlier openRun stale
   let opening = 0;
+  // the core of the browser; null while it loads, and when it failed (`coreFailed`)
+  let core: Core | null = null;
+  let coreFailed = false;
+  // the context of the estimates, for the sources of `contextKey`, asked at `contextAt`;
+  // `contextProblem` is why the service refused it
+  let context: EstimateContext | null = null;
+  let contextKey: string | null = null;
+  let contextAt = 0;
+  let contextProblem: string | null = null;
+  let contextLoading: string | null = null;
 
   const dirty = computed(() => isDirty.value);
   const connected = computed(() => session.value?.connected ?? false);
@@ -103,42 +125,141 @@ export function useEdit(): Edit {
 
   const sources = (): SourceProvenance[] => session.value?.sources ?? runSources.value;
 
-  async function validate(): Promise<void> {
+  const message = (error: unknown): string => (error instanceof Error ? error.message : String(error));
+
+  function showValidation(result: ValidationResult): void {
+    messages.value = result.errors;
+    valid.value = result.ok;
+    if (!result.ok) {
+      estimate.value = {};
+      estimateError.value = null;
+    }
+  }
+
+  /** The service validates and estimates the draft, when the core of the browser is not loaded. */
+  async function validateRemote(): Promise<void> {
     const workflow = draft.value;
     if (workflow === null) return;
-    const mine = ++generation;
+    const mine = generation;
     try {
       const result = await api.validate(workflow);
       if (mine !== generation) return;
-      messages.value = result.errors;
-      valid.value = result.ok;
-      if (!result.ok) {
-        estimate.value = {};
-        return;
-      }
+      showValidation(result);
+      if (!result.ok) return;
     } catch (error) {
       if (mine !== generation) return;
       console.error("validate failed: %o", error);
-      messages.value = [`validation failed: ${error instanceof Error ? error.message : String(error)}`];
+      messages.value = [`validation failed: ${message(error)}`];
       valid.value = null;
       estimate.value = {};
+      estimateError.value = null;
       return;
     }
+    await estimateRemote(workflow, mine);
+  }
+
+  async function estimateRemote(workflow: Workflow, mine: number): Promise<void> {
     try {
       const planned = await api.estimate(workflow, sources());
-      if (mine === generation) estimate.value = planned;
+      if (mine !== generation) return;
+      estimate.value = planned;
+      estimateError.value = null;
     } catch (error) {
       if (mine !== generation) return;
       // an estimate which fails (no snapshots yet) leaves the draft valid
       console.error("estimate failed: %o", error);
       estimate.value = {};
+      estimateError.value = message(error);
     }
   }
 
+  /** The context of the estimates for the sources of `key`, from the service; estimates again once it is there. */
+  async function refreshContext(key: string): Promise<void> {
+    if (contextLoading === key) return;
+    contextLoading = key;
+    try {
+      const fresh = await api.estimateContext(sources());
+      if (contextLoading !== key) return;
+      context = fresh;
+      contextProblem = null;
+    } catch (error) {
+      if (contextLoading !== key) return;
+      console.error("the context of the estimate could not be loaded: %o", error);
+      context = null;
+      contextProblem = message(error);
+    }
+    contextKey = key;
+    contextAt = Date.now();
+    contextLoading = null;
+    if (core !== null && valid.value === true && draft.value !== null) estimateLocal(draft.value);
+  }
+
+  function estimateLocal(workflow: Workflow): void {
+    const key = JSON.stringify(sources());
+    if (contextKey !== key || Date.now() - contextAt >= CONTEXT_MAX_AGE_MS) void refreshContext(key);
+    // a context of other sources says nothing of these: the estimate waits for its context
+    if (contextKey !== key || core === null) return;
+    if (context === null) {
+      estimate.value = {};
+      estimateError.value = contextProblem;
+      return;
+    }
+    const answer = core.estimate({ workflow }, context);
+    if ("estimate" in answer) {
+      estimate.value = answer.estimate;
+      estimateError.value = null;
+    } else if ("refused" in answer) {
+      estimate.value = {};
+      estimateError.value = answer.refused.detail;
+    } else {
+      // a type counts its units with python: the service estimates, after the last change
+      const mine = generation;
+      timer = setTimeout(() => void estimateRemote(workflow, mine), VALIDATE_DEBOUNCE_MS);
+    }
+  }
+
+  function validateLocal(local: Core): void {
+    const workflow = draft.value;
+    if (workflow === null) return;
+    const result = local.validate(workflow);
+    showValidation(result);
+    if (result.ok) estimateLocal(workflow);
+  }
+
+  /** Validates the draft after a change: at once in the browser, else by the service after the debounce. */
   function schedule(): void {
     clearTimeout(timer);
     generation += 1;
-    timer = setTimeout(() => void validate(), VALIDATE_DEBOUNCE_MS);
+    if (core !== null) validateLocal(core);
+    else if (coreFailed) timer = setTimeout(() => void validateRemote(), VALIDATE_DEBOUNCE_MS);
+    // else the core is loading, and validates the draft once it is there
+  }
+
+  /** The service validates the draft at a save or a run; its answer replaces the one of the browser. */
+  async function authority(workflow: Workflow): Promise<ValidationResult> {
+    const result = await api.validate(workflow);
+    if (draft.value === workflow) {
+      if (core !== null && JSON.stringify(result) !== JSON.stringify(core.validate(workflow))) {
+        console.warn("the service and the browser validate the draft differently: %o", result);
+      }
+      showValidation(result);
+    }
+    return result;
+  }
+
+  function loadCore(): void {
+    api.taskTypeManifests().then(createCore).then(
+      (loaded) => {
+        core = loaded;
+        coreFailed = false;
+        schedule();
+      },
+      (error: unknown) => {
+        console.warn("the core of the browser did not load, the service validates the drafts: %o", error);
+        coreFailed = core === null;
+        if (core === null) schedule();
+      },
+    );
   }
 
   function take(from: EditSession): void {
@@ -180,6 +301,7 @@ export function useEdit(): Edit {
     messages.value = [];
     valid.value = null;
     estimate.value = {};
+    estimateError.value = null;
     runSources.value = [];
     loadError.value = null;
   }
@@ -193,6 +315,7 @@ export function useEdit(): Edit {
       sessionId = id;
     }
     loadTypes();
+    loadCore();
     stream(
       `/edits/${encodeURIComponent(id)}/events`,
       (event, data) => {
@@ -210,6 +333,7 @@ export function useEdit(): Edit {
     reset();
     const mine = ++opening;
     loadTypes();
+    loadCore();
     let record;
     try {
       record = await api.run(id);
@@ -242,6 +366,8 @@ export function useEdit(): Edit {
     const current = session.value;
     const workflow = draft.value;
     if (current === null || workflow === null) throw new Error("there is no session to save to");
+    // a draft with errors is saved as well; the service tells its errors meanwhile
+    authority(workflow).catch((error: unknown) => console.error("validate failed: %o", error));
     try {
       let target = base.value;
       if (force) {
@@ -273,6 +399,8 @@ export function useEdit(): Edit {
     const workflow = draft.value;
     if (workflow === null) throw new Error("there is no workflow to run");
     const chosen = options.group === undefined ? group.value : options.group;
+    const checked = await authority(workflow);
+    if (!checked.ok) throw new Error(`the workflow is not valid: ${checked.errors.join("; ")}`);
     const current = session.value;
     if (current?.connected) return api.runEdit(current.id, workflow, chosen);
     return api.submit(workflow, sources(), chosen);
@@ -281,7 +409,7 @@ export function useEdit(): Edit {
   async function download(): Promise<void> {
     const workflow = draft.value;
     if (workflow === null) throw new Error("there is no workflow to download");
-    const text = await api.workflowYaml(workflow);
+    const text = core !== null ? core.workflowYaml(workflow) : await api.workflowYaml(workflow);
     const url = URL.createObjectURL(new Blob([text], { type: "application/yaml" }));
     const link = document.createElement("a");
     link.href = url;
@@ -293,5 +421,5 @@ export function useEdit(): Edit {
 
   if (getCurrentScope()) onScopeDispose(() => clearTimeout(timer));
 
-  return { session, draft, base, group, loaded, dirty, connected, changedOnDisk, errors, taskErrors, estimate, valid, loadError, types, runSources, openSession, openRun, change, reload, save, run, download };
+  return { session, draft, base, group, loaded, dirty, connected, changedOnDisk, errors, taskErrors, estimate, estimateError, valid, loadError, types, runSources, openSession, openRun, change, reload, save, run, download };
 }
