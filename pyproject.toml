@@ -116,6 +116,8 @@ artifacts = ["src/simrun/web/**"]
 [tool.hatch.build.targets.sdist]
 # the built web app, so a wheel built from the sdist has it too
 artifacts = ["src/simrun/web/**"]
+# the Rust workspace is no part of the python package (yet), see docs/development.md
+exclude = ["/crates", "/Cargo.toml", "/Cargo.lock", "/rust-toolchain.toml"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

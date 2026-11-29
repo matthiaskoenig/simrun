@@ -38,6 +38,7 @@ nav = [
       { "cli" = "api/cli.md" },
       { "local" = "api/local.md" },
       { "mcp" = "api/mcp.md" },
+      { "manifest" = "api/manifest.md" },
       { "planner" = "api/planner.md" },
       { "resources" = "api/resources.md" },
       { "ledger" = "api/ledger.md" },

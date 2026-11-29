@@ -19,12 +19,12 @@ A pull request can only be merged once the four required checks are green:
 
 | check | workflow | content |
 | --- | --- | --- |
-| `tests` | `ci-cd.yml` | the unit tests on python 3.14 and 3.15 on Linux and the plain install |
+| `tests` | `ci-cd.yml` | the unit tests on python 3.14 and 3.15 on Linux, the plain install, the web app and the Rust workspace |
 | `ruff` | `lint.yml` | `ruff check` and `ruff format --check`, with the ruff of `uv.lock` |
 | `ty` | `lint.yml` | `ty check` |
 | `docs` | `docs.yml` | the strict zensical build including the API reference and the agent files |
 
-`tests` aggregates the test matrix and the job `plain install` into a single job, so the name of the required check stays the same when the matrix changes. `plain install` installs the package without extras, as `pip install simrun` does, imports every module and runs `simrun --help`: the test matrix has the extras of `dev`, which would hide a dependency the package needs and does not declare. It is the one job which does not use the lock, see [Dependencies](#dependencies).
+`tests` aggregates the test matrix, the job `plain install`, the job `frontend` and the jobs `rust` and `wasm` of the [Rust workspace](#rust-workspace) into a single job, so the name of the required check stays the same when the matrix changes. `plain install` installs the package without extras, as `pip install simrun` does, imports every module and runs `simrun --help`: the test matrix has the extras of `dev`, which would hide a dependency the package needs and does not declare. It is the one job which does not use the lock, see [Dependencies](#dependencies).
 
 The tests on the k3d cluster, the job `cluster` (`cluster.yml`), take about half an hour and are no required check. They run on every push to `develop`, on a release, which waits for them, and when `CI-CD` is started by hand (`workflow_dispatch`). A pull request which changes what runs on the cluster gets the label `cluster`: the tests run once the label is added and with every push after it.
 
@@ -103,6 +103,41 @@ tox run-parallel      # every supported python, before a pull request is opened
 ```
 
 This needs the interpreters, which uv installs with `uv python install 3.14 3.15`. To run the tests directly against the development environment use `pytest`; the tests run in parallel, `-n auto` in the `addopts` of `pyproject.toml` gives pytest-xdist one worker per core, `-n 0` runs everything in one process, which the debugger needs. The tests on the k3d cluster are described in [Testing](testing.md#tests-on-a-k3d-cluster).
+
+## Rust workspace { #rust-workspace }
+
+simrun moves from python to Rust and WebAssembly command by command, see the design `docs/superpowers/specs/2026-11-29-rust-wasm-design.md` and its plan `docs/superpowers/plans/2026-11-29-rust-wasm.md`. The python implementation stays the one which runs until a Rust command replaces it. The workspace is `Cargo.toml` at the root of the repository with the crates in `crates/`, on the toolchain of `rust-toolchain.toml` (rustup installs it with the targets `wasm32-unknown-unknown`):
+
+| crate | content |
+| --- | --- |
+| `simrun-core` | the model of a workflow and its validation (`simrun.workflow`, `validate_workflow` of the service), YAML read as `yaml.safe_load` reads it, the validation of settings against the JSON Schema of a task type with the semantics and the messages of pydantic, the manifests of the task types (`simrun.task-type/1`) and the planner (`simrun.planner`) |
+| `simrun-wasm` | `simrun-core` in the browser for the web app: `wasm32-unknown-unknown` with `wasm-bindgen`, the class `Simrun` with `validate`, `validateYaml`, `plan` and `taskTypes`, JSON text in and out |
+
+```bash
+cargo fmt --all                                         # format
+cargo clippy --workspace --all-targets -- -D warnings   # lints, pedantic (workspace.lints of Cargo.toml)
+cargo test --workspace                                  # the unit tests and the parity tests
+
+# the module of the web app and its parity tests in node (wasm-bindgen-cli of the version of Cargo.lock)
+cargo build --target wasm32-unknown-unknown --profile wasm -p simrun-wasm
+wasm-bindgen --target nodejs --out-dir target/simrun-wasm/node target/wasm32-unknown-unknown/wasm/simrun_wasm.wasm
+node crates/simrun-wasm/tests/parity.mjs target/simrun-wasm/node
+```
+
+Heavy builds are capped in memory on a workstation, e.g. `systemd-run --user --scope -q -p MemoryMax=24G -p MemorySwapMax=0 -- cargo test --workspace`.
+
+**Parity with the python implementation.** The Rust core gives the same refusals with the same messages and the same plans as the python implementation. `scripts/rust_parity.py` runs the python implementation on a corpus and writes its answers, the goldens, into `crates/simrun-core/tests/data/parity/`: the YAML of the examples, of the smoke workflows and of the documentation and YAML edge cases (`yaml.json`), the cases of `tests/test_workflow.py` and every field of a workflow changed to a palette of values (`workflows-*.json`, the answer of `/validate` and of `load_workflow`), every setting of every task type changed to the palette (`settings/<type>.json`, the errors and the dump of the settings model), the cases of `tests/test_planner.py` and a seeded sweep of random plans (`planner.json`) and the views of `/task-types` (`views-*.json`). It also writes the files the core embeds, the JSON Schema of a workflow (`crates/simrun-core/schemas/workflow.schema.json`) and the manifests of the built-in types (`crates/simrun-core/manifests/`). `cargo test` (`crates/simrun-core/tests/parity.rs`) and the node test of the module compare the Rust implementation with the goldens; `tests/test_rust_parity.py` fails when a golden is out of date, so a change of the python implementation which changes an answer needs the goldens written again:
+
+```bash
+uv run python scripts/rust_parity.py            # write the goldens
+uv run python scripts/rust_parity.py --check    # compare, exit 1 on a difference
+```
+
+The goldens of the task types of sbmlsim and their manifests (`crates/simrun-core/tests/data/manifests/sbmlsim/`, the manifests sbmlsim will ship) need sbmlsim installed, e.g. the environment of a checkout of sbmlsim with this checkout of simrun first on the path: `PYTHONPATH=src ../sbmlsim/.venv/bin/python scripts/rust_parity.py`. Without sbmlsim they are left as they are and not checked by `tests/test_rust_parity.py`; `cargo test` checks them always. What a validator of a pydantic model checks beyond its JSON Schema (`field_validator`, `model_validator`) is no part of a manifest and is left out of the goldens: a task type checks it in its `plan`.
+
+`python -m simrun.manifest` writes the manifests of the installed python task types (`simrun.manifest.manifest_of`), the bridge of the python plugins of today to the Rust implementation.
+
+In continuous integration the job `rust` runs the format check, the lints and the tests, the job `wasm` builds the module, its bindings and runs the node test; the cache of the builds (`Swatinem/rust-cache`) is saved from `develop` only.
 
 ## Linting and formatting
 

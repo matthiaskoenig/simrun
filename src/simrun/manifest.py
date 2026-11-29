@@ -1,0 +1,121 @@
+"""The manifests of the task types: a task type as data, `simrun.task-type/1`.
+
+A manifest declares what a `TaskType` declares, as JSON: the JSON Schema of its
+settings, its ports, its resource hint, its flags and its implementations. The
+Rust implementation of simrun (`crates/simrun-core`) reads task types as
+manifests; this module writes the manifest of a python task type, so that the
+task types of the python plugins of today are manifests as well
+(`python -m simrun.manifest`). A python task type has the implementation
+`python`, its functions as `module:function` references, and a type with a
+`command` the implementation `command` with that argv as its `run`.
+
+See `docs/superpowers/specs/2026-11-29-rust-wasm-design.md` for the format.
+"""
+
+import argparse
+import dataclasses
+import json
+import shlex
+import sys
+from pathlib import Path
+from typing import Any
+
+from simrun.plugins import TaskType, load_task_types
+from simrun.plugins_builtin import COMMAND
+
+FORMAT = "simrun.task-type/1"
+
+
+def manifest_of(task_type: TaskType) -> dict[str, Any]:
+    """The manifest of a task type.
+
+    Args:
+        task_type: The task type.
+
+    Returns:
+        The manifest as JSON data.
+    """
+    implementations: list[dict[str, Any]] = []
+    if task_type.command is not None:
+        implementations.append(
+            {"kind": "command", "run": shlex.split(task_type.command)}
+        )
+    refs = {
+        "plan": task_type.plan,
+        "count_units": task_type.count_units,
+        "setup": task_type.setup,
+        "unit": task_type.compute_unit,
+        "merge": task_type.merge,
+    }
+    if any(refs.values()):
+        implementations.append(
+            {"kind": "python"}
+            | {op: ref for op, ref in refs.items() if ref is not None}
+        )
+    return {
+        "format": FORMAT,
+        "name": task_type.name,
+        "description": task_type.description,
+        "settings": task_type.settings.model_json_schema(),
+        "inputs": list(task_type.inputs),
+        "outputs": list(task_type.outputs),
+        "hint": {
+            key: float(value) if key != "gpus" else int(value)
+            for key, value in dataclasses.asdict(task_type.hint).items()
+        },
+        "checkpoints": task_type.checkpoints,
+        "uses_cores": task_type.uses_cores,
+        "cost_setting": task_type.cost_setting,
+        "image": task_type.image,
+        # the type `command` names its image, its argv and its resources in its
+        # settings and runs without the harness
+        "pod": "settings" if task_type.name == COMMAND.name else "harness",
+        "splittable": task_type.splittable,
+        "implementations": implementations,
+    }
+
+
+def write_manifests(out: Path, types: dict[str, TaskType]) -> list[Path]:
+    """Write the manifest of every task type, `<out>/<name>.json`.
+
+    Args:
+        out: The directory.
+        types: The task types by name.
+
+    Returns:
+        The files written.
+    """
+    out.mkdir(parents=True, exist_ok=True)
+    files = []
+    for name in sorted(types):
+        path = out / f"{name}.json"
+        path.write_text(json.dumps(manifest_of(types[name]), indent=2) + "\n")
+        files.append(path)
+    return files
+
+
+def main(argv: list[str] | None = None) -> None:
+    """Write the manifests of the installed task types, or print them as JSON.
+
+    Args:
+        argv: The arguments, those of the command line without.
+    """
+    parser = argparse.ArgumentParser(
+        prog="python -m simrun.manifest",
+        description="The manifests of the installed task types (simrun.task-type/1)",
+    )
+    parser.add_argument(
+        "--out", type=Path, help="write <name>.json into this directory"
+    )
+    args = parser.parse_args(argv)
+    types = load_task_types()
+    if args.out is None:
+        manifests = [manifest_of(types[name]) for name in sorted(types)]
+        sys.stdout.write(json.dumps(manifests, indent=2) + "\n")
+    else:
+        for path in write_manifests(args.out, types):
+            sys.stdout.write(f"{path}\n")
+
+
+if __name__ == "__main__":
+    main()

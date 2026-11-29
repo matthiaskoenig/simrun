@@ -1,0 +1,66 @@
+{
+  "format": "simrun.task-type/1",
+  "name": "demo.squares",
+  "description": "Squares of numbers, split over servers",
+  "settings": {
+    "description": "Settings of the squares demo.\n\nAttributes:\n    n: Number of units.\n    sleep_s: Seconds each unit sleeps.\n    fail_at: Index of a unit which fails.\n    memory_mb: Megabytes each unit allocates.",
+    "properties": {
+      "n": {
+        "title": "Units",
+        "type": "integer"
+      },
+      "sleep_s": {
+        "default": 0.0,
+        "title": "Sleep per unit (s)",
+        "type": "number"
+      },
+      "fail_at": {
+        "anyOf": [
+          {
+            "type": "integer"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "title": "Fail at unit"
+      },
+      "memory_mb": {
+        "default": 0,
+        "title": "Memory per unit (MB)",
+        "type": "integer"
+      }
+    },
+    "required": [
+      "n"
+    ],
+    "title": "SquaresSettings",
+    "type": "object"
+  },
+  "inputs": [],
+  "outputs": [
+    "squares"
+  ],
+  "hint": {
+    "memory_base_gb": 0.5,
+    "memory_per_worker_gb": 0.5,
+    "scratch_gb": 0.0,
+    "gpus": 0
+  },
+  "checkpoints": false,
+  "uses_cores": false,
+  "cost_setting": "sleep_s",
+  "image": null,
+  "pod": "harness",
+  "splittable": true,
+  "implementations": [
+    {
+      "kind": "python",
+      "count_units": "simrun.demo:count_units",
+      "setup": "simrun.demo:setup",
+      "unit": "simrun.demo:compute_unit",
+      "merge": "simrun.demo:merge"
+    }
+  ]
+}
