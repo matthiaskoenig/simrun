@@ -1,4 +1,5 @@
 import dataclasses
+import fcntl
 import os
 import socket
 import subprocess
@@ -75,8 +76,15 @@ def _uv_cache_with_the_build_backends(
     )
     sync = ["uv", "sync", "-q", "--no-install-project", "--python", sys.executable]
     offline = {**os.environ, "UV_OFFLINE": "1"}
-    if subprocess.run(sync, cwd=project, env=offline, check=False).returncode != 0:
-        subprocess.run(sync, cwd=project, check=True)
+    # one worker of pytest-xdist fills a cold cache at a time: the workers of a
+    # fresh runner wrote the same entries at once and one failed with "Failed to
+    # write to the client cache ... No such file or directory"; the next workers
+    # find the cache warm and sync offline
+    lock = tmp_path_factory.getbasetemp().parent / "uv-cache.lock"
+    with lock.open("w") as handle:
+        fcntl.flock(handle, fcntl.LOCK_EX)
+        if subprocess.run(sync, cwd=project, env=offline, check=False).returncode != 0:
+            subprocess.run(sync, cwd=project, check=True)
 
 
 class ReportSettings(BaseModel):
