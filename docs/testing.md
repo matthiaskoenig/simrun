@@ -15,7 +15,7 @@ tox r -e py3.15                                # on one python in a fresh enviro
 tox run-parallel                               # on every supported python
 ```
 
-The tests of the service run the API with an in-memory backend (`simrun.testing.FakeBackend`) which the test advances, so the controller, the submissions and the index are tested without a cluster; the tests of the environments and the snapshots call `uv` and `git`, the tests of the CWL export run `cwltool`. Continuous integration runs them on python 3.14 and 3.15 on Linux.
+The tests of the service run the API with an in-memory backend (`simrun.testing.FakeBackend`) which the test advances, so the controller, the submissions and the index are tested without a cluster; the tests of the environments and the snapshots call `uv` and `git`, the tests of the CWL export run `cwltool` with both harnesses (the Rust one when its binaries are installed, the python one always). Continuous integration runs them on python 3.14 and 3.15 on Linux.
 
 ## Tests on a k3d cluster { #tests-on-a-k3d-cluster }
 

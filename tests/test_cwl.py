@@ -75,23 +75,47 @@ def test_cwl_validates(tmp_path: Path) -> None:
 
 
 BIN = worker.harness_bin()
-# the tools run `simrun-worker`, a binary of simrun-bin, which the environments of the
-# python tests of continuous integration leave out (the job `rust harness` has them)
-needs_binaries = pytest.mark.skipif(
-    BIN is None, reason="the Rust binaries are not installed: SIMRUN_HARNESS_BIN"
-)
+
+
+@pytest.fixture(params=["rust", "python"])
+def harness(request: pytest.FixtureRequest, tmp_path: Path) -> Path:
+    """The directory of the harness commands the tools run, both harnesses.
+
+    The tools run `simrun-worker` and `simrun-merge`: the binaries of simrun-bin,
+    which the environments of the python tests of continuous integration leave out
+    (the job `rust harness` has them), or the python harness through commands of
+    these names in a directory of the test.
+    """
+    if request.param == "rust":
+        if BIN is None:
+            pytest.skip("the Rust binaries are not installed: SIMRUN_HARNESS_BIN")
+        return BIN
+    directory = tmp_path / "python-harness"
+    directory.mkdir()
+    for command, function in (
+        ("simrun-worker", "main"),
+        ("simrun-merge", "merge_main"),
+    ):
+        script = directory / command
+        script.write_text(
+            "#!/bin/sh\n"
+            f"SIMRUN_HARNESS=python exec {sys.executable} -c "
+            f"'from simrun.worker import {function}; {function}()' \"$@\"\n"
+        )
+        script.chmod(0o755)
+    return directory
 
 
 def _cwltool(
-    tmp_path: Path, cwl: Path, store: Path, parallel: bool
+    tmp_path: Path, cwl: Path, store: Path, parallel: bool, harness: Path
 ) -> subprocess.CompletedProcess[str]:
     cwltool = Path(sys.executable).parent / "cwltool"
     command = [str(cwltool), "--no-container", "--outdir", str(tmp_path / "o")]
     if parallel:
         command.append("--parallel")
     command += [str(cwl), "--store", str(store), "--scratch", str(tmp_path / "s")]
-    # the commands of the tools, `simrun-worker` of the Rust binaries (`BIN`)
-    path = [str(BIN), str(Path(sys.executable).parent), os.environ["PATH"]]
+    # the commands of the tools, `simrun-worker` and `simrun-merge` of the harness
+    path = [str(harness), str(Path(sys.executable).parent), os.environ["PATH"]]
     env = {**os.environ, "PATH": ":".join(path)}
     return subprocess.run(
         command, capture_output=True, text=True, timeout=300, env=env, check=False
@@ -110,24 +134,22 @@ def _summary(store: Path) -> Path:
     return store / "runs" / RUN / "tasks" / "squares" / "out" / "summary.json"
 
 
-def _run(tmp_path: Path, pods: int, parallel: bool) -> bytes:
+def _run(tmp_path: Path, pods: int, parallel: bool, harness: Path) -> bytes:
     store = _store(tmp_path, f"store{pods}{parallel}", {"n": N})
     cwl = export_cwl(_record(), _plans(pods), TYPES, tmp_path / f"run{pods}.cwl")
-    done = _cwltool(tmp_path, cwl, store, parallel)
+    done = _cwltool(tmp_path, cwl, store, parallel, harness)
     assert done.returncode == 0, done.stderr[-3000:]
     return _summary(store).read_bytes()
 
 
-@needs_binaries
 @pytest.mark.parametrize("parallel", [False, True])
-def test_cwltool_runs_demo(tmp_path: Path, parallel: bool) -> None:
-    summary = json.loads(_run(tmp_path, 2, parallel))
+def test_cwltool_runs_demo(tmp_path: Path, parallel: bool, harness: Path) -> None:
+    summary = json.loads(_run(tmp_path, 2, parallel, harness))
     assert summary == {"sum": sum(i * i for i in range(N)), "n": N}
 
 
-@needs_binaries
-def test_same_result_as_unsplit(tmp_path: Path) -> None:
-    assert _run(tmp_path, 1, False) == _run(tmp_path, 4, True)
+def test_same_result_as_unsplit(tmp_path: Path, harness: Path) -> None:
+    assert _run(tmp_path, 1, False, harness) == _run(tmp_path, 4, True, harness)
 
 
 def _failing_extra(tmp_path: Path, codes: list[int]) -> Path:
@@ -139,28 +161,31 @@ def _failing_extra(tmp_path: Path, codes: list[int]) -> Path:
     return path
 
 
-@needs_binaries
 @pytest.mark.parametrize("code", [3, 4, 137, 143])
-def test_failing_extra_workers_do_not_fail_the_run(tmp_path: Path, code: int) -> None:
+def test_failing_extra_workers_do_not_fail_the_run(
+    tmp_path: Path, code: int, harness: Path
+) -> None:
     store = _store(tmp_path, "store", {"n": N})
-    done = _cwltool(tmp_path, _failing_extra(tmp_path, [code]), store, False)
+    done = _cwltool(tmp_path, _failing_extra(tmp_path, [code]), store, False, harness)
     assert done.returncode == 0, done.stderr[-3000:]
     assert json.loads(_summary(store).read_text())["n"] == N
 
 
-@needs_binaries
-def test_failing_extra_worker_with_another_code_fails_the_run(tmp_path: Path) -> None:
+def test_failing_extra_worker_with_another_code_fails_the_run(
+    tmp_path: Path, harness: Path
+) -> None:
     store = _store(tmp_path, "store", {"n": N})
-    done = _cwltool(tmp_path, _failing_extra(tmp_path, [1]), store, False)
+    done = _cwltool(tmp_path, _failing_extra(tmp_path, [1]), store, False, harness)
     assert done.returncode != 0
 
 
-@needs_binaries
 @pytest.mark.parametrize("parallel", [False, True])
-def test_unit_failure_fails_the_run_through_w0(tmp_path: Path, parallel: bool) -> None:
+def test_unit_failure_fails_the_run_through_w0(
+    tmp_path: Path, parallel: bool, harness: Path
+) -> None:
     store = _store(tmp_path, "store", {"n": N, "fail_at": 3})
     cwl = export_cwl(_record(), _plans(2), TYPES, tmp_path / "run.cwl")
-    done = _cwltool(tmp_path, cwl, store, parallel)
+    done = _cwltool(tmp_path, cwl, store, parallel, harness)
     assert done.returncode != 0
     assert not _summary(store).exists()
 
@@ -192,10 +217,9 @@ def _record_with_command() -> RunRecord:
     return record.model_copy(update={"workflow": workflow})
 
 
-@needs_binaries
 @pytest.mark.parametrize("parallel", [False, True])
 def test_unsplit_task_runs_after_the_merge_it_reads(
-    tmp_path: Path, parallel: bool
+    tmp_path: Path, parallel: bool, harness: Path
 ) -> None:
     record = _record_with_command()
     plans = {**_plans(3), "copy": TaskPlan("copy", 1, _shape(1), "b", "e", None)}
@@ -204,7 +228,7 @@ def test_unsplit_task_runs_after_the_merge_it_reads(
     cwl = export_cwl(record, plans, types, tmp_path / "run.cwl")
     document = yaml.safe_load(cwl.read_text())
     assert document["steps"]["copy"]["in"]["after"]["source"] == ["squares-merge/log"]
-    done = _cwltool(tmp_path, cwl, store, parallel)
+    done = _cwltool(tmp_path, cwl, store, parallel, harness)
     assert done.returncode == 0, done.stderr[-3000:]
     copy = store / "runs" / RUN / "tasks" / "copy" / "out" / "copy.json"
     assert json.loads(copy.read_text()) == {"sum": sum(i * i for i in range(N)), "n": N}
