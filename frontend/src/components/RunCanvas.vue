@@ -123,4 +123,3 @@ const minimapClass = (node: GraphNode): string => kindOf(String(node.data?.type 
     <slot />
   </div>
 </template>
-
