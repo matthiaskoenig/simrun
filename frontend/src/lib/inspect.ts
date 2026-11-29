@@ -14,7 +14,7 @@
  * first unit.
  */
 import type { RunRecord, TaskProgress, TaskSpec, TaskState, WorkerView } from "../api/client";
-import { MAX_INSTANCE_GB } from "../browser/protocol";
+import { MAX_INSTANCE_GB } from "simrun-core";
 import { formatCores, formatGb } from "./format";
 import { OVER_TASK_STATES } from "./workers";
 

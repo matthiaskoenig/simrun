@@ -3,8 +3,8 @@
  * goldens of the parity tests of the Rust workspace, which the python
  * implementation writes (`scripts/rust_parity.py`).
  */
-import type { EstimateContext, ValidationResult } from "../api/client";
-import { loadModuleSync } from "../wasm/simrun";
+import type { EstimateContext, ValidationResult } from "../src/types.js";
+import { loadModuleSync } from "../src/core.js";
 import { golden, moduleBytes } from "./files.mjs";
 
 /** Instantiates the module, so that the core needs no fetch. */

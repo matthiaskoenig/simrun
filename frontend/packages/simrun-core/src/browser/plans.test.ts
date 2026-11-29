@@ -1,8 +1,8 @@
 import { beforeAll, describe, expect, it, vi } from "vitest";
-import type { Workflow } from "../api/client";
-import { loadTheModule } from "../test/wasm";
-import { createCore, type Core } from "../wasm/simrun";
-import { PlanRefusal, planTasks, type PlanHost } from "./plans";
+import type { Workflow } from "../types.js";
+import { loadTheModule } from "../../test/wasm.js";
+import { createCore, type Core } from "../core.js";
+import { PlanRefusal, planTasks, type PlanHost } from "./plans.js";
 
 // the plans of a submission from the browser with the core of the page: which
 // tasks are planned, by which module, and the refusal of a plan of python

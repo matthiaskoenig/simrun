@@ -11,10 +11,10 @@
  * settings as written.
  */
 
-import type { Workflow } from "../api/client";
-import type { BrowserImplementation, Core } from "../wasm/simrun";
-import { MemFs } from "./memfs";
-import { UnitInstance } from "./unit";
+import type { Workflow } from "../types.js";
+import type { BrowserImplementation, Core } from "../core.js";
+import { MemFs } from "./memfs.js";
+import { UnitInstance } from "./unit.js";
 
 /** Where the modules of the plans come from: the services and the modules of the page, the ones of the service. */
 export interface PlanHost {

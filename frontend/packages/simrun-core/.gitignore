@@ -1,0 +1,7 @@
+# the build of the package (scripts/build.mjs) and of its WebAssembly modules (scripts/wasm.mjs)
+/dist/
+/src/pkg/
+# the license of the repository, copied by the build
+/LICENSE
+# a tarball of `npm pack`
+/*.tgz

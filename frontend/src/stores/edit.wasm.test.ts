@@ -2,7 +2,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite
 import { effectScope } from "vue";
 import type { EditSession, SourceProvenance, Workflow } from "../api/client";
 import { auth } from "../auth";
-import { estimateGolden, loadTheModule } from "../test/wasm";
+import { estimateGolden, loadTheModule } from "../../packages/simrun-core/test/wasm";
 import { CONTEXT_MAX_AGE_MS, VALIDATE_DEBOUNCE_MS, useEdit } from "./edit";
 
 // the Editor with the core of the browser: the module of `npm run wasm` and the

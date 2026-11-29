@@ -9,11 +9,11 @@
  * operation it writes what the module changed below `/out` and `/task` into
  * the store, before it answers.
  */
-import type { FromWorker, Port, StoreSpec, ToWorker } from "./protocol";
-import { MemFs } from "./memfs";
-import { OpfsStore, type Store, type StoredFile } from "./store";
-import { UnitBroken, UnitInstance } from "./unit";
-import { blockingSleep } from "./wasi";
+import type { FromWorker, Port, StoreSpec, ToWorker } from "./protocol.js";
+import { MemFs } from "./memfs.js";
+import { OpfsStore, type Store, type StoredFile } from "./store.js";
+import { UnitBroken, UnitInstance } from "./unit.js";
+import { blockingSleep } from "./wasi.js";
 
 // the files of a task directory which are not the module's: the harness's
 const NOT_TASK_FILES = /^(out|units|workers|logs|recorded)\/|^progress\.jsonl$/;

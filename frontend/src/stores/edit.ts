@@ -6,7 +6,7 @@
  * The draft is the browser's; the session brings the file on disk. A new hash
  * of the file replaces a clean draft and only flags a dirty one
  * (`changedOnDisk`). Every change is validated at once in the browser by the
- * core of simrun (`src/wasm/`, with the manifests of the task types of the
+ * core of simrun (the package simrun-core, with the manifests of the task types of the
  * service) and, when valid, estimated with the context of the service for the
  * last snapshots of the sources (`/estimate/context`, asked again when it is
  * older than `CONTEXT_MAX_AGE_MS`); the service validates again at a save and
@@ -17,8 +17,8 @@ import { computed, getCurrentScope, onScopeDispose, ref, shallowRef, type Comput
 import { ApiError, api } from "../api/client";
 import type { EditSession, EstimateContext, RunSummary, SourceProvenance, TaskEstimate, TaskTypeView, ValidationResult, Workflow } from "../api/client";
 import { stream } from "../api/sse";
-import { createCore, type Core } from "../wasm/simrun";
-import { planTasks } from "../browser/plans";
+import { createCore, type Core } from "simrun-core";
+import { planTasks } from "simrun-core/browser/plans";
 import { browserRuns, planHost } from "./browser";
 
 /** How long after the last change the service validates the draft, when the core of the browser is not loaded. */

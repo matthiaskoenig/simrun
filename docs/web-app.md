@@ -79,32 +79,49 @@ How a run in the browser works:
 
 - **Workers.** The units of a task run in web workers, one instance of its module per worker, as many workers as the plan of the core gives a node of the browser's cores (`navigator.hardwareConcurrency`) and a memory budget (16 GB, or the `navigator.deviceMemory` of a smaller device), the cores of the tasks which already run taken off. The page is the coordinator: it keeps the ledger of a split task, hands a worker a batch of units (as many as take about 50 ms by the units done so far, one before the first is done), counts the units, runs the merge in a worker once every unit is done, and runs the tasks whose inputs are done side by side. The module of a `wasm` implementation is fetched from the service (`GET /task-types/{name}/modules/{file}`), its `sha256` checked, compiled once and capped at the memory per worker of the plan; a module beyond it is tried once more with the memory of a retry, as a pod killed for its memory.
 - **Files.** A run is kept in the store of the browser, the origin private file system (OPFS) of the page's origin, with the layout and the files of the local service: `runs/<id>/run.json` and per task `settings.json`, `provenance.json`, `out/` with the outputs, `summary.json` and the marker of the merge, `units/size` and `units/done/<i>`, the report of the worker `workers/<task>-w0-0.json` (without a peak of the memory, see below), `logs/` and `progress.jsonl`. The outputs are those of the local service byte for byte. A unit's files are written before its mark in `units/done/`. A browser without OPFS (some private windows) keeps the runs in memory, until the page closes.
-- **Host services.** Every page provides `simrun.echo/1`; another script of the page registers more with `services.register("<name>/<version>", (requests) => answers)` of `frontend/src/browser/services.ts`, which a module asks with an `ask` of the ABI.
+- **Host services.** Every page provides `simrun.echo/1`; another script of the page registers more with `services.register("<name>/<version>", (requests) => answers)` of `simrun-core/browser/services` (the package simrun-core), which a module asks with an `ask` of the ABI.
 - **Sleeping.** The service serves the app cross-origin isolated (`Cross-Origin-Opener-Policy: same-origin`, `Cross-Origin-Embedder-Policy: require-corp`), so that a unit which sleeps blocks its worker with `Atomics.wait`; without isolation it waits busily.
 
 In the **Executions** the runs of this browser are listed with those of the service, newest first, marked **browser**, with a chip **Browser** of their own; a run of the browser which was uploaded is listed once. The canvas, the inspector, the outputs and the logs of a browser run come from the store of the browser, live while it runs. A browser run is described in the terms of the browser, not of pods and servers: its card names **this browser** and the number of its web workers, the inspector of a task lists the worker with its web workers and says what its plan gave it (the web workers on the cores of this browser, the memory a module may grow to, at most 4 GB, and the memory of a retry), and below the canvas the strip shows **This browser** instead of the servers: its cores (`navigator.hardwareConcurrency`) and the web workers of the tasks which run in the page, one core each, those of the selected run in blue. The memory of a web worker is **not measured**: the browser gives no peak of the memory of a worker (`performance.measureUserAgentSpecificMemory()` measures the page with all its workers at its next garbage collection, no peak of one task), so the report of the worker has no peak (`peak_memory_bytes` is null, as a report without a measurement of the service). Its run bar has **Stop**, **Download** (a zip of the directory of the run), **Upload** (once it ended: the run becomes a run of the service, `POST /runs/import`, with its outputs and logs, under the identity of the token), and **Remove** (from the store of the browser). A run whose page was closed while it ran is **interrupted**: **Resume** continues it in this page from the units it has done, **Stop** ends it as cancelled. Another tab of the app sees the runs of the browser as well, and follows their changes.
 
 ## Development
 
-The app is a Vite project in `frontend/` (Vue 3, TypeScript, Vue Flow, Tailwind CSS) with node 24 and the versions of `frontend/package-lock.json`. It bundles the WebAssembly module of `crates/simrun-wasm`, which `npm run wasm` builds with the Rust toolchain of `rust-toolchain.toml` and the `wasm-bindgen` of `Cargo.lock` (`cargo install wasm-bindgen-cli --version <version> --locked`), see [the Rust workspace](development.md#rust-workspace):
+The app is a Vite project in `frontend/` (Vue 3, TypeScript, Vue Flow, Tailwind CSS) with node 24 and the versions of `frontend/package-lock.json`. Its core and the browser backend are the npm package `simrun-core` of the workspace `frontend/packages/simrun-core` ([below](#the-package-simrun-core)), which the app uses from its sources. It bundles the WebAssembly module of `crates/simrun-wasm`, which `npm run wasm` builds with the Rust toolchain of `rust-toolchain.toml` and the `wasm-bindgen` of `Cargo.lock` (`cargo install wasm-bindgen-cli --version <version> --locked`), see [the Rust workspace](development.md#rust-workspace):
 
 ```bash
 cd frontend
 npm ci                 # the dependencies of the lock
-npm run wasm           # the module into src/wasm/pkg; dev, build, test and typecheck run it first
+npm run wasm           # the module into packages/simrun-core/src/pkg; dev, build, test and typecheck run it first
 npm run dev            # the dev server at http://localhost:5173/ui/, with reload on every change
-npm test               # the tests (Vitest, jsdom)
-npm run typecheck      # vue-tsc
+npm test               # the tests of the app and of the package (Vitest, jsdom)
+npm run typecheck      # vue-tsc of the app, tsc of the package
 npm run build          # into frontend/dist, which the service serves with `web: frontend/dist`
 ```
 
 The dev server proxies the API to the service of `SIMRUN_URL`, else `http://localhost:8000`, so it runs against the service of the [local test system](testing.md#a-local-test-system): start the service as described there, submit a run or start `simrun edit`, and open `http://localhost:5173/ui/` with the token `t-mk`. The service of the local test system also serves the built app at `http://localhost:8000/ui/` once `npm run build` made `frontend/dist`.
 
-The types of the API in `frontend/src/api/schema.d.ts` are generated from the OpenAPI document of the service. After a change of the API:
+The types of the API in `frontend/packages/simrun-core/src/schema.d.ts` are generated from the OpenAPI document of the service. After a change of the API:
 
 ```bash
 uv run python scripts/openapi.py   # frontend/src/api/openapi.json, which a test keeps equal to the API
-cd frontend && npm run types       # frontend/src/api/schema.d.ts
+cd frontend && npm run types       # frontend/packages/simrun-core/src/schema.d.ts
 ```
 
 `frontend/mockup/` is the approved mockup the app is built from, a single page with data in memory.
+
+## The package simrun-core { #the-package-simrun-core }
+
+The core of the Editor and the browser backend are the npm package [`simrun-core`](https://www.npmjs.com/package/simrun-core), released with simrun at its version, so that other web pages can validate, estimate and run workflows as the app does:
+
+- `simrun-core`: `createCore(manifests)` (the task types of `GET /task-types/manifests` of a service), whose `validate`, `validateYaml`, `estimate`, `workflowYaml`, `planText` and `browserTasks` answer as the service does; the module `simrun_wasm_bg.wasm` is loaded from beside the module (`loadModule`), or from bytes (`loadModuleSync`); the types of the API (`Workflow`, `RunRecord`, `ValidationResult`, ...).
+- `simrun-core/browser`: the browser backend, `BrowserBackend` with `OpfsStore` or `MemoryStore`, the host services `services`, `createUnitWorker` and the plans of the types which run in the page; each module also as `simrun-core/browser/<module>`, so a page loads the backend with its first run, as the app does.
+- `simrun-core/demo_squares.wasm`: the example unit module, the native entry `demo.squares`.
+
+```js
+import { createCore } from "simrun-core";
+
+const core = await createCore(manifests);
+core.validateYaml(text); // { ok: true, errors: [] }
+```
+
+A page which runs workflows is cross-origin isolated, so that a unit which sleeps blocks its worker, and serves the worker of the package from its own origin: a bundler emits it, unbundled the files of the package are served by the page. The README of the package (`frontend/packages/simrun-core/README.md`) has an example of the backend; [Development](development.md#the-package-simrun-core) describes the build, the check of its tarball and its release.

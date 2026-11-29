@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { untar, unzipNames } from "../test/archives.mjs";
-import { crc32, tar, zip } from "./archive";
+import { untar, unzipNames } from "../../test/archives.mjs";
+import { crc32, tar, zip } from "./archive.js";
 
 const encoder = new TextEncoder();
 const files = [

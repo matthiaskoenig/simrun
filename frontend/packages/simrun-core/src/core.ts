@@ -2,16 +2,23 @@
  * The core of simrun in the browser: the module of `crates/simrun-wasm`, the
  * code of the service compiled to WebAssembly, with the answers of the service.
  *
- * The Editor validates and estimates a draft with it on every change, without a
- * request: `validate` answers as `/validate`, `estimate` as `/estimate` with the
- * context of `/estimate/context`, `workflowYaml` as `/workflows/yaml`. The
- * module is built by `npm run wasm` into `./pkg` and loaded once, when the
- * Editor first needs it; the service stays the authority at a save and a run.
+ * The Editor of the web app validates and estimates a draft with it on every
+ * change, without a request: `validate` answers as `/validate`, `validateYaml`
+ * as `simrun validate` of a file, `estimate` as `/estimate` with the context of
+ * `/estimate/context`, `workflowYaml` as `/workflows/yaml`. The module is
+ * built by `npm run wasm` into `./pkg` (`simrun_wasm_bg.wasm` and the bindings
+ * of wasm-bindgen) and loaded once, from beside this module, when it is first
+ * needed; the service stays the authority at a save and a run.
  */
 import init, { errorDetail as coreErrorDetail, initSync, pythonJson as corePythonJson, Simrun, submissionBody as coreSubmissionBody } from "./pkg/simrun_wasm.js";
-import moduleUrl from "./pkg/simrun_wasm_bg.wasm?url";
-import type { EstimateContext, SourceProvenance, SplitMode, TaskEstimate, ValidationResult, Workflow } from "../api/client";
-import type { TaskPlans } from "../browser/plans";
+import type { TaskPlans } from "./browser/plans.js";
+import type { EstimateContext, SourceProvenance, SplitMode, TaskEstimate, ValidationResult, Workflow } from "./types.js";
+
+/** The module of the core, beside this module; a bundler (vite) emits it as an asset. */
+export const moduleUrl = new URL("./pkg/simrun_wasm_bg.wasm", import.meta.url);
+
+/** The example unit module, the native entry `demo.squares` of the browser backend, beside this module. */
+export const demoSquaresUrl = new URL("./pkg/demo_squares.wasm", import.meta.url);
 
 /** What the core answers to an estimate. */
 export type EstimateAnswer =
@@ -78,6 +85,8 @@ export interface BrowserRequest {
 /** The functions of the core on the task types of a service. */
 export interface Core {
   validate(workflow: Workflow): ValidationResult;
+  /** The validation of the YAML text of a workflow file, as `simrun validate` of the file; throws for a text which is no YAML. */
+  validateYaml(text: string): ValidationResult;
   estimate(request: EstimateRequest, context: EstimateContext): EstimateAnswer;
   /** The YAML of a workflow as a save writes it; throws for a body which is no workflow. */
   workflowYaml(workflow: Workflow): string;
@@ -114,9 +123,13 @@ export function submissionBody(workflow: Workflow, sources: SourceProvenance[], 
 // the core of the last manifests, by their text: an Editor opened again reuses it
 let last: { manifests: string; core: Core } | null = null;
 
-/** Loads the module once; a load which failed is tried again by the next call. */
-export function loadModule(): Promise<unknown> {
-  loading ??= init({ module_or_path: moduleUrl }).then((module: unknown) => {
+/**
+ * Loads the module once, from `moduleUrl` or from where `source` says (a URL,
+ * a response, its bytes or a compiled module); a load which failed is tried
+ * again by the next call.
+ */
+export function loadModule(source: URL | string | Response | BufferSource | WebAssembly.Module = moduleUrl): Promise<unknown> {
+  loading ??= init({ module_or_path: source }).then((module: unknown) => {
     loaded = true;
     return module;
   }, (error: unknown) => {
@@ -126,8 +139,8 @@ export function loadModule(): Promise<unknown> {
   return loading;
 }
 
-/** Instantiates the module of these bytes, as the tests do in node. */
-export function loadModuleSync(bytes: BufferSource): void {
+/** Instantiates the module of these bytes (or a compiled module) at once, as in node or a test. */
+export function loadModuleSync(bytes: BufferSource | WebAssembly.Module): void {
   initSync({ module: bytes });
   loaded = true;
   loading = Promise.resolve();
@@ -136,6 +149,7 @@ export function loadModuleSync(bytes: BufferSource): void {
 function wrap(simrun: Simrun): Core {
   return {
     validate: (workflow) => JSON.parse(simrun.validate(JSON.stringify(workflow))) as ValidationResult,
+    validateYaml: (text) => JSON.parse(simrun.validateYaml(text)) as ValidationResult,
     estimate: (request, context) => JSON.parse(simrun.estimate(JSON.stringify(request), JSON.stringify(context))) as EstimateAnswer,
     workflowYaml: (workflow) => simrun.workflowYaml(JSON.stringify(workflow)),
     browserTasks: (request) => JSON.parse(simrun.browserTasks(JSON.stringify(request))) as BrowserTasks,

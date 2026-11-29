@@ -1,14 +1,14 @@
 // The browser backend in node: demo.squares (the example module as the native
 // entry of the page) on a store in memory, with workers in this thread.
 import { beforeAll, describe, expect, it } from "vitest";
-import type { Workflow } from "../api/client";
-import { unitModuleBytes } from "../test/files.mjs";
-import { loadTheModule } from "../test/wasm";
-import { createCore, pythonJson } from "../wasm/simrun";
-import { BrowserBackend, BrowserRefusal, type BackendEvent } from "./executor";
-import { Services } from "./services";
-import { MemoryStore, readText } from "./store";
-import { inProcessWorker } from "./testing";
+import type { Workflow } from "../types.js";
+import { unitModuleBytes } from "../../test/files.mjs";
+import { loadTheModule } from "../../test/wasm.js";
+import { createCore, pythonJson } from "../core.js";
+import { BrowserBackend, BrowserRefusal, type BackendEvent } from "./executor.js";
+import { Services } from "./services.js";
+import { MemoryStore, readText } from "./store.js";
+import { inProcessWorker } from "./testing.js";
 
 beforeAll(() => loadTheModule());
 
@@ -78,9 +78,11 @@ async function outputs(store: MemoryStore, id: string): Promise<Record<string, s
 describe("the browser backend", () => {
   it("runs demo.squares with the outputs of the local service, whatever the number of workers", async () => {
     const results: Record<string, string>[] = [];
+    const backends: BrowserBackend[] = [];
     for (const cores of [1, 2, 8]) {
       const store = new MemoryStore();
       const b = backend(cores, store);
+      backends.push(b);
       const record = await b.submit(squares({ n: 12 }));
       await ended(b, record.id);
       const run = b.record(record.id)!;
@@ -129,6 +131,7 @@ describe("the browser backend", () => {
     }
     expect(results[1]).toEqual(results[0]);
     expect(results[2]).toEqual(results[0]);
+    for (const b of backends) b.close();
   });
 
   it("asks the services of the page", async () => {

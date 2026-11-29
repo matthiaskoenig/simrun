@@ -17,15 +17,15 @@
  * number of workers, as on the other backends. A run whose page was closed is
  * resumed from its done units.
  */
-import type { Identity, RunRecord, RunState, TaskProgress, TaskState, WorkerView, Workflow } from "../api/client";
-import type { BrowserTask, Core } from "../wasm/simrun";
-import { logTime, newRunId, nowMicros, pydanticJson, pythonTime, Raw, rawEntries, rawFields, recordTime } from "./formats";
-import { MemoryLedger, type LedgerCounts } from "./ledger";
-import { MAX_INSTANCE_GB, type FromWorker, type StoreSpec, type ToWorker, type WorkerLike } from "./protocol";
-import { readText, type Store } from "./store";
-import type { Services } from "./services";
-import { PlanRefusal, planTasks, type CallPlan } from "./plans";
-import { limitMemory } from "./unit";
+import type { Identity, RunRecord, RunState, TaskProgress, TaskState, WorkerView, Workflow } from "../types.js";
+import type { BrowserTask, Core } from "../core.js";
+import { logTime, newRunId, nowMicros, pydanticJson, pythonTime, Raw, rawEntries, rawFields, recordTime } from "./formats.js";
+import { MemoryLedger, type LedgerCounts } from "./ledger.js";
+import { MAX_INSTANCE_GB, type FromWorker, type StoreSpec, type ToWorker, type WorkerLike } from "./protocol.js";
+import { readText, type Store } from "./store.js";
+import type { Services } from "./services.js";
+import { PlanRefusal, planTasks, type CallPlan } from "./plans.js";
+import { limitMemory } from "./unit.js";
 
 /** The node a browser plans its tasks on: its cores and a memory budget. */
 export interface BrowserNode {
@@ -323,12 +323,26 @@ export class BrowserBackend {
   private core: Core | null = null;
   // the web workers of the tasks which run, of every run of the page: a task plans with the other cores
   private busyCores = 0;
-  private readonly channel: BroadcastChannel | null;
+  private channel: BroadcastChannel | null;
 
   constructor(options: BackendOptions) {
     this.options = options;
     this.channel = typeof BroadcastChannel === "undefined" ? null : new BroadcastChannel("simrun-browser-runs");
     this.channel?.addEventListener("message", (event: MessageEvent) => void this.reload(String(event.data)));
+  }
+
+  /**
+   * Stops following the other pages of the origin (the channel of the runs,
+   * which keeps a process of node alive) and ends the workers of the runs
+   * of this page; a run which ran is interrupted, as by a closed page.
+   */
+  close(): void {
+    this.channel?.close();
+    this.channel = null;
+    for (const run of this.runs.values()) {
+      for (const worker of run.live) worker.end();
+      run.live.clear();
+    }
   }
 
   /** The store of the runs. */

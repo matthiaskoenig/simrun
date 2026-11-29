@@ -137,7 +137,7 @@ jobs:
     - name: Build the WebAssembly module
       run: npm run wasm
     - name: The goldens of the parity tests in the module
-      run: node ../crates/simrun-wasm/tests/parity.mjs src/wasm/pkg
+      run: node ../crates/simrun-wasm/tests/parity.mjs packages/simrun-core/src/pkg
     - name: Check the types
       run: npm run typecheck
     - name: Test
@@ -145,12 +145,21 @@ jobs:
     - name: Build
       run: npm run build
     - name: Check that the types of the API are those of openapi.json
-      # src/api/schema.d.ts is generated from src/api/openapi.json, which a
-      # test of the service keeps equal to the API; after a change of the API
-      # run `uv run python scripts/openapi.py`, then `npm run types`
+      # packages/simrun-core/src/schema.d.ts is generated from
+      # src/api/openapi.json, which a test of the service keeps equal to the
+      # API; after a change of the API run `uv run python scripts/openapi.py`,
+      # then `npm run types`
       run: |
         npm run types
-        git diff --exit-code -- src/api/schema.d.ts
+        git diff --exit-code -- packages/simrun-core/src/schema.d.ts
+    - name: Pack the npm package simrun-core and use its tarball
+      # what the job `npm` publishes: `npm pack` (its prepack builds dist/),
+      # installed into a project of its own, which validates
+      # examples/squares.yaml with the core, runs demo.squares with the browser
+      # backend in node and compiles against its declarations
+      run: |
+        npm run package
+        node packages/simrun-core/scripts/check-package.mjs simrun-core-*.tgz
 
   changes:
     # whether the Rust jobs have something to test: a pull request which changes
@@ -621,3 +630,66 @@ jobs:
       # no --force: the push fails loudly if it would not be a fast-forward; the full
       # ref name creates main at the first release, where `HEAD:main` is refused
       run: git push origin HEAD:refs/heads/main
+
+  npm:
+    # the npm package simrun-core (frontend/packages/simrun-core) at the version
+    # of the tag, once the release published simrun. Trusted publishing of npm:
+    # the publisher of the package on npmjs.com is this workflow (ci-cd.yml) of
+    # this repository in the environment `npm`, so no token of npm is stored;
+    # the provenance ties the package to this run and its commit. A version npm
+    # has already is not published again (a re-run of the job)
+    needs: release
+    if: startsWith(github.ref, 'refs/tags/')
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment:
+      name: npm
+      url: https://www.npmjs.com/package/simrun-core
+    permissions:
+      contents: read
+      id-token: write  # trusted publishing and the provenance of npm
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+    - uses: actions/checkout@v7
+      with:
+        persist-credentials: false
+    - name: Set up the build of the WebAssembly module
+      uses: ./.github/actions/wasm
+      with:
+        cache: "false"
+    - name: Set up node
+      uses: actions/setup-node@v7
+      with:
+        node-version: 24
+        registry-url: https://registry.npmjs.org
+        cache: npm
+        cache-dependency-path: frontend/package-lock.json
+    - name: Check that the tag is the version of the package
+      run: |
+        version=$(node -p "require('./packages/simrun-core/package.json').version")
+        if [ "$version" != "$GITHUB_REF_NAME" ]; then
+          echo "::error::the tag $GITHUB_REF_NAME is not the version $version of frontend/packages/simrun-core/package.json"
+          exit 1
+        fi
+    - name: Check that npm publishes with trusted publishing
+      run: |
+        node -e '
+          const [major, minor, patch] = process.argv[1].split(".").map(Number);
+          const ok = major > 11 || (major === 11 && (minor > 5 || (minor === 5 && patch >= 1)));
+          if (!ok) { console.error(`npm ${process.argv[1]} has no trusted publishing, 11.5.1 or newer has`); process.exit(1); }
+        ' "$(npm --version)"
+    - name: Install the dependencies
+      run: npm ci
+    - name: Pack the package and use its tarball
+      run: |
+        npm run package
+        node packages/simrun-core/scripts/check-package.mjs "simrun-core-$GITHUB_REF_NAME.tgz"
+    - name: Publish simrun-core to npm
+      run: |
+        if npm view "simrun-core@$GITHUB_REF_NAME" version > /dev/null 2>&1; then
+          echo "::notice::simrun-core $GITHUB_REF_NAME is on npm already, nothing is published"
+          exit 0
+        fi
+        npm publish "simrun-core-$GITHUB_REF_NAME.tgz" --provenance --access public

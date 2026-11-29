@@ -3,8 +3,8 @@
  * whose messages are delivered in a later task, as a worker's are, and the
  * unit host of `worker-host.ts` on one end.
  */
-import type { Port, WorkerLike } from "./protocol";
-import { serveUnitWorker } from "./worker-host";
+import type { Port, WorkerLike } from "./protocol.js";
+import { serveUnitWorker } from "./worker-host.js";
 
 type Listener = (event: MessageEvent & ErrorEvent) => void;
 

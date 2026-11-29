@@ -18,7 +18,7 @@ export interface LedgerCounts {
   total: number;
 }
 
-import { reprStr } from "./formats";
+import { reprStr } from "./formats.js";
 
 /** A transition which the ledger refuses, with the message of the python ledger. */
 export class LedgerError extends Error {}

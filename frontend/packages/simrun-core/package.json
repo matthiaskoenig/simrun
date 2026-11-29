@@ -1,0 +1,75 @@
+{
+  "name": "simrun-core",
+  "version": "0.5.0",
+  "description": "The core of simrun for web pages: the validation, estimate and plans of the service compiled to WebAssembly, and the browser backend, which runs a workflow of WebAssembly units in web workers of the page",
+  "keywords": [
+    "simrun",
+    "workflow",
+    "simulation",
+    "webassembly",
+    "wasm",
+    "web-worker",
+    "opfs"
+  ],
+  "homepage": "https://matthiaskoenig.github.io/simrun/web-app/#the-package-simrun-core",
+  "bugs": {
+    "url": "https://github.com/matthiaskoenig/simrun/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/matthiaskoenig/simrun.git",
+    "directory": "frontend/packages/simrun-core"
+  },
+  "license": "MIT",
+  "author": "Matthias König",
+  "type": "module",
+  "sideEffects": [
+    "./src/browser/unit.worker.ts",
+    "./dist/browser/unit.worker.js"
+  ],
+  "exports": {
+    ".": {
+      "source": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./browser": {
+      "source": "./src/browser/index.ts",
+      "types": "./dist/browser/index.d.ts",
+      "default": "./dist/browser/index.js"
+    },
+    "./browser/*": {
+      "source": "./src/browser/*.ts",
+      "types": "./dist/browser/*.d.ts",
+      "default": "./dist/browser/*.js"
+    },
+    "./simrun_wasm_bg.wasm": {
+      "source": "./src/pkg/simrun_wasm_bg.wasm",
+      "default": "./dist/pkg/simrun_wasm_bg.wasm"
+    },
+    "./demo_squares.wasm": {
+      "source": "./src/pkg/demo_squares.wasm",
+      "default": "./dist/pkg/demo_squares.wasm"
+    },
+    "./package.json": "./package.json"
+  },
+  "types": "./dist/index.d.ts",
+  "files": [
+    "dist"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
+  "publishConfig": {
+    "access": "public",
+    "provenance": true
+  },
+  "scripts": {
+    "wasm": "node scripts/wasm.mjs",
+    "build": "node scripts/build.mjs",
+    "prepack": "node scripts/build.mjs"
+  },
+  "devDependencies": {
+    "typescript": "~6.0.3"
+  }
+}

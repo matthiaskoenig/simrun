@@ -1,6 +1,6 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { auth } from "../auth";
-import { loadTheModule } from "../test/wasm";
+import { loadTheModule } from "../../packages/simrun-core/test/wasm";
 import { ApiError, api } from "./client";
 
 // the client of the web app with the module of the core: refusals and bodies as

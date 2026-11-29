@@ -5,7 +5,7 @@
  * check a token with it; `client.ts` adds the token of the session.
  */
 
-import { errorDetail } from "../wasm/simrun";
+import { errorDetail } from "simrun-core";
 
 /** An answer of the API other than 2xx, with its status and the `detail` of FastAPI. */
 export class ApiError extends Error {

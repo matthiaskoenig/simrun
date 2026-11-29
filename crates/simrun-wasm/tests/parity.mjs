@@ -5,13 +5,13 @@
 // service reads them. Run after the build, see "Rust workspace" in
 // docs/development.md:
 //
-//   node crates/simrun-wasm/tests/parity.mjs frontend/src/wasm/pkg
+//   node crates/simrun-wasm/tests/parity.mjs frontend/packages/simrun-core/src/pkg
 import { readFileSync, readdirSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { isDeepStrictEqual } from "node:util";
 
-const bindings = resolve(process.argv[2] ?? "frontend/src/wasm/pkg");
+const bindings = resolve(process.argv[2] ?? "frontend/packages/simrun-core/src/pkg");
 const { initSync, Simrun } = await import(pathToFileURL(join(bindings, "simrun_wasm.js")).href);
 initSync({ module: readFileSync(join(bindings, "simrun_wasm_bg.wasm")) });
 const data = new URL("../../simrun-core/tests/data/", import.meta.url).pathname;
