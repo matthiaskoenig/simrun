@@ -8,6 +8,8 @@ members = [
   "crates/simrun-unit",
   "crates/simrun-unit-example",
   "crates/simrun-exec",
+  "crates/simrun-backend-local",
+  "crates/simrun-service",
 ]
 
 [workspace.package]
@@ -38,6 +40,13 @@ signal-hook = "0.3"
 clap = { version = "4", features = ["derive"] }
 tempfile = "3"
 sha2 = "0.10"
+simrun-exec = { path = "crates/simrun-exec" }
+simrun-backend-local = { path = "crates/simrun-backend-local" }
+# the local service: the HTTP API, the index and the learned resources
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "signal", "sync", "time", "fs", "io-util", "process"] }
+tokio-stream = { version = "0.1", features = ["sync"] }
+axum = { version = "0.8", default-features = false, features = ["http1", "json", "query", "tokio", "matched-path"] }
+rusqlite = { version = "0.37", features = ["bundled"] }
 
 [workspace.lints.rust]
 unsafe_code = "forbid"
