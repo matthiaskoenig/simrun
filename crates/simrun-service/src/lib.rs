@@ -2,9 +2,11 @@
 //! stateless controller, the index of the runs, the learned resources and the
 //! local service of a project (`.simrun/`), `simrun serve --local`.
 
+pub mod api;
 pub mod auth;
 pub mod compare;
 pub mod edits;
+pub mod engine;
 pub mod random;
 pub mod service_log;
 pub mod settings;

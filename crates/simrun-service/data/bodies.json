@@ -1,0 +1,909 @@
+{
+  "SubmitRequest": {
+    "$defs": {
+      "SourceProvenance": {
+        "description": "Where the files of a snapshot come from.\n\nAttributes:\n    name: Name of the source.\n    branch: Branch of the working tree, `None` for a detached HEAD.\n    commit: Commit of HEAD.\n    dirty: Whether the working tree differs from HEAD.\n    changed_files: Porcelain status lines, e.g. `M src/a.py`.\n    diff_sha256: Hash of the snapshot tree (paths, types, modes, contents);\n        the patch stays as provenance.\n    snapshot: Directory of the snapshot, relative to the store root.\n    patch: Stored `git diff HEAD --binary`, relative to the store root.\n    path: The working tree of a source recorded without a snapshot (the local\n        mode), None for a snapshot.",
+        "properties": {
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "branch": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Branch"
+          },
+          "commit": {
+            "title": "Commit",
+            "type": "string"
+          },
+          "dirty": {
+            "title": "Dirty",
+            "type": "boolean"
+          },
+          "changed_files": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Changed Files",
+            "type": "array"
+          },
+          "diff_sha256": {
+            "title": "Diff Sha256",
+            "type": "string"
+          },
+          "snapshot": {
+            "title": "Snapshot",
+            "type": "string"
+          },
+          "patch": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Patch"
+          },
+          "path": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Path"
+          }
+        },
+        "required": [
+          "name",
+          "branch",
+          "commit",
+          "dirty",
+          "changed_files",
+          "diff_sha256",
+          "snapshot",
+          "patch"
+        ],
+        "title": "SourceProvenance",
+        "type": "object"
+      },
+      "SplitMode": {
+        "description": "How the pieces of a task are placed on the nodes.",
+        "enum": [
+          "fastest",
+          "single-server"
+        ],
+        "title": "SplitMode",
+        "type": "string"
+      }
+    },
+    "description": "A submission of a workflow.\n\nAttributes:\n    workflow: The workflow.\n    sources: The snapshots of the sources, the model first.\n    group: Group of the run, e.g. a study.\n    split: Split mode of every task, else the one of the task or the workflow.\n    reserve: A node reserved for the run, else the one of the workflow.\n    local_commands: How the local backend runs the `command` tasks: `direct`\n        their args, `docker` in their images; None the choice of the backend.\n        The Argo backend ignores it.",
+    "properties": {
+      "workflow": {},
+      "sources": {
+        "items": {
+          "$ref": "#/$defs/SourceProvenance"
+        },
+        "title": "Sources",
+        "type": "array"
+      },
+      "group": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "title": "Group"
+      },
+      "split": {
+        "anyOf": [
+          {
+            "$ref": "#/$defs/SplitMode"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null
+      },
+      "reserve": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "title": "Reserve"
+      },
+      "local_commands": {
+        "anyOf": [
+          {
+            "enum": [
+              "direct",
+              "docker"
+            ],
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "title": "Local Commands"
+      }
+    },
+    "required": [
+      "workflow"
+    ],
+    "title": "SubmitRequest",
+    "type": "object"
+  },
+  "EstimateContextRequest": {
+    "$defs": {
+      "SourceProvenance": {
+        "description": "Where the files of a snapshot come from.\n\nAttributes:\n    name: Name of the source.\n    branch: Branch of the working tree, `None` for a detached HEAD.\n    commit: Commit of HEAD.\n    dirty: Whether the working tree differs from HEAD.\n    changed_files: Porcelain status lines, e.g. `M src/a.py`.\n    diff_sha256: Hash of the snapshot tree (paths, types, modes, contents);\n        the patch stays as provenance.\n    snapshot: Directory of the snapshot, relative to the store root.\n    patch: Stored `git diff HEAD --binary`, relative to the store root.\n    path: The working tree of a source recorded without a snapshot (the local\n        mode), None for a snapshot.",
+        "properties": {
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "branch": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Branch"
+          },
+          "commit": {
+            "title": "Commit",
+            "type": "string"
+          },
+          "dirty": {
+            "title": "Dirty",
+            "type": "boolean"
+          },
+          "changed_files": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Changed Files",
+            "type": "array"
+          },
+          "diff_sha256": {
+            "title": "Diff Sha256",
+            "type": "string"
+          },
+          "snapshot": {
+            "title": "Snapshot",
+            "type": "string"
+          },
+          "patch": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Patch"
+          },
+          "path": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Path"
+          }
+        },
+        "required": [
+          "name",
+          "branch",
+          "commit",
+          "dirty",
+          "changed_files",
+          "diff_sha256",
+          "snapshot",
+          "patch"
+        ],
+        "title": "SourceProvenance",
+        "type": "object"
+      }
+    },
+    "description": "The sources an estimate in the browser is made for.\n\nAttributes:\n    sources: The snapshots of the sources, the model first, as a submission\n        of the workflow names them.",
+    "properties": {
+      "sources": {
+        "items": {
+          "$ref": "#/$defs/SourceProvenance"
+        },
+        "title": "Sources",
+        "type": "array"
+      }
+    },
+    "title": "EstimateContextRequest",
+    "type": "object"
+  },
+  "CleanupRequest": {
+    "description": "Which ended runs a cleanup removes.\n\nAttributes:\n    older_than_days: Runs which ended at least this many days ago.\n    group: Only the runs of this group.\n    failed_only: Only failed runs.\n    dry_run: List what would be removed, remove nothing.",
+    "properties": {
+      "older_than_days": {
+        "minimum": 0,
+        "title": "Older Than Days",
+        "type": "number"
+      },
+      "group": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "title": "Group"
+      },
+      "failed_only": {
+        "default": false,
+        "title": "Failed Only",
+        "type": "boolean"
+      },
+      "dry_run": {
+        "default": false,
+        "title": "Dry Run",
+        "type": "boolean"
+      }
+    },
+    "required": [
+      "older_than_days"
+    ],
+    "title": "CleanupRequest",
+    "type": "object"
+  },
+  "CompareRequest": {
+    "description": "The runs to compare.",
+    "properties": {
+      "runs": {
+        "items": {
+          "type": "string"
+        },
+        "title": "Runs",
+        "type": "array"
+      }
+    },
+    "required": [
+      "runs"
+    ],
+    "title": "CompareRequest",
+    "type": "object"
+  },
+  "OpenEdit": {
+    "$defs": {
+      "SourceProvenance": {
+        "description": "Where the files of a snapshot come from.\n\nAttributes:\n    name: Name of the source.\n    branch: Branch of the working tree, `None` for a detached HEAD.\n    commit: Commit of HEAD.\n    dirty: Whether the working tree differs from HEAD.\n    changed_files: Porcelain status lines, e.g. `M src/a.py`.\n    diff_sha256: Hash of the snapshot tree (paths, types, modes, contents);\n        the patch stays as provenance.\n    snapshot: Directory of the snapshot, relative to the store root.\n    patch: Stored `git diff HEAD --binary`, relative to the store root.\n    path: The working tree of a source recorded without a snapshot (the local\n        mode), None for a snapshot.",
+        "properties": {
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "branch": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Branch"
+          },
+          "commit": {
+            "title": "Commit",
+            "type": "string"
+          },
+          "dirty": {
+            "title": "Dirty",
+            "type": "boolean"
+          },
+          "changed_files": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Changed Files",
+            "type": "array"
+          },
+          "diff_sha256": {
+            "title": "Diff Sha256",
+            "type": "string"
+          },
+          "snapshot": {
+            "title": "Snapshot",
+            "type": "string"
+          },
+          "patch": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Patch"
+          },
+          "path": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Path"
+          }
+        },
+        "required": [
+          "name",
+          "branch",
+          "commit",
+          "dirty",
+          "changed_files",
+          "diff_sha256",
+          "snapshot",
+          "patch"
+        ],
+        "title": "SourceProvenance",
+        "type": "object"
+      },
+      "SplitMode": {
+        "description": "How the pieces of a task are placed on the nodes.",
+        "enum": [
+          "fastest",
+          "single-server"
+        ],
+        "title": "SplitMode",
+        "type": "string"
+      },
+      "TreeState": {
+        "description": "The live state of the working tree of a source.\n\nAttributes:\n    name: Name of the source.\n    branch: The branch, none when detached.\n    commit: The commit.\n    changed_files: The files which differ from the commit.",
+        "properties": {
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "branch": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Branch"
+          },
+          "commit": {
+            "title": "Commit",
+            "type": "string"
+          },
+          "changed_files": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Changed Files",
+            "type": "array"
+          }
+        },
+        "required": [
+          "name",
+          "branch",
+          "commit",
+          "changed_files"
+        ],
+        "title": "TreeState",
+        "type": "object"
+      }
+    },
+    "description": "The body which opens a session.",
+    "properties": {
+      "host": {
+        "title": "Host",
+        "type": "string"
+      },
+      "path": {
+        "title": "Path",
+        "type": "string"
+      },
+      "workflow": {},
+      "file_sha256": {
+        "title": "File Sha256",
+        "type": "string"
+      },
+      "sources": {
+        "items": {
+          "$ref": "#/$defs/SourceProvenance"
+        },
+        "title": "Sources",
+        "type": "array"
+      },
+      "tree": {
+        "items": {
+          "$ref": "#/$defs/TreeState"
+        },
+        "title": "Tree",
+        "type": "array"
+      }
+    },
+    "required": [
+      "host",
+      "path",
+      "workflow",
+      "file_sha256",
+      "sources",
+      "tree"
+    ],
+    "title": "OpenEdit",
+    "type": "object"
+  },
+  "EditState": {
+    "$defs": {
+      "SourceProvenance": {
+        "description": "Where the files of a snapshot come from.\n\nAttributes:\n    name: Name of the source.\n    branch: Branch of the working tree, `None` for a detached HEAD.\n    commit: Commit of HEAD.\n    dirty: Whether the working tree differs from HEAD.\n    changed_files: Porcelain status lines, e.g. `M src/a.py`.\n    diff_sha256: Hash of the snapshot tree (paths, types, modes, contents);\n        the patch stays as provenance.\n    snapshot: Directory of the snapshot, relative to the store root.\n    patch: Stored `git diff HEAD --binary`, relative to the store root.\n    path: The working tree of a source recorded without a snapshot (the local\n        mode), None for a snapshot.",
+        "properties": {
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "branch": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Branch"
+          },
+          "commit": {
+            "title": "Commit",
+            "type": "string"
+          },
+          "dirty": {
+            "title": "Dirty",
+            "type": "boolean"
+          },
+          "changed_files": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Changed Files",
+            "type": "array"
+          },
+          "diff_sha256": {
+            "title": "Diff Sha256",
+            "type": "string"
+          },
+          "snapshot": {
+            "title": "Snapshot",
+            "type": "string"
+          },
+          "patch": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Patch"
+          },
+          "path": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Path"
+          }
+        },
+        "required": [
+          "name",
+          "branch",
+          "commit",
+          "dirty",
+          "changed_files",
+          "diff_sha256",
+          "snapshot",
+          "patch"
+        ],
+        "title": "SourceProvenance",
+        "type": "object"
+      },
+      "SplitMode": {
+        "description": "How the pieces of a task are placed on the nodes.",
+        "enum": [
+          "fastest",
+          "single-server"
+        ],
+        "title": "SplitMode",
+        "type": "string"
+      },
+      "TreeState": {
+        "description": "The live state of the working tree of a source.\n\nAttributes:\n    name: Name of the source.\n    branch: The branch, none when detached.\n    commit: The commit.\n    changed_files: The files which differ from the commit.",
+        "properties": {
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "branch": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Branch"
+          },
+          "commit": {
+            "title": "Commit",
+            "type": "string"
+          },
+          "changed_files": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Changed Files",
+            "type": "array"
+          }
+        },
+        "required": [
+          "name",
+          "branch",
+          "commit",
+          "changed_files"
+        ],
+        "title": "TreeState",
+        "type": "object"
+      }
+    },
+    "description": "What the command read from disk, sent when it changed.",
+    "properties": {
+      "workflow": {},
+      "file_sha256": {
+        "title": "File Sha256",
+        "type": "string"
+      },
+      "tree": {
+        "items": {
+          "$ref": "#/$defs/TreeState"
+        },
+        "title": "Tree",
+        "type": "array"
+      },
+      "sources": {
+        "anyOf": [
+          {
+            "items": {
+              "$ref": "#/$defs/SourceProvenance"
+            },
+            "type": "array"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "title": "Sources"
+      }
+    },
+    "required": [
+      "workflow",
+      "file_sha256",
+      "tree"
+    ],
+    "title": "EditState",
+    "type": "object"
+  },
+  "SaveBody": {
+    "$defs": {
+      "SplitMode": {
+        "description": "How the pieces of a task are placed on the nodes.",
+        "enum": [
+          "fastest",
+          "single-server"
+        ],
+        "title": "SplitMode",
+        "type": "string"
+      }
+    },
+    "description": "The body of a save.",
+    "properties": {
+      "workflow": {},
+      "base": {
+        "title": "Base",
+        "type": "string"
+      },
+      "force": {
+        "default": false,
+        "title": "Force",
+        "type": "boolean"
+      }
+    },
+    "required": [
+      "workflow",
+      "base"
+    ],
+    "title": "SaveBody",
+    "type": "object"
+  },
+  "RunBody": {
+    "$defs": {
+      "SplitMode": {
+        "description": "How the pieces of a task are placed on the nodes.",
+        "enum": [
+          "fastest",
+          "single-server"
+        ],
+        "title": "SplitMode",
+        "type": "string"
+      }
+    },
+    "description": "The body of a run, with the options of `SubmitRequest`.",
+    "properties": {
+      "workflow": {},
+      "group": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "title": "Group"
+      },
+      "split": {
+        "anyOf": [
+          {
+            "$ref": "#/$defs/SplitMode"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null
+      },
+      "reserve": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "title": "Reserve"
+      }
+    },
+    "required": [
+      "workflow"
+    ],
+    "title": "RunBody",
+    "type": "object"
+  },
+  "EditResult": {
+    "$defs": {
+      "Priority": {
+        "description": "The priority of a run in the queue.",
+        "enum": [
+          "owner",
+          "standard",
+          "agent"
+        ],
+        "title": "Priority",
+        "type": "string"
+      },
+      "RunState": {
+        "description": "State of a run.",
+        "enum": [
+          "submitting",
+          "queued",
+          "running",
+          "succeeded",
+          "failed",
+          "cancelled"
+        ],
+        "title": "RunState",
+        "type": "string"
+      },
+      "RunSummary": {
+        "description": "The state of a run without its workflow and plans.",
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "state": {
+            "$ref": "#/$defs/RunState"
+          },
+          "group": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Group"
+          },
+          "submitted_by": {
+            "title": "Submitted By",
+            "type": "string"
+          },
+          "agent": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Agent"
+          },
+          "priority": {
+            "$ref": "#/$defs/Priority"
+          },
+          "tasks": {
+            "additionalProperties": {
+              "$ref": "#/$defs/TaskState"
+            },
+            "title": "Tasks",
+            "type": "object"
+          },
+          "created": {
+            "title": "Created",
+            "type": "string"
+          },
+          "finished": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Finished"
+          },
+          "message": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Message"
+          }
+        },
+        "required": [
+          "id",
+          "state",
+          "group",
+          "submitted_by",
+          "agent",
+          "priority",
+          "tasks",
+          "created",
+          "finished",
+          "message"
+        ],
+        "title": "RunSummary",
+        "type": "object"
+      },
+      "TaskState": {
+        "description": "State of a task of a run.",
+        "enum": [
+          "waiting",
+          "queued",
+          "running",
+          "preempted",
+          "retrying",
+          "done",
+          "failed",
+          "skipped"
+        ],
+        "title": "TaskState",
+        "type": "string"
+      }
+    },
+    "description": "The answer of the command to a request.\n\nAttributes:\n    ok: Whether the request was done.\n    status: The status of a refusal, 4xx or 5xx: 409 conflict, 422 refused.\n    detail: The reason of a refusal.\n    file_sha256: For a save, the hash of the written file.\n    run: For a run, the submitted run.",
+    "properties": {
+      "ok": {
+        "title": "Ok",
+        "type": "boolean"
+      },
+      "status": {
+        "default": 200,
+        "title": "Status",
+        "type": "integer"
+      },
+      "detail": {
+        "default": "",
+        "title": "Detail",
+        "type": "string"
+      },
+      "file_sha256": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "title": "File Sha256"
+      },
+      "run": {
+        "anyOf": [
+          {
+            "$ref": "#/$defs/RunSummary"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null
+      }
+    },
+    "required": [
+      "ok"
+    ],
+    "title": "EditResult",
+    "type": "object"
+  }
+}

@@ -26,6 +26,7 @@ simrun-backend-local.workspace = true
 simrun-core.workspace = true
 simrun-exec.workspace = true
 tar.workspace = true
+tempfile.workspace = true
 thiserror.workspace = true
 toml.workspace = true
 tokio.workspace = true
