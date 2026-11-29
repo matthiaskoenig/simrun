@@ -214,6 +214,7 @@ export function useEdit(): Edit {
     } else {
       // a type counts its units with python: the service estimates, after the last change
       const mine = generation;
+      clearTimeout(timer);
       timer = setTimeout(() => void estimateRemote(workflow, mine), VALIDATE_DEBOUNCE_MS);
     }
   }
