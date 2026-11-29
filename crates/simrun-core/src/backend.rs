@@ -196,8 +196,9 @@ pub trait Backend: Send + Sync {
     /// Build the image of a build context and push it as `reference`.
     fn build_image(&self, context: &Path, reference: &str) -> Result<(), BackendError>;
 
-    /// Whether the registry has the image `reference`.
-    fn has_image(&self, reference: &str) -> bool;
+    /// Whether the registry has the image `reference`; an error when the registry
+    /// answers neither found nor not found.
+    fn has_image(&self, reference: &str) -> Result<bool, BackendError>;
 
     /// Refuse new runs, cancel every run and wait for the end of its processes.
     fn close(&self) {}

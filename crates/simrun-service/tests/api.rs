@@ -26,6 +26,11 @@ struct Fixture {
 }
 
 fn fixture() -> Fixture {
+    fixture_with(|_, _| {})
+}
+
+/// The fixture with settings and a backend changed before the service starts.
+fn fixture_with(change: impl FnOnce(&mut ServiceSettings, &FakeBackend)) -> Fixture {
     let dir = tempfile::tempdir().unwrap();
     let tokens = dir.path().join("tokens.yaml");
     std::fs::write(
@@ -33,7 +38,7 @@ fn fixture() -> Fixture {
         "t-mk: {name: mk, kind: person}\nt-alice: {name: alice, kind: person}\n",
     )
     .unwrap();
-    let settings = ServiceSettings::new(
+    let mut settings = ServiceSettings::new(
         dir.path().join("store"),
         dir.path().join("db/simrun.sqlite"),
         tokens,
@@ -41,6 +46,7 @@ fn fixture() -> Fixture {
         ClusterConfig::with_registry("localhost:5000"),
     );
     let backend = Arc::new(FakeBackend::default());
+    change(&mut settings, &backend);
     backend.set_store(&settings.store);
     let types = TaskTypes::builtin();
     let engine = ControllerEngine::new(&settings, backend.clone(), &types).unwrap();
@@ -177,4 +183,73 @@ async fn a_reserved_node_must_be_free() {
     );
     let (_, servers) = f.call("GET", "/servers", None).await;
     assert_eq!(servers[1]["reserved_by"], id);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_run_with_a_model_project_gets_the_image_of_its_environment() {
+    if !std::process::Command::new("uv")
+        .arg("--version")
+        .output()
+        .is_ok_and(|o| o.status.success())
+    {
+        eprintln!("no uv on the PATH: the environment is not resolved");
+        return;
+    }
+    let wheels = tempfile::tempdir().unwrap();
+    let f = fixture_with(|settings, backend| {
+        backend.set_runs_images(true);
+        let wheel = wheels.path().join("simrun-0.4.0-py3-none-any.whl");
+        let bin_wheel = wheels
+            .path()
+            .join("simrun_bin-0.4.0-py3-none-manylinux_2_28_x86_64.whl");
+        std::fs::write(&wheel, b"wheel").unwrap();
+        std::fs::write(&bin_wheel, b"binaries").unwrap();
+        settings.simrun_wheel = Some(wheel);
+        settings.simrun_bin_wheel = Some(bin_wheel);
+        settings.harness_image = Some("localhost:5000/simrun-service:0.4.0".to_owned());
+        let model = settings.store.join("snapshots/model/a");
+        std::fs::create_dir_all(&model).unwrap();
+        std::fs::write(
+            model.join("pyproject.toml"),
+            "[project]\nname = \"model\"\nversion = \"0.1\"\nrequires-python = \">=3.14\"\n\
+             dependencies = []\n",
+        )
+        .unwrap();
+        std::fs::write(
+            model.join("uv.lock"),
+            "version = 1\nrevision = 5\nrequires-python = \">=3.14\"\n",
+        )
+        .unwrap();
+    });
+    let source = json!({
+        "name": "model", "branch": "develop", "commit": "0".repeat(40), "dirty": false,
+        "changed_files": [], "diff_sha256": "ab".repeat(32), "snapshot": "snapshots/model/a",
+        "patch": null,
+    });
+    let (status, summary) = f
+        .call(
+            "POST",
+            "/runs",
+            Some(json!({"workflow": squares(4), "sources": [source]})),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{summary}");
+    let id = summary["id"].as_str().unwrap().to_owned();
+    f.state_becomes(&id, "queued").await;
+    let (_, record) = f.call("GET", &format!("/runs/{id}"), None).await;
+    let image = record["image"].as_str().unwrap();
+    assert!(image.starts_with("localhost:5000/simrun-env:"), "{image}");
+    let built: Vec<_> = f
+        .backend
+        .calls()
+        .into_iter()
+        .filter(|c| c.kind() == "build_image")
+        .collect();
+    assert_eq!(
+        built,
+        [simrun_service::testing::Call::BuildImage(
+            image.to_owned(),
+            vec!["Dockerfile".to_owned()]
+        )]
+    );
 }

@@ -363,8 +363,8 @@ def test_build_backends_are_pinned_by_the_constraints_of_the_service(
     )
     assert _versions(pinned.lock)["hatchling"] == "1.33.0"
     # a pin is applied: a version which is not available fails the resolve
-    other.write_text("hatchling==1.0.0\n")
-    with pytest.raises(RuntimeError, match=r"hatchling==1\.0\.0"):
+    other.write_text("hatchling==999.0.0\n")
+    with pytest.raises(RuntimeError, match=r"hatchling==999\.0\.0"):
         resolve_environment(
             store, model, libs, simrun_version="0.1.0", build_constraints=other
         )

@@ -48,6 +48,14 @@ from simrun import podspec
 from simrun.admission import Candidate, admit
 from simrun.config import ClusterConfig
 from simrun.demo import SQUARES
+from simrun.environment import (
+    BUILD_CONSTRAINTS,
+    Environment,
+    dockerfile,
+    image_ref,
+    load_constraints,
+    normalise,
+)
 from simrun.ledger import Ledger
 from simrun.manifest import manifest_of
 from simrun.planner import Node, PlanError, PodShape, TaskPlan, plan_task
@@ -1625,6 +1633,143 @@ def _podspec_case(
     }
 
 
+ENV_REQUIREMENTS = [
+    "",
+    "pydantic==2.14.1\npyyaml==6.0.3\n",
+    "editables==0.6\nhatchling==1.33.0\npydantic==2.14.1\n\n \t\n",
+    "numpy==2.3.5 ; python_full_version >= '3.14'\npandas==2.3.3\n",
+    "pkpdsim @ git+https://github.com/matthiaskoenig/pkpdsim@9065f38\npydantic==2.14.1\n",
+    "name-with-ü==1.0\n\x1c",
+]
+ENV_SYSTEM_PACKAGES: list[list[str]] = [
+    [],
+    ["libexpat1"],
+    ["libexpat1", "zlib1g"],
+    ["git"],
+    ["libexpat1", "git", "libgomp1"],
+]
+ENV_BASES = [
+    ClusterConfig(registry="reg:5000"),
+    ClusterConfig(registry="localhost:5000", base_image="astral-sh/uv:0.13.7"),
+    ClusterConfig(registry="reg:5000", base_image="ghcr.io/astral-sh/uv:0.13"),
+    ClusterConfig(registry="reg:5000", base_image="localhost/uv:1"),
+    ClusterConfig(registry="r.example:5000", base_image="host:5000/uv@sha256:00"),
+    ClusterConfig(registry="reg:5000", base_image="uv"),
+]
+ENV_HARNESS = [
+    (
+        "simrun-0.4.0-py3-none-any.whl",
+        "simrun_bin-0.4.0-py3-none-manylinux_2_28_x86_64.whl",
+        "reg:5000/simrun-service:0.4.0",
+    ),
+    ("w.whl", "b.whl", "localhost:5000/simrun-service:0.1.0"),
+    (
+        "simrun-0.4.0-py3-none-any.whl",
+        "simrun_bin-0.4.0-py3-none-musllinux_1_2_aarch64.whl",
+        "ghcr.io/matthiaskoenig/simrun-service:0.4.0@sha256:ab",
+    ),
+]
+ENV_PYTHONS = ["3.14", "3.15", "3.13"]
+ENV_NAMES = [
+    "pydantic",
+    "My_Model",
+    "my.lib",
+    "Foo--Bar__baz..Qux",
+    "a-",
+    "_a_",
+    "simrun-bin",
+    "ÄÖ.ü",
+]
+ENV_CONSTRAINTS = [
+    "",
+    "# raised by hand\nhatchling==1.33.0\neditables == 0.6\n",
+    "hatchling==1.33.0  # a comment\n\n   \nsetuptools==84.2.1\n",
+    "Hatch_Ling==1.0\nhatchling==2.0\n",
+    "hatchling>=1\n",
+    "hatchling==1.0 ; python_version < '3'\n",
+    "hatchling ==\n",
+    "-r other.txt\n",
+    "hatchling==1.0 extra\n",
+    "hatchling==1!2.0+local.1\n",
+]
+
+
+def environment_cases() -> dict[str, Any]:
+    """The Dockerfiles and image references of environments, and more.
+
+    Also `base_image_ref` of clusters, the normalised names of packages and the
+    pins of constraints files.
+    """
+    rng = random.Random(6)
+    dockerfiles = []
+    for i, requirements in enumerate(ENV_REQUIREMENTS):
+        for python in ENV_PYTHONS:
+            for j, packages in enumerate(ENV_SYSTEM_PACKAGES):
+                for cluster in (ENV_BASES[(i + j) % len(ENV_BASES)],):
+                    wheel, bin_wheel, harness = rng.choice(ENV_HARNESS)
+                    lock = (
+                        f'version = 1\nrevision = {i}\nrequires-python = ">={python}"\n'
+                    )
+                    env = Environment(
+                        lock=lock,
+                        lock_sha256=f"{rng.getrandbits(256):064x}",
+                        python=python,
+                        simrun_version="0.4.0",
+                        editable=["snap/model"],
+                        requirements=requirements,
+                    )
+                    base = cluster.base_image_ref()
+                    text = dockerfile(
+                        env,
+                        base,
+                        wheel,
+                        packages,
+                        bin_wheel=bin_wheel,
+                        harness_image=harness,
+                    )
+                    dockerfiles.append(
+                        {
+                            "requirements": requirements,
+                            "lock_sha256": env.lock_sha256,
+                            "python": python,
+                            "base_image": base,
+                            "wheel": wheel,
+                            "system_packages": packages,
+                            "bin_wheel": bin_wheel,
+                            "harness_image": harness,
+                            "registry": cluster.registry,
+                            "dockerfile": text,
+                            "image_ref": image_ref(env, cluster.registry, text),
+                        }
+                    )
+    bases = [
+        {
+            "registry": c.registry,
+            "base_image": c.base_image,
+            "base_image_ref": c.base_image_ref(),
+        }
+        for c in ENV_BASES
+    ]
+    names = {name: normalise(name) for name in ENV_NAMES}
+    constraints = []
+    with tempfile.TemporaryDirectory() as tmp:
+        path = Path(tmp) / "constraints.txt"
+        for text in ENV_CONSTRAINTS:
+            path.write_text(text)
+            try:
+                answer: Any = {"pins": load_constraints(path)}
+            except ValueError as error:
+                answer = {"error": str(error).replace(str(path), "<path>")}
+            constraints.append({"text": text, **answer})
+    return {
+        "dockerfiles": dockerfiles,
+        "bases": bases,
+        "names": names,
+        "constraints": constraints,
+        "build_constraints": load_constraints(BUILD_CONSTRAINTS),
+    }
+
+
 def podspec_cases() -> list[dict[str, Any]]:
     """The environment and the commands of `simrun.podspec` over a corpus."""
     snapshot = _source("model") | {"snapshot": "snapshots/model/1"}
@@ -2161,12 +2306,15 @@ def outputs(sbmlsim: dict[str, TaskType] | None) -> dict[Path, str]:
     put(PARITY / "ledger.json", ledger_cases())
     put(PARITY / "records.json", records_cases())
     put(PARITY / "podspec.json", podspec_cases())
+    put(PARITY / "environment.json", environment_cases(), indent=1)
     put(LOCAL_DATA / "squares.json", local_backend_squares(), indent=2)
     views = {
         name: TaskTypeView.of(t).model_dump(mode="json") for name, t in BUILTIN.items()
     }
     put(PARITY / "views-builtin.json", views)
     put(SERVICE / "data" / "bodies.json", body_schemas(), indent=2)
+    # the pins of the build backends of the environments, embedded by the service
+    files[SERVICE / "data" / "build_constraints.txt"] = BUILD_CONSTRAINTS.read_text()
     if sbmlsim is not None:
         for name, task_type in sbmlsim.items():
             put(

@@ -1007,7 +1007,7 @@ def test_a_workflow_submitted_twice_is_submitted_once(service):
 def test_the_build_constraints_of_the_service(service_factory, tmp_path, monkeypatch):
     monkeypatch.setenv("UV_OFFLINE", "1")
     constraints = tmp_path / "constraints.txt"
-    constraints.write_text("setuptools==1.0.0\n")
+    constraints.write_text("setuptools==999.0.0\n")
     with service_factory(
         simrun_wheel=_wheel(tmp_path),
         simrun_bin_wheel=_bin_wheel(tmp_path),
@@ -1018,7 +1018,7 @@ def test_the_build_constraints_of_the_service(service_factory, tmp_path, monkeyp
         # the model has no build system: the legacy backend of setuptools, pinned
         record = service.submit(sources=[_model(service.settings.store)])
         assert record["state"] == "failed"
-        assert "setuptools==1.0.0" in record["message"]
+        assert "setuptools==999.0.0" in record["message"]
 
 
 def test_fake_placements_end_with_the_workflow(service):

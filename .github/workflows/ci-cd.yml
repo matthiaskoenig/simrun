@@ -236,7 +236,9 @@ jobs:
     # its own, the test binaries in parallel), the parity tests with the goldens
     # of the python implementation (scripts/rust_parity.py) included; the
     # integration tests of simrun-exec build the example unit module
-    # (wasm32-wasip1, the profile `unit`) and run the conformance kit on it
+    # (wasm32-wasip1, the profile `unit`) and run the conformance kit on it; the
+    # tests of the environments of simrun-service lock with uv, which the setup
+    # installs with python, without syncing the project
     name: rust tests
     needs: changes
     if: ${{ !startsWith(github.ref, 'refs/tags/') && needs.changes.outputs.rust == 'true' }}
@@ -256,6 +258,10 @@ jobs:
       with:
         shared-key: test
         save-if: ${{ github.ref == 'refs/heads/develop' }}
+    - name: Set up uv and python
+      uses: ./.github/actions/setup
+      with:
+        python-version: "3.14"
     - name: Test
       run: cargo nextest run --workspace --locked --no-fail-fast
     - name: Doc tests

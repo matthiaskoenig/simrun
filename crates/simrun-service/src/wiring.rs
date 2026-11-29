@@ -25,7 +25,7 @@ use crate::local::Started;
 use crate::resources::ResourceStore;
 use crate::settings::ServiceSettings;
 use crate::store::StoreError;
-use crate::submission::Submitter;
+use crate::submission::{Images, Submitter};
 use crate::task_types::TaskTypes;
 
 /// The engine of the controller of a store on a backend.
@@ -50,8 +50,7 @@ impl ControllerEngine {
     ///
     /// # Errors
     ///
-    /// The index or the store of the resources cannot be opened, or the backend
-    /// runs images (which the Rust service does not build yet).
+    /// The index or the store of the resources cannot be opened.
     pub fn new(
         settings: &ServiceSettings,
         backend: Arc<dyn Backend>,
@@ -68,7 +67,7 @@ impl ControllerEngine {
             Arc::clone(&backend),
             types.registry().clone(),
         );
-        let submitter = Submitter::new(&controller, settings.cluster.clone()).map_err(|e| e.0)?;
+        let submitter = Submitter::new(&controller, settings.cluster.clone(), Images::of(settings));
         let woken = Arc::downgrade(&controller);
         backend.subscribe(Box::new(move || {
             if let Some(controller) = woken.upgrade() {

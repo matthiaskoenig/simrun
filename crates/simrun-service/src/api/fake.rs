@@ -79,8 +79,8 @@ impl Backend for NullBackend {
     fn build_image(&self, _: &Path, _: &str) -> Result<(), BackendError> {
         Err(BackendError::Failed("no images".to_owned()))
     }
-    fn has_image(&self, _: &str) -> bool {
-        false
+    fn has_image(&self, _: &str) -> Result<bool, BackendError> {
+        Ok(false)
     }
 }
 

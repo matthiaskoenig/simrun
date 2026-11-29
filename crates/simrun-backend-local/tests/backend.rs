@@ -1122,7 +1122,7 @@ fn the_machine_is_the_one_node() {
     assert_eq!((nodes[0].cores, nodes[0].memory_gb), (3, 7.5));
     assert!(!f.backend.runs_images());
     assert!(!f.backend.extra_workers());
-    assert!(f.backend.has_image("anything"));
+    assert_eq!(f.backend.has_image("anything"), Ok(true));
     let refused = BackendError::Failed("not on the local backend".to_owned());
     assert_eq!(f.backend.reserve(&nodes[0].name, "r"), Err(refused.clone()));
     assert_eq!(

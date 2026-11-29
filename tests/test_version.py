@@ -39,6 +39,9 @@ def test_simrun_bin_has_the_version_of_simrun():
     assert bin_project["project"]["version"] == version
     crate = tomllib.loads((ROOT / "crates/simrun-bin/Cargo.toml").read_text())
     assert crate["package"]["version"] == version
+    # the Rust service names the simrun of the images of the environments
+    service = (ROOT / "crates/simrun-service/src/lib.rs").read_text()
+    assert f'pub const SIMRUN_VERSION: &str = "{version}";' in service
     for lock in ("Cargo.lock", "uv.lock"):
         packages = tomllib.loads((ROOT / lock).read_text())["package"]
         (locked,) = [p["version"] for p in packages if p["name"] == "simrun-bin"]
