@@ -36,6 +36,7 @@ function onDragStart(event: DragEvent, type: TaskTypeView): void {
         <AppIcon name="search" class="size-4" />
         <input
           v-model="query"
+          name="search"
           class="w-full bg-transparent text-gray-900 outline-none placeholder:text-gray-400"
           placeholder="Search tasks"
         />

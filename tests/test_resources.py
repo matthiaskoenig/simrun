@@ -7,8 +7,10 @@ from simrun.plugins import ResourceHint, TaskType
 from simrun.resources import (
     DEFAULT_PER_WORKER_GB,
     WINDOW,
+    Observation,
     ResourceKey,
     ResourceStore,
+    resolve_observations,
     resource_key,
 )
 from simrun.worker import WorkerReport
@@ -226,3 +228,25 @@ def test_the_demo_learns_per_sleep() -> None:
     slow = resource_key(SQUARES, {"n": 600, "sleep_s": 0.4}, "")
     assert fast != slow
     assert fast == resource_key(SQUARES, {"n": 9, "sleep_s": 0.2}, "")
+
+
+def test_the_observations_of_a_model(tmp_path: Path) -> None:
+    store = ResourceStore(tmp_path / "res.db")
+    other = ResourceKey(task_type="scan", model="other")
+    variant = ResourceKey(task_type="fit", model="hctz", variant='{"a": 1}')
+    for _ in range(WINDOW + 2):
+        store.record(KEY, report(2 + 4.6 * 36), base_gb=2.0, run="r1")
+    store.record(other, report(2 + 1.0 * 36), base_gb=2.0)
+    store.record(
+        variant, report(None, limit_gb=2 + 3.0 * 36), base_gb=2.0, oom=True, run="r2"
+    )
+    observed = store.observations_of_model("hctz")
+    assert list(observed) == [variant, KEY]
+    assert len(observed[KEY]) == WINDOW
+    assert observed[variant] == [Observation(3.0, 10.0, True, "r2")]
+    # the store resolves what the observations resolve to
+    for key, rows in observed.items():
+        assert store.resolve(key, ResourceHint(), None) == resolve_observations(
+            rows, ResourceHint(), None
+        )
+    assert store.observations_of_model("") == {}

@@ -1,0 +1,33 @@
+name: Set up the build of the WebAssembly module
+description: >-
+  The Rust toolchain of rust-toolchain.toml (with the target
+  wasm32-unknown-unknown), the cache of the build and the wasm-bindgen CLI of
+  the version of Cargo.lock: what `npm run wasm` in frontend/ needs, which
+  `npm run build`, `test` and `typecheck` run first
+inputs:
+  cache:
+    description: >-
+      whether the job restores the cache of the build of the module, which only
+      develop saves; the release builds without one
+    required: false
+    default: "true"
+runs:
+  using: composite
+  steps:
+    - name: Install the toolchain of rust-toolchain.toml
+      shell: bash
+      run: rustup show active-toolchain || rustup toolchain install
+    - name: Cache the build of the module
+      if: inputs.cache == 'true'
+      uses: Swatinem/rust-cache@v2
+      with:
+        shared-key: wasm
+        save-if: ${{ github.ref == 'refs/heads/develop' }}
+    - name: Install wasm-bindgen, the version of Cargo.lock
+      shell: bash
+      run: |
+        version=$(cargo metadata --format-version 1 --locked | jq -r '.packages[] | select(.name == "wasm-bindgen") | .version')
+        echo "wasm-bindgen $version"
+        curl -sSfL --retry 3 "https://github.com/wasm-bindgen/wasm-bindgen/releases/download/$version/wasm-bindgen-$version-x86_64-unknown-linux-musl.tar.gz" \
+          | tar -xz -C "$RUNNER_TEMP"
+        echo "$RUNNER_TEMP/wasm-bindgen-$version-x86_64-unknown-linux-musl" >> "$GITHUB_PATH"

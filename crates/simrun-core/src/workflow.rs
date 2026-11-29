@@ -37,6 +37,14 @@ pub enum SplitMode {
 }
 
 impl SplitMode {
+    /// The value as a workflow writes it.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Fastest => "fastest",
+            Self::SingleServer => "single-server",
+        }
+    }
+
     fn of(text: &str) -> Self {
         if text == "single-server" {
             Self::SingleServer
@@ -117,6 +125,48 @@ impl TaskSpec {
         out
     }
 
+    /// The task as the json dump of the python model without its defaults.
+    pub fn compact(&self) -> Value {
+        let mut map = Map::new();
+        map.insert_str("id", Value::Str(self.id.clone()));
+        map.insert_str("type", Value::Str(self.task_type.clone()));
+        if !self.settings.is_empty() {
+            map.insert_str("settings", self.settings_value());
+        }
+        if !self.inputs.is_empty() {
+            let inputs = self
+                .inputs
+                .iter()
+                .map(|(k, v)| (Value::Str(k.clone()), Value::Str(v.clone())))
+                .collect();
+            map.insert_str("inputs", Value::Map(inputs));
+        }
+        if let Some(split) = self.split {
+            map.insert_str("split", Value::Str(split.as_str().to_owned()));
+        }
+        if let Some(resources) = &self.resources {
+            let mut fields = Map::new();
+            if let Some(workers) = resources.workers {
+                fields.insert_str("workers", Value::Int(i128::from(workers)));
+            }
+            if let Some(memory) = resources.memory_per_worker_gb {
+                fields.insert_str("memory_per_worker_gb", Value::Float(memory));
+            }
+            if let Some(scratch) = resources.scratch_gb {
+                fields.insert_str("scratch_gb", Value::Float(scratch));
+            }
+            if let Some(gpus) = resources.gpus {
+                fields.insert_str("gpus", Value::Int(i128::from(gpus)));
+            }
+            map.insert_str("resources", Value::Map(fields));
+        }
+        if !self.stage.is_empty() {
+            let stage = self.stage.iter().map(|s| Value::Str(s.clone())).collect();
+            map.insert_str("stage", Value::List(stage));
+        }
+        Value::Map(map)
+    }
+
     /// The settings as a mapping.
     pub fn settings_value(&self) -> Value {
         Value::Map(
@@ -145,6 +195,13 @@ pub struct Workflow {
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 #[error("{0}")]
 pub struct WorkflowError(pub String);
+
+/// The compact YAML of a workflow, `simrun.workflow.workflow_yaml`: the fields
+/// which differ from the defaults, `name` and `tasks` always, a sequence indented
+/// below its key.
+pub fn workflow_yaml(workflow: &Workflow) -> String {
+    crate::yaml::dump(&workflow.compact())
+}
 
 /// Why a value is no workflow.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -269,6 +326,25 @@ impl Workflow {
     /// See [`Workflow::from_value`].
     pub fn from_json(json: &serde_json::Value) -> Result<Self, Refusal> {
         Self::from_value(&Value::from_json(json))
+    }
+
+    /// The workflow as `model_dump(mode="json", exclude_defaults=True)` of the
+    /// python model dumps it, with `name` and `tasks` first, as `workflow_yaml`
+    /// writes them: the fields which differ from their defaults.
+    pub fn compact(&self) -> Value {
+        let mut map = Map::new();
+        map.insert_str("name", Value::Str(self.name.clone()));
+        map.insert_str(
+            "tasks",
+            Value::List(self.tasks.iter().map(TaskSpec::compact).collect()),
+        );
+        if self.split != SplitMode::Fastest {
+            map.insert_str("split", Value::Str(self.split.as_str().to_owned()));
+        }
+        if let Some(reserve) = &self.reserve {
+            map.insert_str("reserve", Value::Str(reserve.clone()));
+        }
+        Value::Map(map)
     }
 
     fn check(&self) -> Result<(), WorkflowError> {

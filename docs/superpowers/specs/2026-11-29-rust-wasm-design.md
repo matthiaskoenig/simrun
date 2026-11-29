@@ -1,6 +1,6 @@
 # simrun in Rust and WebAssembly: design
 
-Status: phase 1 implemented (`crates/simrun-core`, `crates/simrun-wasm`), the later phases are planned in `docs/superpowers/plans/2026-11-29-rust-wasm.md`. Date: 2026-11-29.
+Status: phases 1 and 2 implemented (`crates/simrun-core`, `crates/simrun-wasm`, the Editor of the web app on the module), the later phases are planned in `docs/superpowers/plans/2026-11-29-rust-wasm.md`. Date: 2026-11-29.
 
 ## Decisions of the maintainer
 
@@ -208,11 +208,11 @@ No migration of `run.json` is needed; a format version (`"format": 1`) is not ad
 
 The Rust service serves the routes of `frontend/src/api/openapi.json` (32 paths) with the same bodies, status codes and refusals (422 with the joined errors, 409, 404). Its OpenAPI document is generated (utoipa) and compared with the committed `openapi.json` after a normalization (key order, titles), so `schema.d.ts` of the web app stays valid. Recorded exchanges of the python service on the `FakeBackend` (requests and responses of the tests of `tests/service/`) are replayed against the Rust service in the contract tests. The event streams (`/events`, `/runs/{id}/events`, the edit sessions) keep their SSE events.
 
-New routes for the browser: `GET /task-types/manifests` (the manifests of the registry) and the modules of wasm implementations. The web app then validates and plans in wasm while it edits, and the service stays the authority at the submission.
+New routes for the browser: `GET /task-types/manifests` (the manifests of the registry), `POST /estimate/context` (what `/estimate` plans with besides the workflow for the sources of a submission: the priority of the caller, the nodes with their reservations, `pod_start_s`, whether the backend runs extra workers, the model and the last observations of every key of the model; it refuses sources without snapshots as a submission does) and the modules of wasm implementations. The web app then validates and plans in wasm while it edits, and the service stays the authority at the submission.
 
 ## The web app
 
-1. Phase 2: the Editor validates a draft in wasm on every change (no debounce, no request, offline), the estimate of a task (the plan of its pods) is computed in the browser, `/validate` is called only at a save or a run. The module is built by the frontend build (`npm run build` runs `wasm-bindgen --target web`), loaded once.
+1. Phase 2 (done): the Editor validates a draft in wasm on every change (no debounce, no request, offline), the estimate of the workflow (`simrun-core::estimate`, the answer of `/estimate`) is computed in the browser with the context of `/estimate/context` (asked again after 30 s or a change of the sources), `/validate` is called only at a save or a run and its answer replaces the browser's. A type whose units are counted by python (`count_units`) is estimated by the service; a python type names the setting of its units with `units_setting` (`demo.squares`: `n`), which its manifest writes as `count_units: {"setting": ...}`, so the browser counts them. The download of the YAML is written in the browser (`yaml::dump`, PyYAML's emitter with the representer of `simrun.workflow`, a literal block for a text of several lines, which no longer depends on the import of hera). The module is built by the frontend build (`npm run wasm`: cargo and `wasm-bindgen --target web` without the name section), loaded once, when the Editor opens, and kept under a budget of 1.25 MB (1.16 MB, 0.40 MB gzip).
 2. Later: the client of the API (`src/api/`) moves to `simrun-wasm` (one client for the command line and the browser), and the browser backend runs workflows in the page.
 
 ## Packaging and release

@@ -51,7 +51,7 @@ def test_the_manifest_of_a_split_type():
     assert manifest["implementations"] == [
         {
             "kind": "python",
-            "count_units": "simrun.demo:count_units",
+            "count_units": {"setting": "n"},
             "setup": "simrun.demo:setup",
             "unit": "simrun.demo:compute_unit",
             "merge": "simrun.demo:merge",

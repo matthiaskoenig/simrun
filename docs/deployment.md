@@ -50,7 +50,7 @@ The Service `simrun` (port 80) is reached by the clients, e.g. through an ingres
 
 ## The service image
 
-`deploy/service/Dockerfile` is the image `simrun-service` of `deploy/cluster/simrun.yaml`: uv (the service resolves the environments of the runs), simrun with the dependencies of its lock, its wheel at `/opt/simrun/` (the `simrun_wheel` of the settings), the plugins and the [web app](web-app.md) at `/opt/simrun/web` (the `web` of the settings, served at `/ui/`). Build it from a context of the requirements of the lock, the wheel, the wheels of the plugins and the built web app (node 24):
+`deploy/service/Dockerfile` is the image `simrun-service` of `deploy/cluster/simrun.yaml`: uv (the service resolves the environments of the runs), simrun with the dependencies of its lock, its wheel at `/opt/simrun/` (the `simrun_wheel` of the settings), the plugins and the [web app](web-app.md) at `/opt/simrun/web` (the `web` of the settings, served at `/ui/`). Build it from a context of the requirements of the lock, the wheel, the wheels of the plugins and the built web app (node 24, and for its WebAssembly module the Rust toolchain and the wasm-bindgen of `Cargo.lock`, see [the web app](web-app.md#development)):
 
 ```bash
 mkdir -p build/service/plugins

@@ -56,6 +56,7 @@ async function submit(): Promise<void> {
         <input
           id="token"
           v-model="token"
+          name="token"
           type="password"
           autocomplete="current-password"
           spellcheck="false"

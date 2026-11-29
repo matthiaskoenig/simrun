@@ -180,9 +180,10 @@ pub enum Implementation {
         /// Completes the settings before a submission.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         plan: Option<String>,
-        /// Counts the units.
+        /// Counts the units: a `module:function` reference, or the setting
+        /// which is the number of units (`units_setting` of the python type).
         #[serde(default, skip_serializing_if = "Option::is_none")]
-        count_units: Option<String>,
+        count_units: Option<CountUnits>,
         /// Prepares a process.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         setup: Option<String>,

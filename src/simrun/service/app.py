@@ -48,10 +48,16 @@ from starlette.formparsers import MultiPartException, MultiPartParser
 from simrun.argo import workflow_name
 from simrun.config import ClusterConfig
 from simrun.ledger import Ledger, LedgerCounts
+from simrun.manifest import manifest_of
 from simrun.planner import Node, PlanError, TaskPlan, plan_task
-from simrun.plugins import TaskType, load_task_types, resolve
+from simrun.plugins import TaskType, UnitsError, load_task_types, resolve
 from simrun.plugins_builtin import COMMAND
-from simrun.resources import ResolvedResources, ResourceStore, resource_key
+from simrun.resources import (
+    Observation,
+    ResolvedResources,
+    ResourceStore,
+    resource_key,
+)
 from simrun.service.auth import Identity, authenticate, load_tokens, priority_of
 from simrun.service.backend import Backend, Placement
 from simrun.service.compare import CompareTable, compare_runs
@@ -330,6 +336,68 @@ class TaskEstimate(BaseModel):
     resources: ResolvedResources
     plan: TaskPlan
     seconds: float | None
+
+
+class EstimateContextRequest(BaseModel):
+    """The sources an estimate in the browser is made for.
+
+    Attributes:
+        sources: The snapshots of the sources, the model first, as a submission
+            of the workflow names them.
+    """
+
+    sources: list[SourceProvenance] = Field(default_factory=list)
+
+
+class NodeView(BaseModel):
+    """A node as the planner plans with it, see `simrun.planner.Node`."""
+
+    name: str
+    cores: int
+    memory_gb: float
+    gpus: int
+    reserved_by: str | None
+    allocatable_cores: float
+    allocatable_memory_gb: float
+
+
+class KeyObservations(BaseModel):
+    """The observations of a key of the model of an estimate.
+
+    Attributes:
+        task_type: The task type of the key.
+        variant: The variant of the key, see `simrun.resources.resource_key`.
+        observations: The last `simrun.resources.WINDOW` observations, oldest first.
+    """
+
+    task_type: str
+    variant: str
+    observations: list[Observation]
+
+
+class EstimateContext(BaseModel):
+    """What `/estimate` plans with besides the workflow, for the planner of the web app.
+
+    The web app estimates a workflow in the browser (`simrun-core` in WebAssembly)
+    with the manifests of `/task-types/manifests` and this context, with the
+    answers of `/estimate`; the service stays the authority at a submission.
+
+    Attributes:
+        priority: The priority of the caller.
+        nodes: The nodes of the cluster with their reservations.
+        pod_start_s: The seconds a pod takes to start, see `ClusterConfig`.
+        extra_workers: Whether the backend runs extra workers of a split task;
+            without, every task is planned on one server.
+        model: The name of the model, the first source, empty without.
+        observations: The learned resources of every key of the model.
+    """
+
+    priority: Priority
+    nodes: list[NodeView]
+    pod_start_s: float
+    extra_workers: bool
+    model: str
+    observations: list[KeyObservations]
 
 
 class TaskProgress(BaseModel):
@@ -813,9 +881,12 @@ class _Service:
         for task in workflow.order():
             task_type = self.types[task.type]
             units = None
-            if task_type.splittable and task_type.count_units is not None:
+            if task_type.splittable:
                 settings = task_type.settings.model_validate(task.settings)
-                units = resolve(task_type.count_units)(settings)
+                try:
+                    units = task_type.units(settings)
+                except UnitsError as error:
+                    raise HTTPException(422, f"task {task.id!r}: {error}") from error
             key = resource_key(task_type, task.settings, model)
             resources = self.resources.resolve(key, task_type.hint, task.resources)
             mode = request.split or task.split or workflow.split
@@ -1578,6 +1649,10 @@ def create_app(
     def task_types() -> list[TaskTypeView]:
         return [TaskTypeView.of(service.types[name]) for name in sorted(service.types)]
 
+    @app.get("/task-types/manifests")
+    def task_type_manifests() -> list[dict[str, Any]]:
+        return [manifest_of(service.types[name]) for name in sorted(service.types)]
+
     @app.post("/workflows/yaml", response_class=PlainTextResponse)
     def workflow_to_yaml(workflow: Workflow) -> str:
         return workflow_yaml(workflow)
@@ -1817,6 +1892,27 @@ def create_app(
         finally:
             await form.close()
 
+    @app.post("/estimate/context")
+    def estimate_context(
+        request: EstimateContextRequest, caller: Caller
+    ) -> EstimateContext:
+        service._check_sources(request.sources)
+        model = request.sources[0].name if request.sources else ""
+        observed = service.resources.observations_of_model(model)
+        return EstimateContext(
+            priority=priority_of(caller, settings.owner),
+            nodes=[NodeView(**dataclasses.asdict(n)) for n in backend.nodes()],
+            pod_start_s=settings.cluster.pod_start_s,
+            extra_workers=backend.extra_workers,
+            model=model,
+            observations=[
+                KeyObservations(
+                    task_type=key.task_type, variant=key.variant, observations=rows
+                )
+                for key, rows in observed.items()
+            ],
+        )
+
     @app.post("/estimate")
     def estimate(request: SubmitRequest, caller: Caller) -> dict[str, TaskEstimate]:
         priority = priority_of(caller, settings.owner)
@@ -1825,7 +1921,8 @@ def create_app(
             seconds = None
             if resources.seconds_per_unit is not None and plan.units is not None:
                 slots = plan.pods * plan.shape.processes
-                rounds = -(-plan.units // slots)
+                # a task without units has no rounds (its pod has no processes)
+                rounds = -(-plan.units // slots) if slots else 0
                 seconds = resources.seconds_per_unit * rounds
             result[task_id] = TaskEstimate(
                 resources=resources, plan=plan, seconds=seconds

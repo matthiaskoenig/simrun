@@ -12,6 +12,10 @@ const props = defineProps<{
   workflow: Workflow;
   types: TaskTypeView[];
   estimate: Record<string, TaskEstimate>;
+  /** Why the valid workflow has no estimate, null otherwise. */
+  estimateError?: string | null;
+  /** Whether the workflow is valid, null while not validated. */
+  valid?: boolean | null;
   taskErrors: Record<string, string[]>;
   errors: string[];
   group: string | null;
@@ -26,6 +30,15 @@ const emit = defineEmits<{
 }>();
 
 const task = computed(() => props.workflow.tasks.find((t) => t.id === props.selected) ?? null);
+
+// what the task panel says without an estimate: why there is none, its own refusal without the prefix of the task
+const noEstimate = computed((): { text: string; refused: boolean } => {
+  if (props.valid === false) return { text: "No estimate while the workflow is not valid.", refused: false };
+  const error = props.estimateError;
+  if (!error) return { text: "No estimate yet.", refused: false };
+  const own = `task '${task.value?.id}': `;
+  return { text: `No estimate: ${error.startsWith(own) ? error.slice(own.length) : error}`, refused: true };
+});
 </script>
 
 <template>
@@ -37,6 +50,7 @@ const task = computed(() => props.workflow.tasks.find((t) => t.id === props.sele
       :task="task"
       :type="types.find((t) => t.name === task!.type) ?? null"
       :estimate="estimate[task.id] ?? null"
+      :no-estimate="noEstimate"
       :errors="taskErrors[task.id] ?? []"
       @change="(next) => emit('change', next)"
       @rename="(from, to, next) => emit('rename', from, to, next)"

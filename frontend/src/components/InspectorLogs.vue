@@ -113,11 +113,11 @@ function lineClass(l: { header: boolean; executor: boolean; error: boolean }): s
   <div class="flex min-h-0 flex-1 flex-col bg-gray-950">
     <div v-if="text" data-logs-bar class="flex items-center justify-end gap-4 border-b border-gray-800 px-3 py-1.5">
       <label v-if="hidden > 0" class="flex items-center gap-1.5 text-[11px] text-gray-400">
-        <input v-model="showExecutor" data-executor type="checkbox" class="size-3 accent-gray-400" />
+        <input v-model="showExecutor" data-executor name="executor" type="checkbox" class="size-3 accent-gray-400" />
         lines of the Argo executor ({{ hidden }})
       </label>
       <label class="flex items-center gap-1.5 text-[11px] text-gray-400">
-        <input v-model="wrap" data-wrap type="checkbox" class="size-3 accent-gray-400" />
+        <input v-model="wrap" data-wrap name="wrap" type="checkbox" class="size-3 accent-gray-400" />
         wrap lines
       </label>
     </div>

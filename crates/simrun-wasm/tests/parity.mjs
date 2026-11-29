@@ -1,15 +1,19 @@
 // The parity of the WebAssembly module with the python implementation: the
 // goldens of `scripts/rust_parity.py` (crates/simrun-core/tests/data/parity)
-// through the bindings of `wasm-bindgen --target nodejs`, as the web app calls
-// them. Run after the build, see "Rust workspace" in docs/development.md:
+// through the bindings of `wasm-bindgen --target web` which the web app bundles
+// (`npm run wasm` in frontend/ writes them), with the texts of the bodies as the
+// service reads them. Run after the build, see "Rust workspace" in
+// docs/development.md:
 //
-//   node crates/simrun-wasm/tests/parity.mjs target/simrun-wasm/node
+//   node crates/simrun-wasm/tests/parity.mjs frontend/src/wasm/pkg
 import { readFileSync, readdirSync } from "node:fs";
-import { createRequire } from "node:module";
 import { join, resolve } from "node:path";
+import { pathToFileURL } from "node:url";
+import { isDeepStrictEqual } from "node:util";
 
-const bindings = resolve(process.argv[2] ?? "target/simrun-wasm/node");
-const { Simrun } = createRequire(import.meta.url)(join(bindings, "simrun_wasm.js"));
+const bindings = resolve(process.argv[2] ?? "frontend/src/wasm/pkg");
+const { initSync, Simrun } = await import(pathToFileURL(join(bindings, "simrun_wasm.js")).href);
+initSync({ module: readFileSync(join(bindings, "simrun_wasm_bg.wasm")) });
 const data = new URL("../../simrun-core/tests/data/", import.meta.url).pathname;
 const read = (path) => JSON.parse(readFileSync(join(data, path), "utf8"));
 
@@ -90,6 +94,26 @@ for (const c of read("parity/planner.json")) {
   } catch (error) {
     if (!c.crash && error.message !== c.error) failures.push(`planner ${c.name}: ${error.message} != ${c.error}`);
   }
+}
+
+for (const c of read("parity/workflow-yaml.json")) {
+  total += 1;
+  let got = null;
+  try {
+    got = builtin.workflowYaml(c.body);
+  } catch {
+    // a refusal, which the golden has as null
+  }
+  if (got !== c.yaml) failures.push(`workflow yaml ${c.name}: ${JSON.stringify(got)} != ${JSON.stringify(c.yaml)}`);
+}
+
+const estimates = read("parity/estimate.json");
+const service = new Simrun(JSON.stringify(estimates.manifests));
+for (const c of estimates.cases) {
+  total += 1;
+  const got = JSON.parse(service.estimate(JSON.stringify(c.request), JSON.stringify(estimates.contexts[c.context])));
+  const expected = c.status === 200 ? { estimate: c.answer } : { refused: { status: c.status, detail: c.answer.detail } };
+  if (!isDeepStrictEqual(got, expected)) failures.push(`estimate ${c.name}: ${JSON.stringify(got)} != ${JSON.stringify(expected)}`);
 }
 
 if (failures.length) {

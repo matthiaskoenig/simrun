@@ -12,6 +12,7 @@ export { ApiError };
 
 type Schemas = components["schemas"];
 export type EditSession = Schemas["EditSession"];
+export type EstimateContext = Schemas["EstimateContext"];
 export type Identity = Schemas["Identity"];
 export type OutputFile = Schemas["OutputFile"];
 export type PodUsage = Schemas["PodUsage"];
@@ -29,6 +30,7 @@ export type TaskTypeView = Schemas["TaskTypeView"];
 export type TreeState = Schemas["TreeState"];
 export type ValidationResult = Schemas["ValidationResult"];
 export type SourceProvenance = Schemas["SourceProvenance"];
+export type SplitMode = Schemas["SplitMode"];
 export type WorkerView = Schemas["WorkerView"];
 export type Workflow = Schemas["Workflow"];
 
@@ -75,6 +77,8 @@ export const api = {
   servers: (): Promise<ServerUsage[]> => json("/servers"),
   /** The task types of the service. */
   taskTypes: (): Promise<TaskTypeView[]> => json("/task-types"),
+  /** The manifests of the task types of the service, which the core in the browser validates and plans with. */
+  taskTypeManifests: (): Promise<unknown[]> => json("/task-types/manifests"),
   /** The edit sessions of the caller, newest first. */
   edits: (): Promise<EditSession[]> => json("/edits"),
   /** One edit session. */
@@ -93,6 +97,8 @@ export const api = {
   /** The resources, plan and duration per task of a workflow. */
   estimate: (workflow: Workflow, sources: SourceProvenance[]): Promise<Record<string, TaskEstimate>> =>
     json("/estimate", post({ workflow, sources })),
+  /** What `/estimate` plans with for these sources besides the workflow, for the estimate in the browser. */
+  estimateContext: (sources: SourceProvenance[]): Promise<EstimateContext> => json("/estimate/context", post({ sources })),
   /** The YAML of a workflow as a save writes it. */
   workflowYaml: async (workflow: Workflow): Promise<string> => (await call("/workflows/yaml", post(workflow))).text(),
 };

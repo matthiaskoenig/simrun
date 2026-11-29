@@ -1,5 +1,5 @@
 //! The core of simrun: the model of a workflow and its validation, the manifests
-//! of the task types and the planner, the same code natively and in a browser
+//! of the task types, the planner, the learned resources and the estimate, the same code natively and in a browser
 //! (`simrun-wasm`).
 //!
 //! It behaves as the python implementation (`simrun.workflow`,
@@ -10,9 +10,11 @@
 //! `docs/superpowers/specs/2026-11-29-rust-wasm-design.md`.
 
 pub mod error;
+pub mod estimate;
 pub mod manifest;
 pub mod planner;
 pub mod pyfmt;
+pub mod resources;
 pub mod schema;
 pub mod validate;
 pub mod value;
@@ -27,4 +29,6 @@ pub use manifest::{Manifest, Registry};
 pub use planner::{Node, PlanError, PodShape, ResolvedResources, TaskPlan, plan_task};
 pub use validate::{ValidationResult, validate, validate_workflow};
 pub use value::Value;
-pub use workflow::{Priority, SplitMode, TaskSpec, Workflow, WorkflowError, load_workflow};
+pub use workflow::{
+    Priority, SplitMode, TaskSpec, Workflow, WorkflowError, load_workflow, workflow_yaml,
+};

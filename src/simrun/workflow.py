@@ -164,11 +164,26 @@ def dump_workflow(workflow: Workflow, path: Path) -> None:
 
 
 class _IndentedDumper(yaml.SafeDumper):
-    """The safe dumper which indents a sequence below its key, as `- id:` below `tasks:`."""
+    """The safe dumper which indents a sequence below its key, as `- id:` below `tasks:`.
+
+    A text of several lines is written as a literal block, every other text as
+    the safe dumper chooses. The dumper has its own representer of a `str`, so
+    what it writes does not depend on whether hera, which changes the one of
+    PyYAML when it is imported (it quotes what go-yaml reads as no text, for the
+    manifests of Argo), was imported.
+    """
 
     def increase_indent(self, flow: bool = False, indentless: bool = False) -> None:
         """Indent every block, also a sequence which PyYAML would leave indentless."""
         super().increase_indent(flow, False)
+
+    def represent_text(self, data: str) -> yaml.ScalarNode:
+        """A text of several lines as a literal block, another as the safe dumper chooses."""
+        style = "|" if "\n" in data else None
+        return self.represent_scalar("tag:yaml.org,2002:str", data, style=style)
+
+
+_IndentedDumper.add_representer(str, _IndentedDumper.represent_text)
 
 
 def workflow_yaml(workflow: Workflow) -> str:

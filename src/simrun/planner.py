@@ -65,11 +65,15 @@ class Node:
         allocatable_cores: float | None = None,
         allocatable_memory_gb: float | None = None,
     ) -> None:
-        """Create the node; the allocatable cores and memory default to the others."""
+        """Create the node; the allocatable cores and memory default to the others.
+
+        The memory is a float also when given as an integer, as the service
+        answers it (`/estimate/context`), so a message names it the same way.
+        """
         values = {
             "name": name,
             "cores": cores,
-            "memory_gb": memory_gb,
+            "memory_gb": float(memory_gb),
             "gpus": gpus,
             "reserved_by": reserved_by,
             "allocatable_cores": float(
@@ -319,10 +323,14 @@ def plan_task(
             # a single command is one process, unless it uses the cores of its pod
             pod = shape(resources, nodes, None if task_type.uses_cores else 1)
         return TaskPlan(task.id, 1, pod, base, extra, None, coordinator_merges=True)
+    if units is not None and units < 0:
+        raise PlanError(f"a split task cannot have {units} units")
     # no more processes than units: the other cores stay free for other tasks
     pod = shape(resources, nodes, units)
     pods = 1
     if mode == SplitMode.FASTEST and units is not None:
+        if pod.processes == 0:
+            raise PlanError("a split task without units has no pod")
         pods = min(MAX_PIECES, _slots(pod, nodes), math.ceil(units / pod.processes))
         if resources.seconds_per_unit is not None:
             # the wall time of the work on one pod, in seconds

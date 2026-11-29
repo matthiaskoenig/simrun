@@ -50,25 +50,25 @@ function update(edit: (workflow: Workflow) => void): void {
       <h3 class="text-xs font-semibold tracking-wide text-gray-500 uppercase">Workflow</h3>
       <label class="block">
         <span class="mb-1 block text-xs text-gray-600">Name</span>
-        <input data-name :class="INPUT" :value="workflow.name" @input="(e) => update((w) => (w.name = (e.target as HTMLInputElement).value))" />
+        <input data-name name="workflow-name" :class="INPUT" :value="workflow.name" @input="(e) => update((w) => (w.name = (e.target as HTMLInputElement).value))" />
       </label>
       <label class="block">
         <span class="mb-1 block text-xs text-gray-600">Split</span>
-        <select data-split :class="INPUT" :value="workflow.split" @change="(e) => update((w) => (w.split = (e.target as HTMLSelectElement).value as Workflow['split']))">
+        <select data-split name="split" :class="INPUT" :value="workflow.split" @change="(e) => update((w) => (w.split = (e.target as HTMLSelectElement).value as Workflow['split']))">
           <option value="fastest">fastest</option>
           <option value="single-server">single server</option>
         </select>
       </label>
       <label class="block">
         <span class="mb-1 block text-xs text-gray-600">Reserve a whole server <span class="text-gray-400">(benchmarks)</span></span>
-        <select data-reserve :class="INPUT" :value="workflow.reserve ?? ''" @change="(e) => update((w) => (w.reserve = (e.target as HTMLSelectElement).value || null))">
+        <select data-reserve name="reserve" :class="INPUT" :value="workflow.reserve ?? ''" @change="(e) => update((w) => (w.reserve = (e.target as HTMLSelectElement).value || null))">
           <option value="">none</option>
           <option v-for="name in reservable" :key="name" :value="name">{{ name }}</option>
         </select>
       </label>
       <label class="block">
         <span class="mb-1 block text-xs text-gray-600">Group of the run</span>
-        <input data-group :class="INPUT" :value="group ?? ''" placeholder="none" @input="(e) => emit('update:group', (e.target as HTMLInputElement).value || null)" />
+        <input data-group name="group" :class="INPUT" :value="group ?? ''" placeholder="none" @input="(e) => emit('update:group', (e.target as HTMLInputElement).value || null)" />
       </label>
     </section>
     <section class="space-y-3">

@@ -446,6 +446,9 @@ pub fn plan_task(
             warnings,
         });
     }
+    if let Some(units) = units.filter(|u| *u < 0) {
+        return Err(PlanError(format!("a split task cannot have {units} units")));
+    }
     // no more processes than units: the other cores stay free for other tasks
     let pod = shape(resources, nodes, units, &mut warnings)?;
     let mut pods = 1;

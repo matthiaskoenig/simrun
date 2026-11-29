@@ -51,6 +51,9 @@ function mockFetch(events: string | (() => string), handler: Handler = () => rep
     const path = String(input);
     if (path.endsWith("/events")) return new Response(body(typeof events === "string" ? events : events()));
     if (path === "/task-types") return reply([]);
+    // without the manifests, the core of the browser does not load: these tests
+    // are of the service validating and estimating (see edit.wasm.test.ts)
+    if (path === "/task-types/manifests") return reply({ detail: "not found" }, 404);
     return handler(path, init);
   });
   vi.stubGlobal("fetch", mock);
@@ -74,6 +77,7 @@ describe("useEdit", () => {
   beforeEach(() => {
     vi.useFakeTimers();
     auth.token.value = "secret";
+    vi.spyOn(console, "warn").mockImplementation(() => undefined);
   });
   afterEach(() => {
     vi.useRealTimers();
@@ -315,6 +319,7 @@ describe("useEdit", () => {
           }),
         );
       if (path === "/task-types") return reply([]);
+      if (path === "/task-types/manifests") return reply({ detail: "not found" }, 404);
       if (path === "/edits/abc/save") return new Promise<Response>((resolve) => (answer = resolve));
       return reply({ ok: true, errors: [] });
     });

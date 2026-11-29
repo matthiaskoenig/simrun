@@ -57,7 +57,9 @@
   "implementations": [
     {
       "kind": "python",
-      "count_units": "simrun.demo:count_units",
+      "count_units": {
+        "setting": "n"
+      },
       "setup": "simrun.demo:setup",
       "unit": "simrun.demo:compute_unit",
       "merge": "simrun.demo:merge"

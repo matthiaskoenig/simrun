@@ -234,6 +234,15 @@ def test_fastest_without_records_has_no_pod_without_units():
     assert _plan(units=1).pods == 1
 
 
+def test_a_split_task_without_units_has_no_pod():
+    with pytest.raises(PlanError, match="without units has no pod"):
+        _plan(units=0)
+    assert _plan(mode=SplitMode.SINGLE_SERVER, units=0).pods == 1
+    for mode in SplitMode:
+        with pytest.raises(PlanError, match="cannot have -5 units"):
+            _plan(mode=mode, units=-5)
+
+
 def test_single_server_ignores_the_work():
     plan = _plan_learned(10.0, units=400)
     assert plan.pods == MAX_PIECES

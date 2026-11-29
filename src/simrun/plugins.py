@@ -12,6 +12,10 @@ from pydantic import BaseModel
 ENTRY_POINT_GROUP = "simrun.task_types"
 
 
+class UnitsError(ValueError):
+    """The units of a task cannot be counted from its settings."""
+
+
 @dataclass(frozen=True)
 class ResourceHint:
     """Default resources of a task type.
@@ -55,7 +59,8 @@ class TaskType:
     """A type of task, registered as an entry point of `ENTRY_POINT_GROUP`.
 
     The callables are `"module:function"` strings, so a worker process resolves
-    them by import, see `resolve`. Signatures: `count_units(settings) -> int`,
+    them by import, see `resolve`. Signatures: `count_units(settings) -> int`
+    (or `units_setting`, the name of the setting which is the number of units),
     `setup(settings, paths) -> None` (once per process),
     `compute_unit(settings, index, paths) -> None`, `merge(settings, paths) -> None`
     and `plan(settings) -> settings`, which the client calls before a submission
@@ -82,6 +87,9 @@ class TaskType:
         uses_cores: Whether the command of an unsplit task uses the cores of its pod
             (a pool of processes); else the pod is sized for one process.
         count_units: Reference to the function counting the units of work.
+        units_setting: Name of the setting which is the number of units, instead of
+            `count_units`: a client without python (the web app, which plans in
+            WebAssembly) counts the units of the task by it as well.
         setup: Reference to the function preparing a process.
         compute_unit: Reference to the function computing one unit.
         merge: Reference to the function merging the units.
@@ -104,6 +112,7 @@ class TaskType:
     command: str | None = None
     uses_cores: bool = False
     count_units: str | None = None
+    units_setting: str | None = None
     setup: str | None = None
     compute_unit: str | None = None
     merge: str | None = None
@@ -115,7 +124,33 @@ class TaskType:
     @property
     def splittable(self) -> bool:
         """Whether the task can be split into pieces."""
-        return None not in (self.count_units, self.compute_unit, self.merge)
+        counts = self.count_units is not None or self.units_setting is not None
+        return counts and None not in (self.compute_unit, self.merge)
+
+    def units(self, settings: BaseModel) -> int:
+        """The number of units of a task.
+
+        Args:
+            settings: The settings of the task, validated by the settings model.
+
+        Returns:
+            The value of `units_setting`, else what `count_units` counts.
+
+        Raises:
+            UnitsError: The type counts no units, or its setting of the units is
+                no integer.
+        """
+        if self.units_setting is not None:
+            value = getattr(settings, self.units_setting, None)
+            if not isinstance(value, int) or isinstance(value, bool):
+                raise UnitsError(
+                    f"the units of {self.name} are counted by the setting "
+                    f"{self.units_setting!r}, which is {value!r}"
+                )
+            return value
+        if self.count_units is None:
+            raise UnitsError(f"{self.name} counts no units")
+        return resolve(self.count_units)(settings)
 
 
 def resolve(ref: str) -> Callable[..., Any]:

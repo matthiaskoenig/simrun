@@ -129,6 +129,102 @@ pub fn repr_float(value: f64) -> String {
     }
 }
 
+/// `json.dumps(value, sort_keys=sort_keys)`: the separators `", "` and `": "`,
+/// every character which is no ASCII escaped (`ensure_ascii`), a float as its
+/// `repr` and `NaN`, `Infinity` and `-Infinity` for the others. A key which is
+/// no string is written as `json` writes it (`1` as `"1"`, `True` as `"true"`),
+/// a timestamp, which `json` refuses, as its text.
+pub fn json_dumps(value: &Value, sort_keys: bool) -> String {
+    let mut out = String::new();
+    write_json(&mut out, value, sort_keys);
+    out
+}
+
+fn write_json(out: &mut String, value: &Value, sort_keys: bool) {
+    match value {
+        Value::Null => out.push_str("null"),
+        Value::Bool(true) => out.push_str("true"),
+        Value::Bool(false) => out.push_str("false"),
+        Value::Int(i) => {
+            let _ = write!(out, "{i}");
+        }
+        Value::Float(f) => out.push_str(&json_float(*f)),
+        Value::Str(s) | Value::Timestamp(s) => write_json_str(out, s),
+        Value::List(items) => {
+            out.push('[');
+            for (i, item) in items.iter().enumerate() {
+                if i > 0 {
+                    out.push_str(", ");
+                }
+                write_json(out, item, sort_keys);
+            }
+            out.push(']');
+        }
+        Value::Map(map) => {
+            let mut pairs: Vec<(String, &Value)> =
+                map.iter().map(|(k, v)| (json_key(k), v)).collect();
+            if sort_keys {
+                pairs.sort_by(|a, b| a.0.cmp(&b.0));
+            }
+            out.push('{');
+            for (i, (key, item)) in pairs.iter().enumerate() {
+                if i > 0 {
+                    out.push_str(", ");
+                }
+                write_json_str(out, key);
+                out.push_str(": ");
+                write_json(out, item, sort_keys);
+            }
+            out.push('}');
+        }
+    }
+}
+
+fn json_float(value: f64) -> String {
+    if value.is_nan() {
+        "NaN".to_owned()
+    } else if value.is_infinite() {
+        if value > 0.0 { "Infinity" } else { "-Infinity" }.to_owned()
+    } else {
+        repr_float(value)
+    }
+}
+
+fn json_key(key: &Value) -> String {
+    match key {
+        Value::Str(s) | Value::Timestamp(s) => s.clone(),
+        Value::Float(f) => json_float(*f),
+        other => {
+            let mut out = String::new();
+            write_json(&mut out, other, false);
+            out
+        }
+    }
+}
+
+fn write_json_str(out: &mut String, text: &str) {
+    out.push('"');
+    for c in text.chars() {
+        match c {
+            '"' => out.push_str("\\\""),
+            '\\' => out.push_str("\\\\"),
+            '\n' => out.push_str("\\n"),
+            '\r' => out.push_str("\\r"),
+            '\t' => out.push_str("\\t"),
+            '\u{8}' => out.push_str("\\b"),
+            '\u{c}' => out.push_str("\\f"),
+            ' '..='~' => out.push(c),
+            c => {
+                let mut units = [0u16; 2];
+                for unit in c.encode_utf16(&mut units) {
+                    let _ = write!(out, "\\u{unit:04x}");
+                }
+            }
+        }
+    }
+    out.push('"');
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -163,5 +259,22 @@ mod tests {
         assert_eq!(repr_str("'\""), "'\\'\"'");
         assert_eq!(repr_str("a\nb\\"), "'a\\nb\\\\'");
         assert_eq!(repr_str("\u{1}é"), "'\\x01é'");
+    }
+
+    #[test]
+    fn json_as_python_writes_it() {
+        let mut map = crate::value::Map::new();
+        map.insert_str("b", Value::List(vec![Value::Int(1), Value::Float(2.0)]));
+        map.insert_str("a", Value::Str("é\u{1F600}\"\u{7f}\n".into()));
+        let value = Value::Map(map.clone());
+        assert_eq!(
+            json_dumps(&value, true),
+            r#"{"a": "\u00e9\ud83d\ude00\"\u007f\n", "b": [1, 2.0]}"#
+        );
+        map.insert(Value::Int(3), Value::Float(f64::NAN));
+        assert_eq!(
+            json_dumps(&Value::Map(map), false),
+            r#"{"b": [1, 2.0], "a": "\u00e9\ud83d\ude00\"\u007f\n", "3": NaN}"#
+        );
     }
 }
