@@ -63,6 +63,7 @@ from simrun.service.backend import (
     FINAL_PHASES,
     PREEMPTED_PHASE,
     RETRYING_PHASE,
+    BackendKind,
     BackendStatus,
     FailedAttempt,
     Placement,
@@ -446,6 +447,8 @@ class ArgoBackend:
 
     # workflows
 
+    name = "argo"
+    kind: BackendKind = "cluster"
     runs_images = True
     extra_workers = True
 

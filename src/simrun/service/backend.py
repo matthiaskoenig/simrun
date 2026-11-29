@@ -2,7 +2,7 @@
 
 from collections.abc import Callable
 from pathlib import Path
-from typing import Protocol
+from typing import Literal, Protocol
 
 from pydantic import BaseModel, Field
 
@@ -18,6 +18,9 @@ PREEMPTED_PHASE = "Preempted"
 # the phase of a task node whose pod failed of itself (no kill for memory, no
 # eviction) and waits for its retry
 RETRYING_PHASE = "Retrying"
+
+BackendKind = Literal["local", "cluster"]
+"""Where a backend runs the runs: on this machine, or on the servers of a cluster."""
 
 
 class FailedAttempt(BaseModel):
@@ -107,6 +110,13 @@ class BackendStatus(BaseModel):
 
 class Backend(Protocol):
     """What the service needs of a cluster."""
+
+    name: str
+    """The name of the backend, e.g. `local` or `argo` (`GET /backends`)."""
+
+    kind: BackendKind
+    """Where the backend runs the runs: `local` on this machine, `cluster` on the
+    servers of a cluster; the web app offers them beside its own, the browser."""
 
     runs_images: bool
     """Whether the runs of the backend are containers: the service resolves the
