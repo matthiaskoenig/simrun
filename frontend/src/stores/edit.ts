@@ -18,7 +18,8 @@ import { ApiError, api } from "../api/client";
 import type { EditSession, EstimateContext, RunSummary, SourceProvenance, TaskEstimate, TaskTypeView, ValidationResult, Workflow } from "../api/client";
 import { stream } from "../api/sse";
 import { createCore, type Core } from "../wasm/simrun";
-import { browserRuns } from "./browser";
+import { planTasks } from "../browser/plans";
+import { browserRuns, planHost } from "./browser";
 
 /** How long after the last change the service validates the draft, when the core of the browser is not loaded. */
 export const VALIDATE_DEBOUNCE_MS = 400;
@@ -405,8 +406,11 @@ export function useEdit(): Edit {
     const checked = await authority(workflow);
     if (!checked.ok) throw new Error(`the workflow is not valid: ${checked.errors.join("; ")}`);
     const current = session.value;
+    // the command of a session plans the tasks with the types of its machine
     if (current?.connected) return api.runEdit(current.id, workflow, chosen);
-    return api.submit(workflow, sources(), chosen);
+    // else the plans which run in the browser; one which runs only where its type is installed refuses
+    const planned = core !== null ? await planTasks(core, workflow, planHost()) : workflow;
+    return api.submit(planned, sources(), chosen);
   }
 
   async function download(): Promise<void> {

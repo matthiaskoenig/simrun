@@ -192,6 +192,48 @@ pub fn browser_tasks(registry: &Registry, request: &BrowserRequest) -> Json {
     json!({"ok": errors.is_empty(), "errors": errors, "tasks": tasks, "workflow": record})
 }
 
+/// The tasks of a workflow whose types have a plan, as the browser plans them
+/// before a submission (`simrun.client.plan_tasks`): every such task with its
+/// settings as written and the implementation whose `plan` runs in the browser
+/// (`implementation`), or the reasons none does (`why`), e.g. a plan of python,
+/// which runs where its type is installed (`simrun edit`). A task of a type
+/// without a plan, or unknown, is submitted as written and not listed.
+pub fn task_plans(registry: &Registry, request: &BrowserRequest) -> Json {
+    let workflow = match Workflow::from_json(&request.workflow) {
+        Ok(workflow) => workflow,
+        Err(refusal) => return json!({"ok": false, "errors": refusal.lines(), "tasks": []}),
+    };
+    let mut errors = Vec::new();
+    let mut tasks = Vec::new();
+    for task in &workflow.tasks {
+        let Some(manifest) = registry.get(&task.task_type).filter(|m| m.has_plan()) else {
+            continue;
+        };
+        let (implementation, why) =
+            match choose(manifest, &["plan"], &request.services, &request.natives) {
+                Ok(found) => (
+                    serde_json::to_value(found).unwrap_or(Json::Null),
+                    Vec::new(),
+                ),
+                Err(why) => {
+                    errors.push(format!(
+                    "{}: the plan of its type runs where the type is installed, not in the browser",
+                    simrun_client::api::task_label(&task.id, &task.task_type)
+                ));
+                    (Json::Null, why)
+                }
+            };
+        tasks.push(json!({
+            "id": task.id,
+            "type": task.task_type,
+            "settings": task.settings_value().to_json(),
+            "implementation": implementation,
+            "why": why,
+        }));
+    }
+    json!({"ok": errors.is_empty(), "errors": errors, "tasks": tasks})
+}
+
 /// A value of JSON text as python's `json.dumps` writes it, with `indent`;
 /// with `field`, the value of that field of an object.
 ///
@@ -240,6 +282,51 @@ mod tests {
                 {"kind": "python", "count_units": {"setting": "n"}, "unit": "m:unit"},
             ],
         })
+    }
+
+    #[test]
+    fn the_plans_of_a_workflow_run_where_their_implementation_runs() {
+        let mut registry = Registry::builtin();
+        let mut planned = wasm_type(&["simrun.echo/1"]);
+        planned["name"] = json!("test.planned");
+        planned["implementations"][0]["ops"] =
+            json!(["plan", "count_units", "setup", "unit", "merge"]);
+        registry.add(Manifest::from_json(planned).unwrap()).unwrap();
+        let mut python = wasm_type(&[]);
+        python["name"] = json!("test.python");
+        python["implementations"] = json!([{"kind": "python", "plan": "m:plan", "count_units": {"setting": "n"}, "unit": "m:unit", "merge": "m:merge"}]);
+        registry.add(Manifest::from_json(python).unwrap()).unwrap();
+        let workflow = json!({"name": "w", "tasks": [
+            {"id": "a", "type": "demo.squares", "settings": {"n": 3}},
+            {"id": "b", "type": "test.planned", "settings": {"n": 2}},
+            {"id": "c", "type": "test.python", "settings": {"n": 1}},
+        ]});
+        let answer = task_plans(&registry, &request(workflow));
+        // a type without a plan is submitted as written
+        let ids: Vec<&str> = answer["tasks"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|t| t["id"].as_str().unwrap())
+            .collect();
+        assert_eq!(ids, ["b", "c"]);
+        assert_eq!(
+            answer["tasks"][0]["implementation"]["module"],
+            "squares.wasm"
+        );
+        assert_eq!(answer["tasks"][0]["settings"], json!({"n": 2}));
+        assert_eq!(answer["tasks"][1]["implementation"], Json::Null);
+        assert_eq!(
+            answer["tasks"][1]["why"],
+            json!(["python: runs in the python harness"])
+        );
+        assert_eq!(answer["ok"], false);
+        assert_eq!(
+            answer["errors"],
+            json!([
+                "task 'c' of type 'test.python': the plan of its type runs where the type is installed, not in the browser"
+            ])
+        );
     }
 
     #[test]
