@@ -2,6 +2,8 @@
 
 The notes of every release, newest first. They are kept in `release-notes/` of the repository and are the text of the [GitHub releases](https://github.com/matthiaskoenig/simrun/releases).
 
+--8<-- "release-notes/0.5.0.md"
+
 --8<-- "release-notes/0.4.1.md"
 
 --8<-- "release-notes/0.4.0.md"
