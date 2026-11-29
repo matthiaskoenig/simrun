@@ -20,6 +20,7 @@ import socket
 import subprocess
 import sys
 import time
+import zipfile
 from collections.abc import Callable, Generator, Iterator
 from contextlib import AbstractContextManager, contextmanager
 from pathlib import Path
@@ -144,6 +145,21 @@ def _entry_points(types: dict[str, TaskType], site: Path) -> None:
     (info / "entry_points.txt").write_text("\n".join(lines) + "\n")
 
 
+def _wheel_binaries(settings: ServiceSettings, tmp: Path) -> Path:
+    """The binaries of the wheel simrun-bin of the session, for an environment which
+    has not installed it (continuous integration builds it for the images)."""
+    assert settings.simrun_bin_wheel is not None, "no wheel simrun-bin"
+    out = tmp / "bin"
+    out.mkdir()
+    with zipfile.ZipFile(settings.simrun_bin_wheel) as wheel:
+        for info in wheel.infolist():
+            if "/scripts/" in info.filename and not info.is_dir():
+                target = out / Path(info.filename).name
+                target.write_bytes(wheel.read(info))
+                target.chmod(0o755)
+    return out
+
+
 @contextmanager
 def _rust_service(
     settings: ServiceSettings, types: dict[str, TaskType] | None, tmp: Path
@@ -153,8 +169,7 @@ def _rust_service(
     The task types given are found by the python of the service as plugins: their
     modules on its `PYTHONPATH`, their entry points in a distribution of their own.
     """
-    binaries = worker.harness_bin()
-    assert binaries is not None, "the Rust service needs the binaries of simrun-bin"
+    binaries = worker.harness_bin() or _wheel_binaries(settings, tmp)
     config = tmp / "settings.yaml"
     config.write_text(yaml.safe_dump(settings.model_dump(mode="json")))
     env = os.environ | {
