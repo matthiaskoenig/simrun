@@ -1427,9 +1427,11 @@ fn independent_tasks_run_side_by_side_with_a_share_of_the_cores() {
     // each planned with the 4 cores of the machine, admitted with half of them
     assert_eq!(shape_field(&run, "a", "processes"), 4.0);
     let (a, b) = (report(&f, &run.id, "a"), report(&f, &run.id, "b"));
+    // the harness runs no more processes than the CPUs of the machine
+    let two = json!(process::cpus().len().min(2));
     assert_eq!(
         (a["processes"].clone(), b["processes"].clone()),
-        (json!(2), json!(2))
+        (two.clone(), two)
     );
     let span = |r: &Json| {
         let start = r["started"].as_f64().unwrap();
@@ -1459,7 +1461,11 @@ fn the_longest_learned_work_gets_the_most_cores() {
     );
     assert_eq!(f.wait(&name).phase, "Succeeded");
     assert_eq!(report(&f, &run.id, "short")["processes"], 1);
-    assert_eq!(report(&f, &run.id, "long")["processes"], 7);
+    // the harness runs no more processes than the CPUs of the machine
+    assert_eq!(
+        report(&f, &run.id, "long")["processes"],
+        json!(process::cpus().len().min(7))
+    );
 }
 
 #[test]
