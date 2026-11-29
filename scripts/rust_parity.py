@@ -34,6 +34,7 @@ import random
 import re
 import sys
 import tempfile
+import time
 from collections.abc import Callable, Iterator
 from pathlib import Path
 from typing import Any
@@ -41,10 +42,12 @@ from typing import Any
 import yaml
 from pydantic import BaseModel, ValidationError
 
+from simrun import podspec
+from simrun.config import ClusterConfig
 from simrun.demo import SQUARES
 from simrun.ledger import Ledger
 from simrun.manifest import manifest_of
-from simrun.planner import Node, PlanError, plan_task
+from simrun.planner import Node, PlanError, PodShape, plan_task
 from simrun.plugins import ResourceHint, TaskType, load_task_types
 from simrun.plugins_builtin import COMMAND
 from simrun.resources import (
@@ -55,6 +58,9 @@ from simrun.resources import (
     resource_key,
 )
 from simrun.service.app import TaskTypeView, _errors, validate_workflow
+from simrun.service.local_backend import LocalBackend
+from simrun.snapshot import SourceProvenance
+from simrun.store import RunRecord, RunState
 from simrun.worker import WorkerReport
 from simrun.workflow import (
     Priority,
@@ -1471,6 +1477,201 @@ def ledger_cases(n: int = 400) -> dict[str, Any]:
     return {"n_units": LEDGER_UNITS, "old_beat": LEDGER_OLD_BEAT, "cases": cases}
 
 
+class _Report(BaseModel):
+    title: str = "report"
+
+
+PODSPEC_TYPES = {
+    **BUILTIN,
+    "demo.report": TaskType(
+        name="demo.report",
+        settings=_Report,
+        inputs=("a", "b", "z"),
+        command="report --settings {settings} --in={input} {input} --out {out}",
+        hint=ResourceHint(memory_base_gb=1.25, memory_per_worker_gb=0.5),
+    ),
+    "demo.boxed": TaskType(
+        name="demo.boxed",
+        settings=_Report,
+        command="boxed {out}",
+        image="registry:5000/boxed:2",
+    ),
+}
+
+
+def _podspec_record(sources: list[dict[str, Any]], image: str | None) -> RunRecord:
+    """A run of every kind of task of the podspec cases."""
+    command = {"image": "img:1", "cores": 2, "memory_gb": 4}
+    tasks = [
+        {"id": "squares", "type": "demo.squares", "settings": {"n": 4}},
+        {
+            "id": "report",
+            "type": "demo.report",
+            "inputs": {"b": "squares.squares", "a": "squares.squares"},
+            "stage": ["a"],
+        },
+        {
+            "id": "sum",
+            "type": "command",
+            "settings": command
+            | {"args": ["sum", "{input}", "--out={out}", "-s", "{settings}"]},
+            "inputs": {"z": "squares.squares", "y": "report.out", "Y": "report.out"},
+        },
+        {"id": "plain", "type": "command", "settings": command | {"args": ["echo"]}},
+        {"id": "boxed", "type": "demo.boxed", "inputs": {"x": "squares.squares"}},
+        {
+            "id": "badstage",
+            "type": "demo.report",
+            "inputs": {"a": "squares.squares"},
+            "stage": ["nope"],
+        },
+    ]
+    return RunRecord(
+        id="20261129-120000-abcdef",
+        submitted_by="mk",
+        owner="mk",
+        agent=None,
+        priority=Priority.OWNER,
+        group=None,
+        workflow=Workflow(name="podspec", tasks=tasks),
+        sources=[SourceProvenance.model_validate(s) for s in sources],
+        image=image,
+        reserve=None,
+        state=RunState.SUBMITTING,
+        tasks={},
+        plans={},
+        backend_name=None,
+        created=datetime.datetime(2026, 11, 29, 12, 0, tzinfo=datetime.UTC),
+        finished=None,
+        message=None,
+    )
+
+
+def _attempt(call: Callable[[], Any]) -> Any:
+    try:
+        return call()
+    except ValueError as error:
+        return {"error": str(error)}
+
+
+def _podspec_case(
+    record: RunRecord, task: TaskSpec, shape: PodShape, store: str, scratch: str
+) -> dict[str, Any]:
+    task_type = PODSPEC_TYPES[task.type]
+    return {
+        "record": record.model_dump(mode="json"),
+        "task": task.id,
+        "type": manifest_of(task_type),
+        "shape": dataclasses.asdict(shape),
+        "store": store,
+        "scratch": scratch,
+        "env": _attempt(
+            lambda: podspec.env_values(record, task, task_type, shape, store, scratch)
+        ),
+        "argv": _attempt(
+            lambda: podspec.unsplit_argv(record, task, task_type, store, scratch)
+        ),
+        "command": _attempt(
+            lambda: list(
+                podspec.unsplit_command(record, task, task_type, store, scratch)
+            )
+        ),
+        "image": _attempt(lambda: podspec.image(record, task, task_type)),
+        "merge_shape": dataclasses.asdict(
+            podspec.merge_shape(shape, task_type.hint.memory_base_gb)
+        ),
+    }
+
+
+def podspec_cases() -> list[dict[str, Any]]:
+    """The environment and the commands of `simrun.podspec` over a corpus."""
+    snapshot = _source("model") | {"snapshot": "snapshots/model/1"}
+    library = _source("lib") | {"snapshot": "snapshots/lib/2"}
+    tree = _source("model") | {"path": "/home/u/model"}
+    records = [
+        _podspec_record([], None),
+        _podspec_record([snapshot], "env:1"),
+        _podspec_record([snapshot, library, _source("plain")], None),
+        _podspec_record([tree, library], "env:2"),
+    ]
+    shapes = [
+        PodShape(1, 1, 1, 0.5, 2, 1.0, 0.0, 0),
+        PodShape(8, 13, 4, 2.75, 25, 5.5, 10.0, 1),
+        PodShape(2, 3, 2, 1e-05, 3, 1.25e16, 0.5, 0),
+    ]
+    places = [("/store", "/scratch/w0"), ("/home/u/.simrun/store", "/tmp/s")]
+    return [
+        _podspec_case(record, task, shape, *places[(r + s) % len(places)])
+        for r, record in enumerate(records)
+        for task in record.workflow.tasks
+        for s, shape in enumerate(shapes)
+    ]
+
+
+LOCAL_DATA = ROOT / "crates" / "simrun-backend-local" / "tests" / "data"
+LOCAL_SQUARES = {"n": 12}
+
+
+def local_backend_squares() -> dict[str, Any]:
+    """The outputs of `demo.squares` run by the python local backend.
+
+    The python harness runs the python implementation of the type; the Rust
+    local backend runs the native one and the example module, whose outputs
+    `crates/simrun-backend-local/tests/backend.rs` compares with these.
+    """
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        backend = LocalBackend(root / "store", root / "scratch", cores=2)
+        try:
+            workflow = Workflow(
+                name="squares",
+                tasks=[
+                    {"id": "squares", "type": "demo.squares", "settings": LOCAL_SQUARES}
+                ],
+            )
+            plan = plan_task(
+                workflow.tasks[0],
+                SQUARES,
+                ResolvedResources(
+                    memory_base_gb=0.5,
+                    memory_per_worker_gb=0.5,
+                    scratch_gb=0.0,
+                    gpus=0,
+                    seconds_per_unit=None,
+                    samples=0,
+                    source="plugin hint",
+                ),
+                backend.nodes(),
+                SplitMode.FASTEST,
+                Priority.OWNER,
+                LOCAL_SQUARES["n"],
+            )
+            record = _podspec_record([], None).model_copy(update={"workflow": workflow})
+            task_dir = root / "store" / "runs" / record.id / "tasks" / "squares"
+            task_dir.mkdir(parents=True)
+            (task_dir / "settings.json").write_text(json.dumps(LOCAL_SQUARES))
+            (task_dir / "provenance.json").write_text("[]")
+            name = backend.submit(
+                record, {"squares": plan}, BUILTIN, ClusterConfig(registry="local")
+            )
+            deadline = time.monotonic() + 60
+            while (phase := backend.status(name).phase) not in ("Succeeded", "Failed"):
+                if time.monotonic() > deadline:
+                    raise RuntimeError("the python local backend did not end")
+                time.sleep(0.05)
+            if phase != "Succeeded":
+                raise RuntimeError("the python local backend failed on demo.squares")
+            out = task_dir / "out"
+            files = {
+                str(p.relative_to(out)): p.read_text()
+                for p in sorted(out.rglob("*"))
+                if p.is_file()
+            }
+        finally:
+            backend.close()
+    return {"settings": LOCAL_SQUARES, "files": files}
+
+
 # writing
 
 
@@ -1519,6 +1720,8 @@ def outputs(sbmlsim: dict[str, TaskType] | None) -> dict[Path, str]:
     put(PARITY / "resources.json", resources_cases())
     put(PARITY / "estimate.json", estimate_cases())
     put(PARITY / "ledger.json", ledger_cases())
+    put(PARITY / "podspec.json", podspec_cases())
+    put(LOCAL_DATA / "squares.json", local_backend_squares(), indent=2)
     views = {
         name: TaskTypeView.of(t).model_dump(mode="json") for name, t in BUILTIN.items()
     }
