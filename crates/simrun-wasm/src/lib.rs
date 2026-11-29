@@ -268,6 +268,61 @@ impl Simrun {
             serde_json::from_str(request).map_err(|e| JsError::new(&e.to_string()))?;
         Ok(browser::browser_tasks(&self.registry, &request).to_string())
     }
+
+    /// The tasks of a workflow whose plans run before a submission, see
+    /// [`browser::task_plans`]: the request `{workflow, services, natives}` and
+    /// the answer `{ok, errors, tasks}` as JSON.
+    ///
+    /// # Errors
+    ///
+    /// The request is not valid.
+    #[wasm_bindgen(js_name = taskPlans)]
+    pub fn task_plans(&self, request: &str) -> Result<String, JsError> {
+        let request: browser::BrowserRequest =
+            serde_json::from_str(request).map_err(|e| JsError::new(&e.to_string()))?;
+        Ok(browser::task_plans(&self.registry, &request).to_string())
+    }
+}
+
+/// The message of a refusal of the API as the client of the command line gives
+/// it (`simrun_client::api::detail`): the `detail` of the body (a list of
+/// errors as `loc: msg` joined by `; `), else the body, else `reason`.
+#[wasm_bindgen(js_name = errorDetail)]
+pub fn error_detail(body: &str, reason: &str) -> String {
+    simrun_client::api::detail(body.as_bytes(), reason)
+}
+
+/// The body of a submission (`POST /runs`) or an estimate (`POST /estimate`) of
+/// the JSON text of the planned workflow and of the provenance of the sources,
+/// as the client of the command line sends it.
+///
+/// # Errors
+///
+/// The workflow or the sources are no JSON.
+#[wasm_bindgen(js_name = submissionBody)]
+// wasm-bindgen takes an optional text by value only
+#[allow(clippy::needless_pass_by_value)]
+pub fn submission_body(
+    workflow: &str,
+    sources: &str,
+    group: Option<String>,
+    split: Option<String>,
+    reserve: Option<String>,
+) -> Result<String, JsError> {
+    let parse = |text: &str| {
+        serde_json::from_str::<serde_json::Value>(text).map_err(|e| JsError::new(&e.to_string()))
+    };
+    let sources = parse(sources)?;
+    let sources = sources.as_array().cloned().unwrap_or_default();
+    let body = simrun_client::api::submission_body(
+        &parse(workflow)?,
+        &sources,
+        group.as_deref(),
+        split.as_deref(),
+        reserve.as_deref(),
+        None,
+    );
+    Ok(body.to_string())
 }
 
 /// JSON text as python's `json.dumps` writes it, with an indent when given;
@@ -292,6 +347,31 @@ pub fn python_json(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_protocol_of_the_client() {
+        let detail = error_detail(
+            r#"{"detail": [{"loc": ["body", "tasks"], "msg": "Field required"}]}"#,
+            "Unprocessable Entity",
+        );
+        assert_eq!(detail, "body.tasks: Field required");
+        assert_eq!(error_detail("", "Bad Gateway"), "Bad Gateway");
+        let body: serde_json::Value = serde_json::from_str(
+            &submission_body(
+                r#"{"name": "w", "tasks": []}"#,
+                "[]",
+                Some("g".into()),
+                None,
+                None,
+            )
+            .map_err(|_| ())
+            .unwrap(),
+        )
+        .unwrap();
+        assert_eq!(body["group"], "g");
+        assert_eq!(body["sources"], serde_json::json!([]));
+        assert_eq!(body["local_commands"], serde_json::Value::Null);
+    }
 
     #[test]
     fn validates_and_plans() {

@@ -24,6 +24,7 @@ import { MemoryLedger, type LedgerCounts } from "./ledger";
 import type { FromWorker, StoreSpec, ToWorker, WorkerLike } from "./protocol";
 import { readText, type Store } from "./store";
 import type { Services } from "./services";
+import { PlanRefusal, planTasks, type CallPlan } from "./plans";
 import { limitMemory } from "./unit";
 
 /** The node a browser plans its tasks on: its cores and a memory budget. */
@@ -50,6 +51,8 @@ export interface BackendOptions {
   node: BrowserNode;
   /** Who runs the runs of the page. */
   identity: () => Identity | null;
+  /** Runs the plan of a module, `callPlan` of `plans.ts` by default (the tests replace it). */
+  callPlan?: CallPlan;
 }
 
 /** A refusal of a workflow, the lines of its errors. */
@@ -452,8 +455,17 @@ export class BrowserBackend {
   }
 
   /** Starts a run of a workflow in the page; refuses a workflow which does not run in the browser. */
-  async submit(workflow: Workflow, options: { group?: string | null } = {}): Promise<RunRecord> {
+  async submit(given: Workflow, options: { group?: string | null } = {}): Promise<RunRecord> {
     await this.load();
+    // the plans of the types first, as the client of the command line plans them
+    const host = { services: this.options.services.names(), natives: this.options.natives, fetchModule: this.options.fetchModule };
+    let workflow: Workflow;
+    try {
+      workflow = await planTasks(await this.options.core(), given, host, this.options.callPlan);
+    } catch (error) {
+      if (error instanceof PlanRefusal) throw new BrowserRefusal(error.errors);
+      throw error;
+    }
     const planned = await this.plan(workflow);
     if (!planned.ok) throw new BrowserRefusal(planned.errors);
     const identity = this.options.identity();

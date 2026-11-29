@@ -15,6 +15,7 @@ import { api, ApiError, type RunItem, type RunRecord, type TaskProgress, type Wo
 import { authorized } from "../api/http";
 import { auth } from "../auth";
 import type { BrowserBackend } from "../browser/executor";
+import type { PlanHost } from "../browser/plans";
 import type { WorkerLike } from "../browser/protocol";
 import { services } from "../browser/services";
 import { runProgress } from "../lib/progress";
@@ -65,6 +66,16 @@ function item(record: RunRecord, backendRuns: BrowserBackend): RunItem {
   };
 }
 
+/** The modules of the page and of the service the plans and the units of the browser run. */
+export function planHost(): PlanHost {
+  return {
+    services: services.names(),
+    natives: { "demo.squares": () => fetchBytes(squaresUrl) },
+    fetchModule: (type, module) =>
+      fetchBytes(/^https?:\/\//.test(module) ? module : `/task-types/${encodeURIComponent(type)}/modules/${module.split("/").map(encodeURIComponent).join("/")}`),
+  };
+}
+
 /** The backend of this page, made at its first use. */
 export function browserBackend(): Promise<BrowserBackend> {
   backend ??= (async () => {
@@ -82,9 +93,8 @@ export function browserBackend(): Promise<BrowserBackend> {
       })),
       pythonJson,
       services,
-      natives: { "demo.squares": () => fetchBytes(squaresUrl) },
-      fetchModule: (type, module) =>
-        fetchBytes(/^https?:\/\//.test(module) ? module : `/task-types/${encodeURIComponent(type)}/modules/${module.split("/").map(encodeURIComponent).join("/")}`),
+      natives: planHost().natives,
+      fetchModule: planHost().fetchModule,
       createWorker: () => new Worker(new URL("../browser/unit.worker.ts", import.meta.url), { type: "module", name: "simrun unit" }) as unknown as WorkerLike,
       node: browserNode(),
       identity: () => auth.identity.value,

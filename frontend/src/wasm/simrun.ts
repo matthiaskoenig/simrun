@@ -8,9 +8,10 @@
  * module is built by `npm run wasm` into `./pkg` and loaded once, when the
  * Editor first needs it; the service stays the authority at a save and a run.
  */
-import init, { initSync, pythonJson as corePythonJson, Simrun } from "./pkg/simrun_wasm.js";
+import init, { errorDetail as coreErrorDetail, initSync, pythonJson as corePythonJson, Simrun, submissionBody as coreSubmissionBody } from "./pkg/simrun_wasm.js";
 import moduleUrl from "./pkg/simrun_wasm_bg.wasm?url";
-import type { EstimateContext, SplitMode, TaskEstimate, ValidationResult, Workflow } from "../api/client";
+import type { EstimateContext, SourceProvenance, SplitMode, TaskEstimate, ValidationResult, Workflow } from "../api/client";
+import type { TaskPlans } from "../browser/plans";
 
 /** What the core answers to an estimate. */
 export type EstimateAnswer =
@@ -84,6 +85,8 @@ export interface Core {
   browserTasks(request: BrowserRequest): BrowserTasks;
   /** The plan of a task, `{plan, warnings}` as JSON text, so that its floats stay floats; throws for a task which fits on no node. */
   planText(request: unknown): string;
+  /** The tasks whose types have a plan, and the implementation of each plan which runs in the browser. */
+  taskPlans(request: BrowserRequest): TaskPlans;
 }
 
 /**
@@ -96,12 +99,27 @@ export function pythonJson(text: string, indent?: number, field?: string): strin
 }
 
 let loading: Promise<unknown> | null = null;
+// whether the module is loaded, so its functions without a core can be called
+let loaded = false;
+
+/** The message of a refusal of the API as the command line gives it, null before the module is loaded. */
+export function errorDetail(body: string, reason: string): string | null {
+  return loaded ? coreErrorDetail(body, reason) : null;
+}
+
+/** The body of a submission or an estimate as the command line sends it (`simrun_client::api`), null before the module is loaded. */
+export function submissionBody(workflow: Workflow, sources: SourceProvenance[], group: string | null, split?: SplitMode | null): string | null {
+  return loaded ? coreSubmissionBody(JSON.stringify(workflow), JSON.stringify(sources), group ?? undefined, split ?? undefined, undefined) : null;
+}
 // the core of the last manifests, by their text: an Editor opened again reuses it
 let last: { manifests: string; core: Core } | null = null;
 
 /** Loads the module once; a load which failed is tried again by the next call. */
 export function loadModule(): Promise<unknown> {
-  loading ??= init({ module_or_path: moduleUrl }).catch((error: unknown) => {
+  loading ??= init({ module_or_path: moduleUrl }).then((module: unknown) => {
+    loaded = true;
+    return module;
+  }, (error: unknown) => {
     loading = null;
     throw error;
   });
@@ -111,6 +129,7 @@ export function loadModule(): Promise<unknown> {
 /** Instantiates the module of these bytes, as the tests do in node. */
 export function loadModuleSync(bytes: BufferSource): void {
   initSync({ module: bytes });
+  loaded = true;
   loading = Promise.resolve();
 }
 
@@ -121,6 +140,7 @@ function wrap(simrun: Simrun): Core {
     workflowYaml: (workflow) => simrun.workflowYaml(JSON.stringify(workflow)),
     browserTasks: (request) => JSON.parse(simrun.browserTasks(JSON.stringify(request))) as BrowserTasks,
     planText: (request) => simrun.plan(JSON.stringify(request)),
+    taskPlans: (request) => JSON.parse(simrun.taskPlans(JSON.stringify(request))) as TaskPlans,
   };
 }
 

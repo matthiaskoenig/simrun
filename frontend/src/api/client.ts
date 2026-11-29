@@ -7,6 +7,7 @@
 import { auth } from "../auth";
 import { ApiError, request } from "./http";
 import type { components } from "./schema";
+import { submissionBody } from "../wasm/simrun";
 
 export { ApiError };
 
@@ -90,9 +91,13 @@ export const api = {
   /** Runs the workflow through the command of the session, which snapshots the trees again. */
   runEdit: (id: string, workflow: Workflow, group: string | null): Promise<RunSummary> =>
     json(`/edits/${segment(id)}/run`, post({ workflow, group })),
-  /** Submits a workflow with the snapshots of `sources`. */
+  /** Submits a workflow with the snapshots of `sources`, the body as the command line sends it once the core is loaded. */
   submit: (workflow: Workflow, sources: SourceProvenance[], group: string | null): Promise<RunSummary> =>
-    json("/runs", post({ workflow, sources, group })),
+    json("/runs", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: submissionBody(workflow, sources, group) ?? JSON.stringify({ workflow, sources, group }),
+    }),
   /** The errors of a workflow, none when valid. */
   validate: (workflow: Workflow): Promise<ValidationResult> => json("/validate", post(workflow)),
   /** The resources, plan and duration per task of a workflow. */

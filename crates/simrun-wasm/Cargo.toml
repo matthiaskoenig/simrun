@@ -1,6 +1,6 @@
 [package]
 name = "simrun-wasm"
-description = "simrun-core in the browser: the validation, the estimate and the YAML of a workflow for the web app"
+description = "simrun-core in the browser: the validation, the estimate and the YAML of a workflow, the plans of its tasks and the protocol of the client of the API for the web app"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -15,6 +15,7 @@ crate-type = ["cdylib", "rlib"]
 [dependencies]
 serde.workspace = true
 serde_json.workspace = true
+simrun-client.workspace = true
 simrun-core.workspace = true
 wasm-bindgen.workspace = true
 
