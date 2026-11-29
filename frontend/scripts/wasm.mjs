@@ -1,24 +1,28 @@
-// Builds the WebAssembly module of the web app: simrun-wasm of the Rust
-// workspace (crates/simrun-wasm), its bindings for the browser
-// (`wasm-bindgen --target web`) into src/wasm/pkg, which is gitignored and
-// bundled by vite into dist/. `npm run dev`, `build`, `test` and `typecheck`
-// run it first; cargo builds only what changed.
+// Builds the WebAssembly modules of the web app into src/wasm/pkg, which is
+// gitignored and bundled by vite into dist/: simrun-wasm of the Rust workspace
+// (crates/simrun-wasm) with its bindings for the browser (`wasm-bindgen
+// --target web`), and the example unit module (crates/simrun-unit-example,
+// `wasm32-wasip1`), the native entry `demo.squares` of the browser backend,
+// which the page fetches only when a run needs it. `npm run dev`, `build`,
+// `test` and `typecheck` run it first; cargo builds only what changed.
 //
 // It needs the toolchain of rust-toolchain.toml and the wasm-bindgen CLI of the
 // version of Cargo.lock:
 //
 //   cargo install wasm-bindgen-cli --version <the version of Cargo.lock> --locked
 import { execFileSync } from "node:child_process";
-import { mkdirSync, readFileSync, statSync } from "node:fs";
+import { copyFileSync, mkdirSync, readFileSync, statSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { gzipSync } from "node:zlib";
 
 const root = fileURLToPath(new URL("../..", import.meta.url));
 const out = fileURLToPath(new URL("../src/wasm/pkg", import.meta.url));
 const wasm = `${root}target/wasm32-unknown-unknown/wasm/simrun_wasm.wasm`;
-// the module of the browser, after the name section is removed; a change which
-// grows it past the budget is a decision, not an accident
+const unit = `${root}target/wasm32-wasip1/unit/simrun_unit_example.wasm`;
+// the modules of the browser, the core after the name section is removed; a
+// change which grows one past its budget is a decision, not an accident
 const BUDGET_BYTES = 1_250_000;
+const UNIT_BUDGET_BYTES = 450_000;
 
 function fail(message) {
   console.error(`npm run wasm: ${message}`);
@@ -43,12 +47,18 @@ if (installed !== pinned) {
 }
 
 run("cargo", ["build", "--locked", "--quiet", "--target", "wasm32-unknown-unknown", "--profile", "wasm", "-p", "simrun-wasm"]);
+run("cargo", ["build", "--locked", "--quiet", "--target", "wasm32-wasip1", "--profile", "unit", "-p", "simrun-unit-example"]);
 mkdirSync(out, { recursive: true });
 run("wasm-bindgen", ["--target", "web", "--remove-name-section", "--remove-producers-section", "--out-dir", out, wasm]);
+copyFileSync(unit, `${out}/demo_squares.wasm`);
 
-const module = `${out}/simrun_wasm_bg.wasm`;
-const bytes = statSync(module).size;
-const gzipped = gzipSync(readFileSync(module), { level: 9 }).length;
 const kb = (n) => `${Math.round(n / 1024)} KiB`;
-console.log(`simrun_wasm_bg.wasm: ${kb(bytes)}, ${kb(gzipped)} gzipped`);
-if (bytes > BUDGET_BYTES) fail(`the module has ${bytes} bytes, more than the budget of ${BUDGET_BYTES}`);
+function check(name, budget) {
+  const module = `${out}/${name}`;
+  const bytes = statSync(module).size;
+  const gzipped = gzipSync(readFileSync(module), { level: 9 }).length;
+  console.log(`${name}: ${kb(bytes)}, ${kb(gzipped)} gzipped`);
+  if (bytes > budget) fail(`${name} has ${bytes} bytes, more than the budget of ${budget}`);
+}
+check("simrun_wasm_bg.wasm", BUDGET_BYTES);
+check("demo_squares.wasm", UNIT_BUDGET_BYTES);

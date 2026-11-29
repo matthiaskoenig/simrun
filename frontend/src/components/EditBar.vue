@@ -2,13 +2,16 @@
   The bar of the Editor above its canvas, the canvas header of the mockup in
   its editor mode: the branch and commit of the model source, its uncommitted
   files, the machine of the session, the state of the draft, Save (Download
-  YAML without a connected machine) and Run. It holds no state; the view does
-  the calls.
+  YAML without a connected machine) and Run, with the choice where the
+  workflow runs: in this browser or on the backend of the service (this
+  machine, the cluster); a target which cannot run the draft says why. It holds
+  no state but whether its menu is open; the view does the calls.
 -->
 <script setup lang="ts">
-import { computed } from "vue";
+import { computed, nextTick, ref } from "vue";
 import type { TreeState } from "../api/client";
 import { shortRun } from "../lib/format";
+import type { Target } from "../stores/targets";
 import AppIcon from "./AppIcon.vue";
 
 const props = defineProps<{
@@ -25,14 +28,35 @@ const props = defineProps<{
   error: string | null;
   /** The run a rerun comes from, null for a session. */
   run?: string | null;
+  /** Where the workflow can run, and the one chosen (null while the backends of the service are not known). */
+  targets?: Target[];
+  target?: Target | null;
 }>();
 
-defineEmits<{
+const emit = defineEmits<{
   save: [force: boolean];
   reload: [];
   run: [];
   download: [];
+  choose: [id: string];
 }>();
+
+// the menu of the targets
+const menu = ref(false);
+const menuButton = ref<HTMLButtonElement | null>(null);
+const runLabel = computed(() => {
+  if (props.running) return "Running...";
+  const target = props.target;
+  if (!target || (props.targets?.length ?? 0) < 2) return "Run workflow";
+  return target.kind === "browser" ? "Run in this browser" : target.kind === "local" ? "Run on this machine" : "Run on the cluster";
+});
+const blocked = computed(() => props.target?.unavailable ?? null);
+
+function choose(id: string): void {
+  emit("choose", id);
+  menu.value = false;
+  void nextTick(() => menuButton.value?.focus());
+}
 
 const model = computed(() => props.tree[0] ?? null);
 
@@ -122,15 +146,64 @@ const button = "inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm 
         >
           <AppIcon name="download" class="size-4" />Download YAML
         </button>
-        <button
-          type="button"
-          data-run
-          :class="[button, 'bg-blue-600 text-white hover:bg-blue-700 disabled:opacity-60 disabled:hover:bg-blue-600']"
-          :disabled="valid === false || running"
-          @click="$emit('run')"
-        >
-          <AppIcon name="play" class="size-4" />{{ running ? "Running..." : "Run workflow" }}
-        </button>
+        <div class="relative flex">
+          <button
+            type="button"
+            data-run
+            :class="[
+              button,
+              'bg-blue-600 text-white hover:bg-blue-700 disabled:opacity-60 disabled:hover:bg-blue-600',
+              (targets?.length ?? 0) > 1 ? 'rounded-r-none' : '',
+            ]"
+            :disabled="valid === false || running || blocked !== null"
+            :title="blocked ?? undefined"
+            @click="$emit('run')"
+          >
+            <AppIcon :name="target?.kind === 'browser' ? 'app-window' : 'play'" class="size-4" />{{ runLabel }}
+          </button>
+          <button
+            v-if="(targets?.length ?? 0) > 1"
+            ref="menuButton"
+            type="button"
+            data-targets
+            aria-haspopup="menu"
+            :aria-expanded="menu"
+            aria-label="Where the workflow runs"
+            class="inline-flex items-center rounded-lg rounded-l-none border-l border-blue-500 bg-blue-600 px-1.5 text-white shadow-sm hover:bg-blue-700"
+            @click="menu = !menu"
+          >
+            <AppIcon name="chevron-down" class="size-4" />
+          </button>
+          <template v-if="menu">
+            <div class="fixed inset-0 z-10" aria-hidden="true" @click="menu = false"></div>
+            <div
+              data-target-menu
+              role="menu"
+              class="absolute top-full right-0 z-20 mt-2 w-80 rounded-lg border border-gray-200 bg-white p-1 text-xs shadow-lg"
+              @keydown.esc="menu = false"
+            >
+              <button
+                v-for="t in targets"
+                :key="t.id"
+                type="button"
+                role="menuitemradio"
+                :aria-checked="t.id === target?.id"
+                :data-target="t.id"
+                class="flex w-full items-start gap-2 rounded-md px-2 py-1.5 text-left hover:bg-gray-50"
+                @click="choose(t.id)"
+              >
+                <AppIcon :name="t.id === target?.id ? 'check' : t.kind === 'browser' ? 'app-window' : t.kind === 'local' ? 'cpu' : 'server'" class="mt-0.5 size-3.5 shrink-0" :class="t.id === target?.id ? 'text-blue-600' : 'text-gray-400'" />
+                <span class="min-w-0 flex-1">
+                  <span class="block font-medium text-gray-900">{{ t.label }}</span>
+                  <span v-if="t.unavailable" data-unavailable class="mt-0.5 block leading-snug whitespace-pre-line text-amber-800">{{ t.unavailable }}</span>
+                  <span v-else class="mt-0.5 block leading-snug text-gray-500">{{
+                    t.kind === "browser" ? "Web workers of this page, the files in the store of the browser" : t.kind === "local" ? "The local service, with snapshots of the sources" : "Pods of the cluster, with snapshots of the sources"
+                  }}</span>
+                </span>
+              </button>
+            </div>
+          </template>
+        </div>
       </div>
     </div>
     <p v-if="error" data-error class="pointer-events-auto self-start rounded-md bg-red-50 px-3 py-2 text-xs text-red-800 shadow-sm ring-1 ring-red-200">{{ error }}</p>

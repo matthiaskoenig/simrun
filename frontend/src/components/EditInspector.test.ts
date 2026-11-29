@@ -44,6 +44,21 @@ const base = {
 afterEach(() => vi.restoreAllMocks());
 
 describe("EditInspector", () => {
+  it("says whether the task runs in the browser while the draft runs there, and why not", () => {
+    const fits = {
+      a: { runs: true, implementation: "native demo.squares", why: [] },
+      b: { runs: false, implementation: null, why: ["wasm: requires sbmlsim.simulation/1, which the browser does not provide", "python: runs in the python harness"] },
+    };
+    const runs = mount(EditInspector, { props: { ...base, selected: "a", browser: fits } });
+    expect(runs.get("[data-browser-fit]").text()).toContain("runs");
+    expect(runs.get("[data-browser-fit]").text()).toContain("native demo.squares");
+    const not = mount(EditInspector, { props: { ...base, selected: "b", browser: fits } });
+    expect(not.get("[data-browser-fit]").text()).toContain("does not run");
+    expect(not.findAll("[data-browser-why] li").map((li) => li.text())).toEqual(fits.b.why);
+    // elsewhere the panel has no such section
+    expect(mount(EditInspector, { props: { ...base, selected: "a" } }).find("[data-browser-fit]").exists()).toBe(false);
+  });
+
   it("lists the inputs a command reads, without staging or resource overrides", () => {
     const command: TaskTypeView = { ...type, name: "command", inputs: [], outputs: [], splittable: false };
     const withCommand: Workflow = {

@@ -1,4 +1,4 @@
-<!-- A run of the list: who submitted it, its workflow, its id, group and time, its state and its message. -->
+<!-- A run of the list: who submitted it, its workflow, its id, group and time, whether it ran in this browser, its state and its message. -->
 <script setup lang="ts">
 import { computed } from "vue";
 import type { RunItem } from "../api/client";
@@ -7,7 +7,7 @@ import { FINISHED_TASK_STATES, runProgress } from "../lib/progress";
 import AppIcon from "./AppIcon.vue";
 import StatusPill from "./StatusPill.vue";
 
-const props = defineProps<{ run: RunItem; selected: boolean }>();
+const props = defineProps<{ run: RunItem; selected: boolean; browser?: boolean }>();
 defineEmits<{ select: [id: string] }>();
 
 const who = computed(() => props.run.agent ?? props.run.submitted_by);
@@ -59,7 +59,16 @@ const note = computed(() => {
           <div data-title class="min-w-0 flex-1 truncate text-sm font-medium text-gray-900">{{ run.workflow }}</div>
           <StatusPill :status="run.state" small />
         </div>
-        <div data-meta class="truncate text-[11px] text-gray-500" :title="meta">{{ meta }}</div>
+        <div class="flex items-center gap-1.5">
+          <div data-meta class="min-w-0 flex-1 truncate text-[11px] text-gray-500" :title="meta">{{ meta }}</div>
+          <span
+            v-if="browser"
+            data-browser
+            class="inline-flex shrink-0 items-center gap-0.5 rounded bg-sky-50 px-1 text-[10px] font-medium text-sky-700"
+            title="Ran in this browser, kept in its store"
+            ><AppIcon name="app-window" class="size-3" />browser</span
+          >
+        </div>
         <div data-id class="truncate font-mono text-[10px] text-gray-400" :title="run.id">#{{ run.id }}</div>
       </div>
     </div>

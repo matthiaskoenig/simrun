@@ -10,7 +10,7 @@ import type { RunRecord } from "../api/client";
 import { formatTime } from "../lib/format";
 import AppIcon from "./AppIcon.vue";
 
-const props = defineProps<{ record: RunRecord }>();
+const props = defineProps<{ record: RunRecord; browser?: boolean }>();
 
 const failed = computed(() => props.record.state === "failed");
 
@@ -75,7 +75,7 @@ const short = (commit: string): string => commit.slice(0, 7);
     <div class="space-y-2">
       <div class="text-xs font-semibold text-gray-700">Sources, snapshot of the working trees</div>
       <div v-if="record.sources.length === 0" data-no-sources class="text-xs text-gray-400 italic">
-        No sources, the workflow runs on the image alone.
+        {{ browser ? "No sources, the units ran in this browser on their modules alone." : "No sources, the workflow runs on the image alone." }}
       </div>
       <div v-else class="rounded-lg border border-gray-200">
         <div

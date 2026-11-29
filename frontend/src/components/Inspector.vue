@@ -22,6 +22,8 @@ const props = defineProps<{
   progress: Record<string, TaskProgress>;
   workers: Record<string, WorkerView[]>;
   task: string | null;
+  /** Whether the run is a run of this browser, whose files are in its store. */
+  browser?: boolean;
 }>();
 
 type Tab = "overview" | "outputs" | "logs";
@@ -55,7 +57,7 @@ const live = computed(
         </div>
         <StatusPill :status="record.state" />
       </header>
-      <InspectorRun :record="record" />
+      <InspectorRun :record="record" :browser="browser" />
     </template>
 
     <template v-else>
@@ -104,8 +106,8 @@ const live = computed(
         :workers="workers[spec.id] ?? []"
         :live="live"
       />
-      <InspectorOutputs v-else-if="tab === 'outputs'" :run-id="record.id" :task-id="spec.id" :state="state" />
-      <InspectorLogs v-else :run-id="record.id" :task-id="spec.id" :live="live" />
+      <InspectorOutputs v-else-if="tab === 'outputs'" :run-id="record.id" :task-id="spec.id" :state="state" :browser="browser" />
+      <InspectorLogs v-else :run-id="record.id" :task-id="spec.id" :live="live" :browser="browser" />
     </template>
   </aside>
 </template>

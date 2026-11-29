@@ -364,6 +364,9 @@ def test_web_served_without_token(service_factory, tmp_path):
         got = service.client.get("/ui/")
         assert got.status_code == 200
         assert got.text == "<p>app</p>"
+        # cross-origin isolated, so that the web workers of the browser backend can block
+        assert got.headers["cross-origin-opener-policy"] == "same-origin"
+        assert got.headers["cross-origin-embedder-policy"] == "require-corp"
         assert service.client.get("/runs").status_code == 401
 
 
