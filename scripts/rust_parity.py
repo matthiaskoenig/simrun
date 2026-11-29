@@ -15,7 +15,8 @@ mutations of them (every field with a palette of values) and a seeded sweep of
 random plans, a seeded sequence of the transitions of a ledger, records
 of runs over many field values and the scenarios of the tests of the service,
 and the Argo workflows, statuses, nodes, pods, reservations and builds of the
-Argo backend (`crates/simrun-backend-argo/tests/data/`). The goldens
+Argo backend (`crates/simrun-backend-argo/tests/data/`) and the CWL documents of the
+same runs. The goldens
 of the task types of sbmlsim, and their manifests,
 need sbmlsim installed; without it they are left as they are:
 
@@ -53,6 +54,7 @@ from pydantic import BaseModel, ValidationError
 from simrun import argo, podspec
 from simrun.admission import Candidate, admit
 from simrun.config import ClusterConfig
+from simrun.cwl import DEFAULT_SCRATCH, to_cwl
 from simrun.demo import SQUARES
 from simrun.environment import (
     BUILD_CONSTRAINTS,
@@ -2209,6 +2211,70 @@ def argo_workflow_cases() -> dict[str, Any]:
     }
 
 
+def cwl_cases() -> dict[str, Any]:
+    """The documents `simrun.cwl.to_cwl` writes for the runs of the Argo cases.
+
+    The same runs as `argo_workflow_cases`, with the grace of their cluster and a
+    scratch of their own, and the runs of `tests/test_cwl.py` with 1 to 4 pods.
+    """
+    rng = random.Random(7)
+    runs = [*_argo_test_cases(), *_argo_random_cases(80)]
+    squares = {**_ARGO_SQUARES, "settings": {"n": 20}}
+    copy = {
+        "id": "copy",
+        "type": "command",
+        "settings": {
+            "image": "localhost:5000/tools:1",
+            "args": ["sh", "-c", "cat {settings}"],
+            "cores": 1,
+            "memory_gb": 1.0,
+        },
+        "inputs": {"sums": "squares.squares"},
+    }
+    shape = PodShape(1, 1, 1, 0.5, 2, 0.75, 0.0, 0)
+    for pods in (1, 2, 3, 4):
+        plan = TaskPlan(
+            "squares", pods, shape, "simrun-owner-base", "simrun-owner-extra", 20
+        )
+        copied = TaskPlan("copy", 1, shape, "b", "e", None)
+        runs.append(
+            (f"test pods {pods}", _argo_record([squares], []), {"squares": plan}, None)
+        )
+        runs.append(
+            (
+                f"test command pods {pods}",
+                _argo_record([squares, copy], []),
+                {"squares": plan, "copy": copied},
+                None,
+            )
+        )
+    cases = []
+    for name, record, plans, config in runs:
+        used = sorted({t.type for t in record.workflow.tasks})
+        types = {t: ARGO_TYPES[t] for t in used}
+        grace_s = (config or ARGO_CONFIG).grace_s
+        scratch = rng.choice([DEFAULT_SCRATCH, "/scratch", "/var/tmp/s p"])
+        case: dict[str, Any] = {
+            "name": name,
+            "record": record.model_dump(mode="json"),
+            "plans": {k: dataclasses.asdict(p) for k, p in plans.items()},
+            "types": used,
+            "scratch": scratch,
+            "grace_s": grace_s,
+        }
+        try:
+            case["document"] = to_cwl(
+                record, plans, types, scratch=scratch, grace_s=grace_s
+            )
+        except ValueError as error:
+            case["error"] = str(error)
+        cases.append(case)
+    return {
+        "types": {name: manifest_of(t) for name, t in ARGO_TYPES.items()},
+        "cases": cases,
+    }
+
+
 ARGO_LABEL_TEXTS = [
     *[g for g in ARGO_GROUPS if g is not None],
     "Team A/" + "x" * 79 + "y",
@@ -3871,6 +3937,7 @@ def outputs(sbmlsim: dict[str, TaskType] | None) -> dict[Path, str]:
     put(PARITY / "ledger.json", ledger_cases())
     put(PARITY / "records.json", records_cases())
     put(PARITY / "podspec.json", podspec_cases())
+    put(PARITY / "cwl.json", cwl_cases())
     put(PARITY / "environment.json", environment_cases(), indent=1)
     put(LOCAL_DATA / "squares.json", local_backend_squares(), indent=2)
     put(ARGO_DATA / "constants.json", argo_constants(), indent=2)
