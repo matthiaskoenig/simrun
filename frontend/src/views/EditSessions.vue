@@ -60,7 +60,7 @@ onUnmounted(() => clearInterval(timer));
 </script>
 
 <template>
-  <div class="flex h-full flex-col bg-white text-gray-900">
+  <div class="flex h-full flex-col bg-surface text-fg">
     <TopBar
       :identity="auth.identity.value"
       :runs="live.runs.value"
@@ -69,37 +69,37 @@ onUnmounted(() => clearInterval(timer));
       :workflow="null"
       mode="editor"
     />
-    <main class="min-h-0 flex-1 overflow-y-auto bg-gray-50">
+    <main class="min-h-0 flex-1 overflow-y-auto bg-surface-soft">
       <div class="mx-auto max-w-3xl px-4 py-8">
         <h1 class="text-base font-semibold">Edit sessions</h1>
-        <p class="mt-1 text-xs text-gray-500">The workflow files which <span class="font-mono">simrun edit</span> has open for you.</p>
-        <p v-if="failed" data-failed class="mt-4 rounded-md bg-red-50 px-3 py-2 text-xs text-red-800 ring-1 ring-red-200">{{ failed }}</p>
+        <p class="mt-1 text-xs text-fg-muted">The workflow files which <span class="font-mono">simrun edit</span> has open for you.</p>
+        <p v-if="failed" data-failed class="mt-4 rounded-md bg-danger-soft px-3 py-2 text-xs text-danger ring-1 ring-danger-line">{{ failed }}</p>
         <template v-if="sessions && sessions.length > 0">
           <template v-for="section in sections" :key="section.key">
-            <h2 v-if="section.key === 'closed'" data-closed-title class="mt-6 text-xs font-semibold tracking-wide text-gray-500 uppercase">Closed</h2>
+            <h2 v-if="section.key === 'closed'" data-closed-title class="mt-6 text-xs font-semibold tracking-wide text-fg-muted uppercase">Closed</h2>
             <ul
               v-if="section.items.length > 0"
               :data-section="section.key"
-              class="divide-y divide-gray-100 rounded-lg border border-gray-200 bg-white"
+              class="divide-y divide-line-soft rounded-lg border border-line bg-surface"
               :class="section.key === 'closed' ? 'mt-2' : 'mt-4'"
             >
               <li v-for="s in section.items" :key="s.id" data-session :class="s.connected ? '' : 'opacity-60'">
-                <a :href="`#/edit/${s.id}`" class="flex items-center gap-3 px-4 py-3 hover:bg-gray-50">
+                <a :href="`#/edit/${s.id}`" class="flex items-center gap-3 px-4 py-3 hover:bg-surface-soft">
                   <span
                     data-connected
                     class="size-2 shrink-0 rounded-full"
-                    :class="s.connected ? 'bg-emerald-500' : 'bg-gray-300'"
+                    :class="s.connected ? 'bg-success-mark' : 'bg-mark-neutral'"
                     :title="s.connected ? 'connected' : 'not connected'"
                   ></span>
                   <span class="min-w-0 flex-1">
                     <span class="flex min-w-0 items-baseline gap-2">
-                      <span data-file class="shrink-0 font-mono text-sm font-medium text-gray-900">{{ fileOf(s.path).name }}</span>
+                      <span data-file class="shrink-0 font-mono text-sm font-medium text-fg">{{ fileOf(s.path).name }}</span>
                       <!-- truncated from the start, so the end of the directory stays -->
-                      <span data-dir class="min-w-0 truncate font-mono text-xs text-gray-400 [direction:rtl]" :title="s.path"
+                      <span data-dir class="min-w-0 truncate font-mono text-xs text-fg-subtle [direction:rtl]" :title="s.path"
                         ><bdi>{{ fileOf(s.path).dir }}</bdi></span
                       >
                     </span>
-                    <span data-meta class="mt-0.5 block text-xs text-gray-500">{{ meta(s) }}</span>
+                    <span data-meta class="mt-0.5 block text-xs text-fg-muted">{{ meta(s) }}</span>
                   </span>
                 </a>
               </li>
@@ -108,18 +108,18 @@ onUnmounted(() => clearInterval(timer));
               v-if="section.key === 'closed' && older.length > 0"
               data-older
               type="button"
-              class="mt-2 text-xs text-gray-500 hover:text-gray-800"
+              class="mt-2 text-xs text-fg-muted hover:text-fg"
               @click="showOlder = !showOlder"
             >
               {{ showOlder ? "Hide older" : `Show ${older.length} older` }}
             </button>
           </template>
         </template>
-        <div v-else-if="sessions" data-empty class="mt-4 rounded-lg border border-dashed border-gray-300 bg-white px-4 py-6 text-center">
-          <div class="text-sm font-medium text-gray-700">No edit session</div>
-          <div class="mt-2 text-xs text-gray-500">Start one on the machine with the working trees:</div>
-          <code class="mt-2 inline-block rounded-md bg-gray-100 px-2 py-1 font-mono text-xs">simrun edit &lt;workflow.yaml&gt;</code>
-          <div class="mt-3 text-xs text-gray-500">More in <span class="font-mono">docs/web-app.md#the-editor</span>.</div>
+        <div v-else-if="sessions" data-empty class="mt-4 rounded-lg border border-dashed border-line-strong bg-surface px-4 py-6 text-center">
+          <div class="text-sm font-medium text-fg-2">No edit session</div>
+          <div class="mt-2 text-xs text-fg-muted">Start one on the machine with the working trees:</div>
+          <code class="mt-2 inline-block rounded-md bg-surface-muted px-2 py-1 font-mono text-xs">simrun edit &lt;workflow.yaml&gt;</code>
+          <div class="mt-3 text-xs text-fg-muted">More in <span class="font-mono">docs/web-app.md#the-editor</span>.</div>
         </div>
       </div>
     </main>

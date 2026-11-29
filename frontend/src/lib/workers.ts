@@ -31,21 +31,21 @@ export interface WorkerLook {
   status: StatusStyle;
 }
 
-const BAR: Record<WorkerView["state"], string> = { running: "bg-blue-500", done: "bg-emerald-500", failed: "bg-red-500" };
+const BAR: Record<WorkerView["state"], string> = { running: "bg-accent-mark", done: "bg-success-mark", failed: "bg-danger-mark" };
 const ICON_COLOR: Record<WorkerView["state"], string> = {
-  running: "text-blue-600",
-  done: "text-emerald-600",
-  failed: "text-red-600",
+  running: "text-accent",
+  done: "text-success",
+  failed: "text-danger",
 };
 
-const STOPPED: StatusStyle = { label: "stopped", pill: "bg-gray-100 text-gray-600", icon: "square" };
-const PENDING: StatusStyle = { label: "pending", pill: "bg-gray-100 text-gray-500", icon: "hourglass" };
+const STOPPED: StatusStyle = { label: "stopped", pill: "bg-surface-muted text-fg-3", icon: "square" };
+const PENDING: StatusStyle = { label: "pending", pill: "bg-surface-muted text-fg-muted", icon: "hourglass" };
 
 /** How the worker of a task in the state `task` is drawn. */
 export function workerLook(worker: WorkerView, task: TaskState): WorkerLook {
   if (worker.state === "running" && (OVER_TASK_STATES.has(task) || worker.node === null)) {
     const status = OVER_TASK_STATES.has(task) ? STOPPED : PENDING;
-    return { bar: "bg-gray-300", icon: status.icon, spin: false, color: "text-gray-400", status };
+    return { bar: "bg-mark-neutral", icon: status.icon, spin: false, color: "text-fg-subtle", status };
   }
   const status = STATUS[worker.state];
   return { bar: BAR[worker.state], icon: status.icon, spin: spins(status), color: ICON_COLOR[worker.state], status };

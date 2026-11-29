@@ -30,7 +30,7 @@ const page = computed(() => {
     segments: browser.usage.map((use) => ({
       key: `${use.runId}/${use.taskId}`,
       width: browser.cores > 0 ? (use.workers / browser.cores) * 100 : 0,
-      color: use.runId === props.selected ? "bg-blue-500" : "bg-slate-300",
+      color: use.runId === props.selected ? "bg-accent-mark" : "bg-mark-neutral",
       title: `#${use.runId} ${use.taskId}: ${use.workers} ${use.workers === 1 ? "web worker" : "web workers"}`,
     })),
   };
@@ -46,7 +46,7 @@ const tiles = computed(() =>
     segments: server.pods.map((pod) => ({
       pod,
       width: server.cores > 0 ? (pod.cores / server.cores) * 100 : 0,
-      color: pod.run_id !== null && pod.run_id === props.selected ? "bg-blue-500" : "bg-slate-300",
+      color: pod.run_id !== null && pod.run_id === props.selected ? "bg-accent-mark" : "bg-mark-neutral",
       title: `${pod.run_id === null ? pod.pod : `#${pod.run_id} ${pod.task_id}`}: ${formatCores(pod.cores)} cores, ${formatGb(pod.memory_gb)}, ${pod.phase}`,
     })),
   })),
@@ -54,19 +54,19 @@ const tiles = computed(() =>
 </script>
 
 <template>
-  <section class="@container shrink-0 border-t border-gray-200 bg-white px-3 pt-2 pb-3">
-    <div class="mb-2 flex items-center justify-between">
-      <div v-if="page" class="flex items-center gap-2 text-xs font-semibold text-gray-700">
+  <section class="@container shrink-0 border-t border-line bg-surface px-3 pt-2 pb-3">
+    <div class="mb-2 flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+      <div v-if="page" class="flex items-center gap-2 text-xs font-semibold text-fg-2">
         <AppIcon name="app-window" class="size-3.5" />This browser
       </div>
-      <div v-else class="flex items-center gap-2 text-xs font-semibold text-gray-700">
+      <div v-else class="flex items-center gap-2 text-xs font-semibold text-fg-2">
         <AppIcon name="server" class="size-3.5" />Servers
       </div>
-      <div data-legend class="flex items-center gap-3 text-[11px] text-gray-500">
+      <div data-legend class="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[11px] whitespace-nowrap text-fg-muted">
         <span v-if="selected !== null" data-selected class="inline-flex items-center gap-1" :title="`run #${selected}`"
-          ><span class="size-2.5 rounded-sm bg-blue-500"></span>run #{{ shortRun(selected) }}</span
+          ><span class="size-2.5 rounded-sm bg-accent-mark"></span>run #{{ shortRun(selected) }}</span
         >
-        <span class="inline-flex items-center gap-1"><span class="size-2.5 rounded-sm bg-slate-300"></span>other runs</span>
+        <span class="inline-flex items-center gap-1"><span class="size-2.5 rounded-sm bg-mark-neutral"></span>other runs</span>
         <span v-if="!page" class="inline-flex items-center gap-1"><span class="stripes size-2.5 rounded-sm"></span>reserved</span>
       </div>
     </div>
@@ -75,24 +75,24 @@ const tiles = computed(() =>
         data-browser
         title="The web workers of the runs of this page, one core of the browser each"
         class="min-w-0 rounded-md border px-2 py-1.5"
-        :class="page.mine ? 'border-blue-200 bg-blue-50/40' : 'border-gray-200'"
+        :class="page.mine ? 'border-accent-line bg-accent-soft/40' : 'border-line'"
       >
         <div class="flex flex-wrap items-baseline justify-between gap-x-1">
-          <span data-name class="min-w-0 truncate text-[11px] font-semibold text-gray-800">this browser</span>
-          <span data-capacity class="shrink-0 text-[10px] text-gray-400">{{ page.cores }} c</span>
+          <span data-name class="min-w-0 truncate text-[11px] font-semibold text-fg">this browser</span>
+          <span data-capacity class="shrink-0 text-[10px] text-fg-subtle">{{ page.cores }} c</span>
         </div>
-        <div data-bar class="mt-1 flex h-2 overflow-hidden rounded-sm bg-gray-100">
+        <div data-bar class="mt-1 flex h-2 overflow-hidden rounded-sm bg-surface-muted">
           <div
             v-for="segment in page.segments"
             :key="segment.key"
             :data-use="segment.key"
             :title="segment.title"
-            class="h-full shrink-0 border-r border-white last:border-r-0"
+            class="h-full shrink-0 border-r border-surface last:border-r-0"
             :class="segment.color"
             :style="{ width: segment.width + '%' }"
           ></div>
         </div>
-        <div class="mt-1 flex justify-between gap-1 text-[10px] whitespace-nowrap text-gray-500 tabular-nums">
+        <div class="mt-1 flex justify-between gap-1 text-[10px] whitespace-nowrap text-fg-muted tabular-nums">
           <span data-used-cores>{{ page.used }}/{{ page.cores }} cores</span>
         </div>
       </div>
@@ -105,35 +105,35 @@ const tiles = computed(() =>
         :data-server="tile.server.name"
         :title="tile.title"
         class="min-w-0 rounded-md border px-2 py-1.5"
-        :class="tile.mine ? 'border-blue-200 bg-blue-50/40' : 'border-gray-200'"
+        :class="tile.mine ? 'border-accent-line bg-accent-soft/40' : 'border-line'"
       >
         <!-- a long name pushes the capacity to a line of its own instead of being cut -->
         <div class="flex flex-wrap items-baseline justify-between gap-x-1">
           <!-- names of a cluster share their start (`k3d-simrun-test-agent-0`): the label keeps their end -->
-          <span data-name class="min-w-0 truncate font-mono text-[11px] font-semibold text-gray-800">{{
+          <span data-name class="min-w-0 truncate font-mono text-[11px] font-semibold text-fg">{{
             serverLabel(tile.server.name)
           }}</span>
-          <span data-capacity class="shrink-0 text-[10px] text-gray-400"
+          <span data-capacity class="shrink-0 text-[10px] text-fg-subtle"
             >{{ formatCores(tile.server.cores) }} c · {{ formatGb(tile.server.memory_gb) }}</span
           >
         </div>
-        <div data-bar class="mt-1 flex h-2 overflow-hidden rounded-sm" :class="tile.server.reserved_by === null ? 'bg-gray-100' : 'stripes'">
+        <div data-bar class="mt-1 flex h-2 overflow-hidden rounded-sm" :class="tile.server.reserved_by === null ? 'bg-surface-muted' : 'stripes'">
           <div
             v-for="segment in tile.segments"
             :key="segment.pod.pod"
             :data-pod="segment.pod.pod"
             :title="segment.title"
-            class="h-full shrink-0 border-r border-white last:border-r-0"
+            class="h-full shrink-0 border-r border-surface last:border-r-0"
             :class="segment.color"
             :style="{ width: segment.width + '%' }"
           ></div>
         </div>
-        <div class="mt-1 flex justify-between gap-1 text-[10px] whitespace-nowrap text-gray-500 tabular-nums">
+        <div class="mt-1 flex justify-between gap-1 text-[10px] whitespace-nowrap text-fg-muted tabular-nums">
           <span data-used-cores>{{ formatCores(tile.cores) }}/{{ formatCores(tile.server.cores) }} cores</span
           ><span data-used-memory>{{ formatGb(tile.memory) }}</span>
         </div>
       </div>
     </div>
-    <div v-else class="text-xs text-gray-500">No servers reported by the cluster.</div>
+    <div v-else class="text-xs text-fg-muted">No servers reported by the cluster.</div>
   </section>
 </template>

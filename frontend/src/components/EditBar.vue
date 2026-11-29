@@ -70,16 +70,16 @@ const changed = computed(() => model.value?.changed_files ?? []);
 
 // what the state says, in the order of what matters most
 const state = computed(() => {
-  if (props.changedOnDisk && props.connected) return { text: "changed on disk", tone: "text-amber-800" };
-  if (props.valid === false) return { text: `${props.errorCount} ${props.errorCount === 1 ? "error" : "errors"}`, tone: "text-red-700" };
-  if (props.valid === null) return { text: "checking", tone: "text-gray-500" };
+  if (props.changedOnDisk && props.connected) return { text: "changed on disk", tone: "text-warning" };
+  if (props.valid === false) return { text: `${props.errorCount} ${props.errorCount === 1 ? "error" : "errors"}`, tone: "text-danger" };
+  if (props.valid === null) return { text: "checking", tone: "text-fg-muted" };
   // without a connected machine there is no file to be saved: the edits live in the browser only
   if (!props.connected) {
-    if (props.dirty) return { text: "unsaved changes, download to keep them", tone: "text-amber-800" };
-    return { text: "valid", tone: "text-emerald-700" };
+    if (props.dirty) return { text: "unsaved changes, download to keep them", tone: "text-warning" };
+    return { text: "valid", tone: "text-success" };
   }
-  if (props.dirty) return { text: "unsaved changes", tone: "text-gray-600" };
-  return { text: "valid, saved", tone: "text-emerald-700" };
+  if (props.dirty) return { text: "unsaved changes", tone: "text-fg-3" };
+  return { text: "valid, saved", tone: "text-success" };
 });
 
 const button = "inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-medium whitespace-nowrap shadow-sm";
@@ -92,35 +92,35 @@ const button = "inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm 
     <div class="flex flex-wrap items-start justify-between gap-2">
       <div
         data-edit-bar
-        class="pointer-events-auto flex min-w-0 items-center gap-2 rounded-lg border border-gray-200 bg-white/95 px-3 py-2 text-xs whitespace-nowrap shadow-sm"
+        class="pointer-events-auto flex min-w-0 items-center gap-2 rounded-lg border border-line bg-surface/95 px-3 py-2 text-xs whitespace-nowrap shadow-sm"
       >
         <!-- one line: a long branch and the count of uncommitted files are cut (a short branch stays whole), the separators never end a line -->
         <template v-if="model">
-          <AppIcon name="git-branch" class="size-3.5 shrink-0 text-gray-500" />
-          <span data-branch class="min-w-[5ch] truncate font-mono text-gray-700" :title="model.branch ?? undefined">{{ model.branch ?? "detached" }}</span>
-          <span data-commit class="shrink-0 font-mono text-gray-400">{{ model.commit.slice(0, 7) }}</span>
+          <AppIcon name="git-branch" class="size-3.5 shrink-0 text-fg-muted" />
+          <span data-branch class="min-w-[5ch] truncate font-mono text-fg-2" :title="model.branch ?? undefined">{{ model.branch ?? "detached" }}</span>
+          <span data-commit class="shrink-0 font-mono text-fg-subtle">{{ model.commit.slice(0, 7) }}</span>
           <span
             v-if="changed.length"
             data-uncommitted
-            class="min-w-[4ch] truncate rounded bg-amber-50 px-1.5 py-0.5 text-amber-800"
+            class="min-w-[4ch] truncate rounded bg-warning-soft px-1.5 py-0.5 text-warning"
             :title="changed.join('\n')"
             >{{ changed.length }} uncommitted {{ changed.length === 1 ? "file" : "files" }}</span
           >
-          <span class="shrink-0 text-gray-300">|</span>
+          <span class="shrink-0 text-fg-faint">|</span>
         </template>
-        <span class="inline-flex shrink-0 items-center gap-1.5" :class="connected || run ? 'text-gray-700' : 'text-gray-500'">
-          <span v-if="!run" data-dot class="size-2 rounded-full" :class="connected ? 'bg-emerald-500' : 'bg-gray-300'"></span>
-          <AppIcon v-else name="rotate-ccw" class="size-3.5 text-gray-500" />
+        <span class="inline-flex shrink-0 items-center gap-1.5" :class="connected || run ? 'text-fg-2' : 'text-fg-muted'">
+          <span v-if="!run" data-dot class="size-2 rounded-full" :class="connected ? 'bg-success-mark' : 'bg-mark-neutral'"></span>
+          <AppIcon v-else name="rotate-ccw" class="size-3.5 text-fg-muted" />
           <span data-machine>{{ machine }}</span>
         </span>
-        <span class="shrink-0 text-gray-300">|</span>
+        <span class="shrink-0 text-fg-faint">|</span>
         <span data-state class="inline-flex shrink-0 items-center gap-1" :class="state.tone">
           <AppIcon v-if="state.text.startsWith('valid')" name="check" class="size-3.5" />{{ state.text }}
         </span>
         <!-- only the machine of the session can reload the file or save over it -->
         <template v-if="changedOnDisk && connected">
-          <button type="button" data-reload class="font-medium text-gray-700 underline hover:text-gray-900" @click="$emit('reload')">Reload</button>
-          <button type="button" data-save-anyway class="font-medium text-gray-700 underline hover:text-gray-900" @click="$emit('save', true)">
+          <button type="button" data-reload class="font-medium text-fg-2 underline hover:text-fg" @click="$emit('reload')">Reload</button>
+          <button type="button" data-save-anyway class="font-medium text-fg-2 underline hover:text-fg" @click="$emit('save', true)">
             Save anyway
           </button>
         </template>
@@ -131,7 +131,7 @@ const button = "inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm 
           v-if="connected"
           type="button"
           data-save
-          :class="[button, 'border border-gray-200 bg-white text-gray-700 hover:bg-gray-50 disabled:opacity-60 disabled:hover:bg-white']"
+          :class="[button, 'border border-line bg-surface text-fg-2 hover:bg-surface-soft disabled:opacity-60 disabled:hover:bg-surface']"
           :disabled="saving || !(dirty || changedOnDisk)"
           :title="dirty || changedOnDisk ? undefined : 'Nothing to save'"
           @click="$emit('save', false)"
@@ -142,7 +142,7 @@ const button = "inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm 
           v-else
           type="button"
           data-download
-          :class="[button, 'border border-gray-200 bg-white text-gray-700 hover:bg-gray-50']"
+          :class="[button, 'border border-line bg-surface text-fg-2 hover:bg-surface-soft']"
           @click="$emit('download')"
         >
           <AppIcon name="download" class="size-4" />Download YAML
@@ -153,7 +153,7 @@ const button = "inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm 
             data-run
             :class="[
               button,
-              'bg-blue-600 text-white hover:bg-blue-700 disabled:opacity-60 disabled:hover:bg-blue-600',
+              'bg-accent-solid text-on-solid hover:bg-accent-solid-hover disabled:opacity-60 disabled:hover:bg-accent-solid',
               (targets?.length ?? 0) > 1 ? 'rounded-r-none' : '',
             ]"
             :disabled="valid === false || running || blocked !== null"
@@ -170,7 +170,7 @@ const button = "inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm 
             aria-haspopup="menu"
             :aria-expanded="menu"
             aria-label="Where the workflow runs"
-            class="inline-flex items-center rounded-lg rounded-l-none border-l border-blue-500 bg-blue-600 px-1.5 text-white shadow-sm hover:bg-blue-700"
+            class="inline-flex items-center rounded-lg rounded-l-none border-l border-accent-mark bg-accent-solid px-1.5 text-on-solid shadow-sm hover:bg-accent-solid-hover"
             @click="menu = !menu"
           >
             <AppIcon name="chevron-down" class="size-4" />
@@ -180,7 +180,7 @@ const button = "inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm 
             <div
               data-target-menu
               role="menu"
-              class="absolute top-full right-0 z-20 mt-2 w-80 rounded-lg border border-gray-200 bg-white p-1 text-xs shadow-lg"
+              class="absolute top-full right-0 z-20 mt-2 w-80 rounded-lg border border-line bg-surface p-1 text-xs shadow-lg"
               @keydown.esc="menu = false"
             >
               <button
@@ -190,14 +190,14 @@ const button = "inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm 
                 role="menuitemradio"
                 :aria-checked="t.id === target?.id"
                 :data-target="t.id"
-                class="flex w-full items-start gap-2 rounded-md px-2 py-1.5 text-left hover:bg-gray-50"
+                class="flex w-full items-start gap-2 rounded-md px-2 py-1.5 text-left hover:bg-surface-soft"
                 @click="choose(t.id)"
               >
-                <AppIcon :name="t.id === target?.id ? 'check' : t.kind === 'browser' ? 'app-window' : t.kind === 'local' ? 'cpu' : 'server'" class="mt-0.5 size-3.5 shrink-0" :class="t.id === target?.id ? 'text-blue-600' : 'text-gray-400'" />
+                <AppIcon :name="t.id === target?.id ? 'check' : t.kind === 'browser' ? 'app-window' : t.kind === 'local' ? 'cpu' : 'server'" class="mt-0.5 size-3.5 shrink-0" :class="t.id === target?.id ? 'text-accent' : 'text-fg-subtle'" />
                 <span class="min-w-0 flex-1">
-                  <span class="block font-medium text-gray-900">{{ t.label }}</span>
-                  <span v-if="t.unavailable" data-unavailable class="mt-0.5 block leading-snug whitespace-pre-line text-amber-800">{{ t.unavailable }}</span>
-                  <span v-else class="mt-0.5 block leading-snug text-gray-500">{{
+                  <span class="block font-medium text-fg">{{ t.label }}</span>
+                  <span v-if="t.unavailable" data-unavailable class="mt-0.5 block leading-snug whitespace-pre-line text-warning">{{ t.unavailable }}</span>
+                  <span v-else class="mt-0.5 block leading-snug text-fg-muted">{{
                     t.kind === "browser" ? "Web workers of this page, the files in the store of the browser" : t.kind === "local" ? "The local service, with snapshots of the sources" : "Pods of the cluster, with snapshots of the sources"
                   }}</span>
                 </span>
@@ -207,7 +207,7 @@ const button = "inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm 
         </div>
       </div>
     </div>
-    <p v-if="error" data-error class="pointer-events-auto self-start rounded-md bg-red-50 px-3 py-2 text-xs text-red-800 shadow-sm ring-1 ring-red-200">{{ error }}</p>
+    <p v-if="error" data-error class="pointer-events-auto self-start rounded-md bg-danger-soft px-3 py-2 text-xs text-danger shadow-sm ring-1 ring-danger-line">{{ error }}</p>
     <!-- the messages of the canvas, under the bar -->
     <slot />
   </div>

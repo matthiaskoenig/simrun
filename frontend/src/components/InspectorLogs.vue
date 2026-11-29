@@ -104,28 +104,29 @@ const hidden = computed(() => all.value.filter((l) => l.executor).length);
 const lines = computed(() => (showExecutor.value ? all.value : all.value.filter((l) => !l.executor)));
 
 function lineClass(l: { header: boolean; executor: boolean; error: boolean }): string {
-  if (l.header) return "text-gray-500";
-  if (l.error) return "text-red-300";
-  return l.executor ? "text-gray-600" : "";
+  if (l.header) return "text-log-fg-muted";
+  if (l.error) return "text-log-error";
+  return l.executor ? "text-log-fg-dim" : "";
 }
 </script>
 
 <template>
-  <div class="flex min-h-0 flex-1 flex-col bg-gray-950">
-    <div v-if="text" data-logs-bar class="flex items-center justify-end gap-4 border-b border-gray-800 px-3 py-1.5">
-      <label v-if="hidden > 0" class="flex items-center gap-1.5 text-[11px] text-gray-400">
-        <input v-model="showExecutor" data-executor name="executor" type="checkbox" class="size-3 accent-gray-400" />
+  <!-- a terminal, dark in both schemes: its controls too -->
+  <div class="flex min-h-0 flex-1 flex-col bg-log [color-scheme:dark]">
+    <div v-if="text" data-logs-bar class="flex items-center justify-end gap-4 border-b border-log-line px-3 py-1.5">
+      <label v-if="hidden > 0" class="flex items-center gap-1.5 text-[11px] text-log-fg-muted">
+        <input v-model="showExecutor" data-executor name="executor" type="checkbox" class="size-3 accent-log-fg-muted" />
         lines of the Argo executor ({{ hidden }})
       </label>
-      <label class="flex items-center gap-1.5 text-[11px] text-gray-400">
-        <input v-model="wrap" data-wrap name="wrap" type="checkbox" class="size-3 accent-gray-400" />
+      <label class="flex items-center gap-1.5 text-[11px] text-log-fg-muted">
+        <input v-model="wrap" data-wrap name="wrap" type="checkbox" class="size-3 accent-log-fg-muted" />
         wrap lines
       </label>
     </div>
     <div
       ref="block"
       data-logs
-      class="min-h-0 flex-1 overflow-auto px-3 py-3 font-mono text-[11px] leading-relaxed text-gray-300"
+      class="min-h-0 flex-1 overflow-auto px-3 py-3 font-mono text-[11px] leading-relaxed text-log-fg"
       @scroll="onScroll"
     >
       <pre
@@ -133,10 +134,10 @@ function lineClass(l: { header: boolean; executor: boolean; error: boolean }): s
         data-logs-text
         :class="['font-mono', wrap ? 'break-all whitespace-pre-wrap' : 'w-max min-w-full whitespace-pre']"
       ><template v-for="(l, i) in lines" :key="i"><span :class="lineClass(l)">{{ l.line }}</span>{{ i < lines.length - 1 ? "\n" : "" }}</template></pre>
-      <div v-else-if="text === '' || (text === null && !error)" class="text-gray-500">
+      <div v-else-if="text === '' || (text === null && !error)" class="text-log-fg-muted">
         {{ text === null ? "reading the logs" : "no output yet" }}
       </div>
-      <div v-if="error" data-logs-error class="text-red-400">{{ error }}</div>
+      <div v-if="error" data-logs-error class="text-log-error">{{ error }}</div>
     </div>
   </div>
 </template>

@@ -28,23 +28,23 @@ const props = defineProps<{
 const kind = computed(() => kindOf(props.task.type));
 
 const BORDER: Partial<Record<TaskState, string>> = {
-  running: "border-blue-300 shadow-blue-100 shadow-md",
-  done: "border-emerald-300",
-  failed: "border-red-300",
-  preempted: "border-amber-300",
-  retrying: "border-amber-300",
-  queued: "border-gray-300",
+  running: "border-accent-line shadow-accent-soft shadow-md",
+  done: "border-success-line",
+  failed: "border-danger-border",
+  preempted: "border-warning-line",
+  retrying: "border-warning-line",
+  queued: "border-line-strong",
 };
-const border = computed(() => BORDER[props.state] ?? "border-gray-200 border-dashed");
+const border = computed(() => BORDER[props.state] ?? "border-line border-dashed");
 
 const BAR: Partial<Record<TaskState, string>> = {
-  running: "bg-blue-500",
-  done: "bg-emerald-500",
-  failed: "bg-red-500",
-  preempted: "bg-amber-400",
-  retrying: "bg-amber-400",
+  running: "bg-accent-mark",
+  done: "bg-success-mark",
+  failed: "bg-danger-mark",
+  preempted: "bg-warning-mark",
+  retrying: "bg-warning-mark",
 };
-const barColor = (state: TaskState): string => BAR[state] ?? "bg-gray-300";
+const barColor = (state: TaskState): string => BAR[state] ?? "bg-mark-neutral";
 
 /** A setting on one line: a scalar as it is, a list of scalars joined by spaces; anything else is left out. */
 function setting(value: unknown): string | null {
@@ -104,36 +104,36 @@ function workerTitle(worker: WorkerView): string {
 <template>
   <div class="relative w-64" :data-task="task.id">
     <template v-if="split">
-      <div data-stack class="absolute inset-0 translate-x-2 translate-y-2 rounded-xl border border-gray-200 bg-gray-50"></div>
-      <div class="absolute inset-0 translate-x-1 translate-y-1 rounded-xl border border-gray-200 bg-white"></div>
+      <div data-stack class="absolute inset-0 translate-x-2 translate-y-2 rounded-xl border border-line bg-surface-soft"></div>
+      <div class="absolute inset-0 translate-x-1 translate-y-1 rounded-xl border border-line bg-surface"></div>
     </template>
     <div
       data-card
-      class="relative rounded-xl border bg-white shadow-sm"
-      :class="[border, selected ? 'ring-2 ring-blue-500 ring-offset-2' : '']"
+      class="relative rounded-xl border bg-surface shadow-sm"
+      :class="[border, selected ? 'ring-2 ring-accent-mark ring-offset-2 ring-offset-surface-soft' : '']"
     >
       <slot />
       <div class="flex items-center gap-2.5 px-3 pt-3 pb-2">
-        <span class="grid size-8 shrink-0 place-items-center rounded-lg text-white" :style="{ background: kind.color }">
+        <span class="grid size-8 shrink-0 place-items-center rounded-lg text-on-solid" :style="{ background: kind.color }">
           <AppIcon :name="kind.icon" class="size-4" />
         </span>
         <div class="min-w-0 flex-1">
-          <div data-type class="truncate text-[10px] font-semibold tracking-wide text-gray-400 uppercase" :title="task.type">
+          <div data-type class="truncate text-[10px] font-semibold tracking-wide text-fg-subtle uppercase" :title="task.type">
             {{ task.type }}
           </div>
-          <div data-title class="truncate text-sm font-semibold text-gray-900" :title="task.id">{{ task.id }}</div>
+          <div data-title class="truncate text-sm font-semibold text-fg" :title="task.id">{{ task.id }}</div>
         </div>
         <StatusPill :status="state" small />
       </div>
-      <div class="px-3 pb-3 text-xs text-gray-600">
+      <div class="px-3 pb-3 text-xs text-fg-3">
         <div v-if="settings" data-settings class="truncate" :title="settings">{{ settings }}</div>
-        <div v-else class="text-gray-400">no settings</div>
+        <div v-else class="text-fg-subtle">no settings</div>
 
         <template v-if="counts">
-          <div data-units class="mt-2 font-medium text-gray-800 tabular-nums">
+          <div data-units class="mt-2 font-medium text-fg tabular-nums">
             {{ number(counts.done) }} / {{ number(counts.total) }} units
           </div>
-          <div data-progress class="mt-1.5 h-1.5 overflow-hidden rounded-full bg-gray-100" :title="`${counts.done}/${counts.total}`">
+          <div data-progress class="mt-1.5 h-1.5 overflow-hidden rounded-full bg-surface-muted" :title="`${counts.done}/${counts.total}`">
             <div
               class="h-full rounded-full transition-all duration-300"
               :class="barColor(state)"
@@ -151,11 +151,11 @@ function workerTitle(worker: WorkerView): string {
             :title="workerTitle(w)"
           >
             <!-- a worker whose pod is not bound to a server yet waits for one -->
-            <span v-if="w.node === null" data-node class="w-20 shrink-0 text-gray-400 italic">pending</span>
-            <span v-else data-node class="w-20 shrink-0 truncate font-mono text-gray-500" :title="w.node">{{
+            <span v-if="w.node === null" data-node class="w-20 shrink-0 text-fg-subtle italic">pending</span>
+            <span v-else data-node class="w-20 shrink-0 truncate font-mono text-fg-muted" :title="w.node">{{
               serverLabel(w.node)
             }}</span>
-            <div class="h-1 flex-1 overflow-hidden rounded-full bg-gray-100">
+            <div class="h-1 flex-1 overflow-hidden rounded-full bg-surface-muted">
               <div data-bar class="h-full rounded-full" :class="look(w).bar" :style="{ width: percent(workerFrac(w)) }"></div>
             </div>
             <AppIcon
@@ -164,13 +164,13 @@ function workerTitle(worker: WorkerView): string {
               :class="[look(w).color, look(w).spin ? 'animate-spin' : '']"
             />
           </div>
-          <div v-if="more > 0" data-more class="text-[11px] text-gray-400">+{{ more }} more {{ more === 1 ? "worker" : "workers" }}</div>
+          <div v-if="more > 0" data-more class="text-[11px] text-fg-subtle">+{{ more }} more {{ more === 1 ? "worker" : "workers" }}</div>
         </div>
-        <div v-else-if="workers.length === 1 && browser" class="mt-2 flex items-center gap-1.5 text-[11px] text-gray-500" :title="workerTitle(workers[0]!)">
+        <div v-else-if="workers.length === 1 && browser" class="mt-2 flex items-center gap-1.5 text-[11px] text-fg-muted" :title="workerTitle(workers[0]!)">
           <AppIcon name="app-window" class="size-3 shrink-0" />
           <span data-server class="min-w-0 truncate">this browser · {{ webWorkers(workers[0]!) }}</span>
         </div>
-        <div v-else-if="workers.length === 1" class="mt-2 flex items-center gap-1.5 text-[11px] text-gray-500" :title="workerTitle(workers[0]!)">
+        <div v-else-if="workers.length === 1" class="mt-2 flex items-center gap-1.5 text-[11px] text-fg-muted" :title="workerTitle(workers[0]!)">
           <AppIcon name="server" class="size-3 shrink-0" />
           <span data-server class="min-w-0 truncate font-mono" :title="workers[0]?.node ?? undefined">{{
             workers[0]?.node ? serverLabel(workers[0].node) : "no server yet"

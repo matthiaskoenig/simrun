@@ -21,4 +21,6 @@ npm run package        # the tarball of the package simrun-core (npm pack), chec
 
 The dev server runs against the service of the local test system (`docs/testing.md`, "A local test system"), the Editor with `uv run simrun edit` on a copy of `examples/squares.yaml` there; `docs/web-app.md` describes the views and the development.
 
+Every colour is a token of `src/theme.css` (light and dark, `docs/web-app.md`, "Development"); `src/theme.test.ts` refuses a colour written anywhere else.
+
 `mockup/` is the approved mockup, a single page with data in memory: open `mockup/workflow-studio.html` in a browser. The web app is built from it: the Executions and the Editor (`docs/web-app.md`, "The Editor"); Compare is not built yet.

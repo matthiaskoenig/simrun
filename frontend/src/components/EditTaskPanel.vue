@@ -32,7 +32,7 @@ const emit = defineEmits<{
   removed: [];
 }>();
 
-const INPUT = "w-full rounded-md border border-gray-300 px-2 py-1.5 text-sm";
+const INPUT = "w-full rounded-md border border-line-strong px-2 py-1.5 text-sm";
 const kind = computed(() => kindOf(props.task.type));
 
 function update(edit: (task: TaskSpec) => void): void {
@@ -122,45 +122,45 @@ function remove(): void {
 
 <template>
   <div>
-    <div data-task-head class="flex items-center gap-3 border-b border-gray-200 px-4 py-3">
-      <span class="grid size-9 shrink-0 place-items-center rounded-lg text-white" :style="{ background: kind.color }">
+    <div data-task-head class="flex items-center gap-3 border-b border-line px-4 py-3">
+      <span class="grid size-9 shrink-0 place-items-center rounded-lg text-on-solid" :style="{ background: kind.color }">
         <AppIcon :name="kind.icon" class="size-4.5" />
       </span>
       <div class="min-w-0 flex-1">
-        <div data-head-type class="truncate text-[11px] font-semibold tracking-wide text-gray-400 uppercase">{{ task.type }}</div>
+        <div data-head-type class="truncate text-[11px] font-semibold tracking-wide text-fg-subtle uppercase">{{ task.type }}</div>
         <div data-head-title class="truncate font-semibold">{{ task.id }}</div>
       </div>
     </div>
     <div class="space-y-5 px-4 py-4 text-sm">
       <section class="space-y-3">
-        <p v-if="!type" class="text-xs text-amber-700">This task type is not installed on the service.</p>
+        <p v-if="!type" class="text-xs text-warning">This task type is not installed on the service.</p>
         <label class="block">
-          <span class="mb-1 block text-xs text-gray-600">Id</span>
+          <span class="mb-1 block text-xs text-fg-3">Id</span>
           <input v-model="idText" data-task-id name="task-id" :class="INPUT" class="font-mono" @change="rename" @keydown.enter="rename" />
-          <span v-if="idProblem" class="mt-0.5 block text-[11px] text-red-700">{{ idProblem }}</span>
+          <span v-if="idProblem" class="mt-0.5 block text-[11px] text-danger">{{ idProblem }}</span>
         </label>
-        <ul v-if="split.other.length" data-task-errors class="space-y-1 rounded-md bg-red-50 px-3 py-2 text-xs text-red-800 ring-1 ring-red-200">
+        <ul v-if="split.other.length" data-task-errors class="space-y-1 rounded-md bg-danger-soft px-3 py-2 text-xs text-danger ring-1 ring-danger-line">
           <li v-for="error in split.other" :key="error">{{ error }}</li>
         </ul>
       </section>
 
       <section v-if="type" class="space-y-3">
-        <h3 class="text-xs font-semibold tracking-wide text-gray-500 uppercase">Settings</h3>
+        <h3 class="text-xs font-semibold tracking-wide text-fg-muted uppercase">Settings</h3>
         <SchemaForm :schema="type.settings_schema" :value="settings" :errors="split.byField" @update:value="setSettings" />
       </section>
 
       <section v-if="ports.length" class="space-y-3">
-        <h3 class="text-xs font-semibold tracking-wide text-gray-500 uppercase">Inputs</h3>
-        <div v-for="port in ports" :key="port" class="rounded-lg border border-gray-200 px-3 py-2" :data-input="port">
+        <h3 class="text-xs font-semibold tracking-wide text-fg-muted uppercase">Inputs</h3>
+        <div v-for="port in ports" :key="port" class="rounded-lg border border-line px-3 py-2" :data-input="port">
           <div class="flex items-center justify-between gap-2">
             <span class="font-mono text-xs">{{ port }}</span>
             <span v-if="task.inputs?.[port]" class="flex items-center gap-2">
-              <span class="font-mono text-xs text-gray-700">{{ task.inputs[port] }}</span>
-              <button type="button" :data-disconnect="port" class="text-xs text-gray-500 underline hover:text-red-700" @click="unconnect(port)">remove</button>
+              <span class="font-mono text-xs text-fg-2">{{ task.inputs[port] }}</span>
+              <button type="button" :data-disconnect="port" class="text-xs text-fg-muted underline hover:text-danger" @click="unconnect(port)">remove</button>
             </span>
-            <span v-else class="text-xs text-gray-400">not connected</span>
+            <span v-else class="text-xs text-fg-subtle">not connected</span>
           </div>
-          <label v-if="task.inputs?.[port] && !command" class="mt-1.5 flex items-center gap-2 text-xs text-gray-600">
+          <label v-if="task.inputs?.[port] && !command" class="mt-1.5 flex items-center gap-2 text-xs text-fg-3">
             <input type="checkbox" :name="`stage-${port}`" :data-stage="port" :checked="task.stage?.includes(port) ?? false" @change="(e) => stage(port, (e.target as HTMLInputElement).checked)" />
             Stage a copy in the scratch of the pod
           </label>
@@ -168,29 +168,29 @@ function remove(): void {
       </section>
 
       <section class="space-y-3">
-        <h3 class="flex items-center justify-between text-xs font-semibold tracking-wide text-gray-500 uppercase">
+        <h3 class="flex items-center justify-between text-xs font-semibold tracking-wide text-fg-muted uppercase">
           Resources
-          <span v-if="estimate && !command" class="rounded bg-emerald-50 px-1.5 py-0.5 text-[10px] font-medium tracking-normal text-emerald-700 normal-case">{{ estimate.resources.source }}</span>
+          <span v-if="estimate && !command" class="rounded bg-success-soft px-1.5 py-0.5 text-[10px] font-medium tracking-normal text-success normal-case">{{ estimate.resources.source }}</span>
         </h3>
-        <div v-if="estimate" data-estimate class="rounded-lg border border-gray-200 bg-gray-50/70 p-3 text-xs leading-relaxed text-gray-600">
-          <div class="flex justify-between"><span>Memory per worker</span><b class="font-semibold text-gray-900">{{ formatGb(estimate.plan.shape.per_worker_gb) }}</b></div>
-          <div class="flex justify-between"><span>Duration</span><b class="font-semibold text-gray-900">{{ estimate.seconds === null ? "unknown" : formatDuration(estimate.seconds) }}</b></div>
+        <div v-if="estimate" data-estimate class="rounded-lg border border-line bg-surface-soft/70 p-3 text-xs leading-relaxed text-fg-3">
+          <div class="flex justify-between"><span>Memory per worker</span><b class="font-semibold text-fg">{{ formatGb(estimate.plan.shape.per_worker_gb) }}</b></div>
+          <div class="flex justify-between"><span>Duration</span><b class="font-semibold text-fg">{{ estimate.seconds === null ? "unknown" : formatDuration(estimate.seconds) }}</b></div>
           <div class="flex justify-between">
             <span>Placement</span>
-            <b data-placement class="font-semibold text-gray-900">{{ formatPlacement(estimate.plan.pods, estimate.plan.shape.processes, estimate.plan.shape.memory_gb) }}</b>
+            <b data-placement class="font-semibold text-fg">{{ formatPlacement(estimate.plan.pods, estimate.plan.shape.processes, estimate.plan.shape.memory_gb) }}</b>
           </div>
-          <div v-if="estimate.plan.units !== null" class="mt-1.5 text-[11px] text-gray-500">{{ estimate.plan.units }} units</div>
+          <div v-if="estimate.plan.units !== null" class="mt-1.5 text-[11px] text-fg-muted">{{ estimate.plan.units }} units</div>
         </div>
-        <p v-else data-no-estimate class="text-xs" :class="noEstimate?.refused ? 'text-amber-700' : 'text-gray-400'">{{ noEstimate?.text ?? "No estimate while the workflow is not valid." }}</p>
-        <p v-if="command" data-command-resources class="text-xs text-gray-500">A command gets the cores, memory, scratch and GPUs of its settings.</p>
+        <p v-else data-no-estimate class="text-xs" :class="noEstimate?.refused ? 'text-warning' : 'text-fg-subtle'">{{ noEstimate?.text ?? "No estimate while the workflow is not valid." }}</p>
+        <p v-if="command" data-command-resources class="text-xs text-fg-muted">A command gets the cores, memory, scratch and GPUs of its settings.</p>
         <div v-else class="grid grid-cols-2 gap-3">
           <label class="block">
-            <span class="mb-1 block text-xs text-gray-600">Workers</span>
+            <span class="mb-1 block text-xs text-fg-3">Workers</span>
             <input data-workers name="workers" type="number" min="1" step="1" placeholder="auto" :class="INPUT" :value="task.resources?.workers ?? ''" @input="(e) => override('workers', (e.target as HTMLInputElement).value)" />
-            <span v-if="problems.workers" data-workers-problem class="mt-0.5 block text-[11px] text-red-700">{{ problems.workers }}</span>
+            <span v-if="problems.workers" data-workers-problem class="mt-0.5 block text-[11px] text-danger">{{ problems.workers }}</span>
           </label>
           <label class="block">
-            <span class="mb-1 block text-xs text-gray-600">Memory per worker (GB)</span>
+            <span class="mb-1 block text-xs text-fg-3">Memory per worker (GB)</span>
             <input
               data-memory
               name="memory_per_worker_gb"
@@ -202,10 +202,10 @@ function remove(): void {
               :value="task.resources?.memory_per_worker_gb ?? ''"
               @input="(e) => override('memory_per_worker_gb', (e.target as HTMLInputElement).value)"
             />
-            <span v-if="problems.memory_per_worker_gb" class="mt-0.5 block text-[11px] text-red-700">{{ problems.memory_per_worker_gb }}</span>
+            <span v-if="problems.memory_per_worker_gb" class="mt-0.5 block text-[11px] text-danger">{{ problems.memory_per_worker_gb }}</span>
           </label>
           <label class="block">
-            <span class="mb-1 block text-xs text-gray-600">Split</span>
+            <span class="mb-1 block text-xs text-fg-3">Split</span>
             <select data-split name="task-split" :class="INPUT" :value="task.split ?? ''" @change="(e) => setSplit((e.target as HTMLSelectElement).value)">
               <option value="">inherit</option>
               <option value="fastest">fastest</option>
@@ -216,26 +216,26 @@ function remove(): void {
       </section>
 
       <section v-if="browser" data-browser-fit class="space-y-2">
-        <h3 class="flex items-center justify-between text-xs font-semibold tracking-wide text-gray-500 uppercase">
+        <h3 class="flex items-center justify-between text-xs font-semibold tracking-wide text-fg-muted uppercase">
           In this browser
           <span
             class="rounded px-1.5 py-0.5 text-[10px] font-medium tracking-normal normal-case"
-            :class="browser.runs ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-800'"
+            :class="browser.runs ? 'bg-success-soft text-success' : 'bg-warning-soft text-warning'"
             >{{ browser.runs ? "runs" : "does not run" }}</span
           >
         </h3>
-        <p v-if="browser.runs" class="text-xs text-gray-600">
-          Its units run in web workers of this page, with the implementation <span class="font-mono text-gray-800">{{ browser.implementation }}</span>.
+        <p v-if="browser.runs" class="text-xs text-fg-3">
+          Its units run in web workers of this page, with the implementation <span class="font-mono text-fg">{{ browser.implementation }}</span>.
         </p>
         <template v-else>
-          <p class="text-xs text-gray-600">No implementation of <span class="font-mono text-gray-800">{{ task.type }}</span> runs in the browser:</p>
-          <ul data-browser-why class="list-disc space-y-0.5 pl-4 text-xs text-amber-800">
+          <p class="text-xs text-fg-3">No implementation of <span class="font-mono text-fg">{{ task.type }}</span> runs in the browser:</p>
+          <ul data-browser-why class="list-disc space-y-0.5 pl-4 text-xs text-warning">
             <li v-for="line in browser.why" :key="line">{{ line }}</li>
           </ul>
         </template>
       </section>
 
-      <button type="button" data-remove-task class="rounded-md border border-gray-300 px-3 py-1.5 text-xs text-gray-700 hover:border-red-300 hover:text-red-700" @click="remove">Remove task</button>
+      <button type="button" data-remove-task class="rounded-md border border-line-strong px-3 py-1.5 text-xs text-fg-2 hover:border-danger-border hover:text-danger" @click="remove">Remove task</button>
     </div>
   </div>
 </template>

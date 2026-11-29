@@ -6,6 +6,10 @@ The service serves a web app at `/ui/`, e.g. `http://localhost:8000/ui/` on the 
 
 The app asks for a token of the tokens file of the service (see [Authentication](service.md#authentication)), checks it with `GET /me` and keeps it in the local storage of the browser. Every request and every event stream sends it as a bearer token, never in a URL. A token the service no longer accepts (removed from the tokens file) returns the app to the login and removes the token from the browser.
 
+## Theme
+
+The app follows the light or dark setting of the system (`prefers-color-scheme`) and changes with it while open. The button left of the identity in the top bar (and at the top right of the login) chooses **Light**, **Dark** or **System**; the choice is kept per browser, in its local storage, and applies to the other tabs of the app at once. Without a usable storage (a private window which refuses it) the choice lasts as long as the page. The logs of a task are a dark terminal in both themes. The theme needs a browser which resolves `light-dark()` of CSS: Chrome and Edge 123, Firefox 120, Safari 17.5 or newer.
+
 ## Executions
 
 The view has the runs on the left, the canvas of the selected run in the center with the run bar above it and the servers below it, and the inspector on the right. On a phone (narrower than 768 px) the views are one column which scrolls: the runs without a selected run, else the canvas of the run with the servers and the inspector under it (**Executions** in the top bar goes back to the runs); the Editor has its canvas, the inspector and the palette under each other. The top bar keeps the logo, the modes and the avatar, the minimap of a canvas is left out.
@@ -106,6 +110,8 @@ The types of the API in `frontend/packages/simrun-core/src/schema.d.ts` are gene
 uv run python scripts/openapi.py   # frontend/src/api/openapi.json, which a test keeps equal to the API
 cd frontend && npm run types       # frontend/packages/simrun-core/src/schema.d.ts
 ```
+
+Every colour of the app is a token of `frontend/src/theme.css`, a pair `light-dark(<light>, <dark>)` as in sbmlsim-web, used as a class of Tailwind (`bg-surface`, `text-fg-muted`, `ring-danger-line`) or as `var(--color-<token>)`; the default palette of Tailwind is removed, so a class of it draws nothing. `src/theme.test.ts` fails on a colour written anywhere else (a hexadecimal colour, `rgb()` and the other colour functions, a class of the palette of Tailwind, a named colour), on a class or a `var()` of a token which does not exist, and on a colour of text with less than 4.5:1 or a mark (a bar, an edge, the focus ring) with less than 3:1 against the surfaces it is drawn on, in either scheme (WCAG 1.4.3 and 1.4.11). The canvas of Vue Flow takes the tokens through `src/flow.css`.
 
 `frontend/mockup/` is the approved mockup the app is built from, a single page with data in memory.
 

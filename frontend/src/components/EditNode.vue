@@ -51,8 +51,8 @@ const CHIP = "inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px]";
   <div class="relative w-64" :data-task="task.id">
     <div
       data-card
-      class="relative rounded-xl border bg-white shadow-sm"
-      :class="[errors.length ? 'border-red-300' : 'border-gray-200', selected ? 'ring-2 ring-blue-500 ring-offset-2' : '']"
+      class="relative rounded-xl border bg-surface shadow-sm"
+      :class="[errors.length ? 'border-danger-border' : 'border-line', selected ? 'ring-2 ring-accent-mark ring-offset-2 ring-offset-surface-soft' : '']"
     >
       <Handle
         v-for="(port, i) in inputs"
@@ -74,39 +74,39 @@ const CHIP = "inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px]";
         :title="port"
       />
       <div class="flex items-center gap-2.5 px-3 pt-3 pb-2">
-        <span class="grid size-8 shrink-0 place-items-center rounded-lg text-white" :style="{ background: kind.color }">
+        <span class="grid size-8 shrink-0 place-items-center rounded-lg text-on-solid" :style="{ background: kind.color }">
           <AppIcon :name="kind.icon" class="size-4" />
         </span>
         <div class="min-w-0 flex-1">
-          <div data-type class="truncate text-[10px] font-semibold tracking-wide text-gray-400 uppercase" :title="task.type">
+          <div data-type class="truncate text-[10px] font-semibold tracking-wide text-fg-subtle uppercase" :title="task.type">
             {{ task.type }}
           </div>
-          <div data-title class="truncate text-sm font-semibold text-gray-900" :title="task.id">{{ task.id }}</div>
+          <div data-title class="truncate text-sm font-semibold text-fg" :title="task.id">{{ task.id }}</div>
         </div>
         <span
           v-if="errors.length"
           data-errors
-          class="shrink-0 rounded-full bg-red-50 px-2 py-0.5 text-[11px] font-medium whitespace-nowrap text-red-700"
+          class="shrink-0 rounded-full bg-danger-soft px-2 py-0.5 text-[11px] font-medium whitespace-nowrap text-danger"
           :title="errors.join('\n')"
           >{{ errors.length }} {{ errors.length === 1 ? "error" : "errors" }}</span
         >
       </div>
-      <div class="px-3 pb-3 text-xs text-gray-600">
-        <div v-if="inputNames.length || outputs.length" class="flex justify-between gap-2 font-mono text-[10px] text-gray-400">
+      <div class="px-3 pb-3 text-xs text-fg-3">
+        <div v-if="inputNames.length || outputs.length" class="flex justify-between gap-2 font-mono text-[10px] text-fg-subtle">
           <span class="truncate">{{ inputNames.join(" ") }}</span>
           <span class="truncate text-right">{{ outputs.join(" ") }}</span>
         </div>
         <div v-if="chips" data-chips class="mt-2 flex flex-wrap gap-1">
-          <span data-chip="workers" :class="[CHIP, 'bg-gray-100 text-gray-700']"
+          <span data-chip="workers" :class="[CHIP, 'bg-surface-muted text-fg-2']"
             ><AppIcon name="cpu" class="size-3" />{{ chips.workers }}</span
           >
-          <span data-chip="memory" :class="[CHIP, 'bg-gray-100 text-gray-700']"
+          <span data-chip="memory" :class="[CHIP, 'bg-surface-muted text-fg-2']"
             ><AppIcon name="memory-stick" class="size-3" />{{ chips.memory }}</span
           >
-          <span v-if="chips.time" data-chip="time" :class="[CHIP, 'bg-gray-100 text-gray-700']"
+          <span v-if="chips.time" data-chip="time" :class="[CHIP, 'bg-surface-muted text-fg-2']"
             ><AppIcon name="clock" class="size-3" />{{ chips.time }}</span
           >
-          <span v-if="chips.split" data-chip="split" :class="[CHIP, 'bg-indigo-50 text-indigo-700']"
+          <span v-if="chips.split" data-chip="split" :class="[CHIP, 'bg-split-soft text-split']"
             ><AppIcon name="layers" class="size-3" />{{ chips.split }}</span
           >
         </div>

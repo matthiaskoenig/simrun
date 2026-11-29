@@ -28,6 +28,10 @@ describe("TopBar", () => {
     expect(avatar.attributes("title")).toBe("mk");
   });
 
+  it("offers the choice of the theme", () => {
+    expect(mountBar().get("[data-theme-button]").attributes("aria-haspopup")).toBe("menu");
+  });
+
   it("marks a stream which reconnects", () => {
     expect(mountBar(true).find("[data-reconnecting]").exists()).toBe(false);
     expect(mountBar(false).get("[data-reconnecting]").text()).toBe("reconnecting");
@@ -42,10 +46,10 @@ describe("TopBar", () => {
     const bar = mountBar();
     expect(bar.get("[data-mode=editor]").attributes("href")).toBe("#/edit");
     expect(bar.get("[data-mode=exec]").attributes("href")).toBe("#/");
-    expect(bar.get("[data-mode=exec]").classes()).toContain("bg-white");
+    expect(bar.get("[data-mode=exec]").classes()).toContain("bg-surface");
     const editor = mount(TopBar, { props: { identity: mk, runs, servers, connected: true, workflow: "w", mode: "editor", session: "abc" } });
     expect(editor.get("[data-mode=editor]").attributes("href")).toBe("#/edit/abc");
-    expect(editor.get("[data-mode=editor]").classes()).toContain("bg-white");
+    expect(editor.get("[data-mode=editor]").classes()).toContain("bg-surface");
     expect(editor.get("nav").text()).toBe("simrunEditorw");
   });
 });

@@ -1,6 +1,6 @@
 <!-- The logo mark of the top bar of the mockup: the icon `activity` on a dark square. -->
 <template>
-  <span class="grid size-7 shrink-0 place-items-center rounded-md bg-gray-900 text-white" aria-hidden="true">
+  <span class="grid size-7 shrink-0 place-items-center rounded-md bg-inverse text-on-inverse" aria-hidden="true">
     <svg
       class="size-4"
       viewBox="0 0 24 24"

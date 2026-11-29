@@ -50,16 +50,16 @@ const short = (commit: string): string => commit.slice(0, 7);
       v-if="record.message"
       data-message
       class="rounded-lg px-3 py-2 text-xs leading-snug"
-      :class="failed ? 'bg-red-50 text-red-700' : 'bg-gray-50 text-gray-600'"
+      :class="failed ? 'bg-danger-soft text-danger' : 'bg-surface-soft text-fg-3'"
     >
       {{ record.message }}
     </div>
 
-    <div class="rounded-lg border border-gray-200 bg-gray-50/70 p-3 text-xs leading-relaxed text-gray-600">
+    <div class="rounded-lg border border-line bg-surface-soft/70 p-3 text-xs leading-relaxed text-fg-3">
       <div v-for="d in details" :key="d.label" :data-detail="d.label" class="flex justify-between gap-3">
         <span class="shrink-0">{{ d.label }}</span>
         <b
-          class="min-w-0 text-gray-900"
+          class="min-w-0 text-fg"
           :class="d.mono ? 'truncate-start font-mono font-medium' : 'truncate font-semibold'"
           :title="d.value"
           ><bdi>{{ d.value }}</bdi></b
@@ -68,25 +68,25 @@ const short = (commit: string): string => commit.slice(0, 7);
     </div>
 
     <div v-if="kills.length" class="space-y-1">
-      <div class="text-xs font-semibold text-gray-700">Killed for memory</div>
-      <div v-for="k in kills" :key="k" data-oom class="font-mono text-[11px] text-red-700">{{ k }}</div>
+      <div class="text-xs font-semibold text-fg-2">Killed for memory</div>
+      <div v-for="k in kills" :key="k" data-oom class="font-mono text-[11px] text-danger">{{ k }}</div>
     </div>
 
     <div class="space-y-2">
-      <div class="text-xs font-semibold text-gray-700">Sources, snapshot of the working trees</div>
-      <div v-if="record.sources.length === 0" data-no-sources class="text-xs text-gray-400 italic">
+      <div class="text-xs font-semibold text-fg-2">Sources, snapshot of the working trees</div>
+      <div v-if="record.sources.length === 0" data-no-sources class="text-xs text-fg-subtle italic">
         {{ browser ? "No sources, the units ran in this browser on their modules alone." : "No sources, the workflow runs on the image alone." }}
       </div>
-      <div v-else class="rounded-lg border border-gray-200">
+      <div v-else class="rounded-lg border border-line">
         <div
           v-for="src in record.sources"
           :key="src.name"
           :data-source="src.name"
-          class="border-b border-gray-100 px-3 py-2 last:border-b-0"
+          class="border-b border-line-soft px-3 py-2 last:border-b-0"
         >
           <div class="flex items-center justify-between gap-2 text-xs">
             <span class="truncate font-medium" :title="src.name">{{ src.name }}</span>
-            <span data-branch class="inline-flex shrink-0 items-center gap-1 font-mono text-gray-600" :title="src.commit"
+            <span data-branch class="inline-flex shrink-0 items-center gap-1 font-mono text-fg-3" :title="src.commit"
               ><AppIcon name="git-branch" class="size-3" />{{ src.branch ?? "detached" }}@{{ short(src.commit) }}</span
             >
           </div>
@@ -95,17 +95,17 @@ const short = (commit: string): string => commit.slice(0, 7);
               v-for="f in src.changed_files"
               :key="f"
               data-changed
-              class="flex items-center gap-1.5 font-mono text-[11px] text-amber-800"
+              class="flex items-center gap-1.5 font-mono text-[11px] text-warning"
               :title="f"
             >
               <AppIcon name="file-diff" class="size-3 shrink-0" /><span class="truncate">{{ f }}</span>
             </div>
           </div>
-          <div v-else data-clean class="mt-0.5 text-[11px] text-gray-400">clean</div>
+          <div v-else data-clean class="mt-0.5 text-[11px] text-fg-subtle">clean</div>
         </div>
       </div>
     </div>
 
-    <div data-hint class="text-xs text-gray-500">Select a task on the canvas for its workers, outputs and logs.</div>
+    <div data-hint class="text-xs text-fg-muted">Select a task on the canvas for its workers, outputs and logs.</div>
   </div>
 </template>

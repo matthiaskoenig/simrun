@@ -30,7 +30,7 @@ describe("EditBar", () => {
     const dirty = bar.get("[data-uncommitted]");
     expect(dirty.text()).toBe("3 uncommitted files");
     expect(dirty.attributes("title")).toBe("a.py\nb.py\nc.py");
-    expect(dirty.classes()).toContain("bg-amber-50");
+    expect(dirty.classes()).toContain("bg-warning-soft");
   });
 
   it("shows no badge for a clean tree", () => {
@@ -41,12 +41,12 @@ describe("EditBar", () => {
   it("shows the connected machine with a green dot", () => {
     const bar = mountBar();
     expect(bar.get("[data-machine]").text()).toBe("laptop");
-    expect(bar.get("[data-dot]").classes()).toContain("bg-emerald-500");
+    expect(bar.get("[data-dot]").classes()).toContain("bg-success-mark");
   });
 
   it("says valid, saved when the draft is valid and clean", () => {
     expect(mountBar().get("[data-state]").text()).toBe("valid, saved");
-    expect(mountBar().get("[data-state]").classes()).toContain("text-emerald-700");
+    expect(mountBar().get("[data-state]").classes()).toContain("text-success");
   });
 
   it("says unsaved changes for a dirty draft", () => {
@@ -56,7 +56,7 @@ describe("EditBar", () => {
   it("counts the errors in red and disables Run", () => {
     const bar = mountBar({ valid: false, errorCount: 2 });
     expect(bar.get("[data-state]").text()).toBe("2 errors");
-    expect(bar.get("[data-state]").classes()).toContain("text-red-700");
+    expect(bar.get("[data-state]").classes()).toContain("text-danger");
     expect(bar.get("[data-run]").attributes("disabled")).toBeDefined();
     expect(mountBar({ valid: false, errorCount: 1 }).get("[data-state]").text()).toBe("1 error");
   });
@@ -64,7 +64,7 @@ describe("EditBar", () => {
   it("offers Reload and Save anyway when the file changed on disk", async () => {
     const bar = mountBar({ changedOnDisk: true, dirty: true });
     expect(bar.get("[data-state]").text()).toBe("changed on disk");
-    expect(bar.get("[data-state]").classes()).toContain("text-amber-800");
+    expect(bar.get("[data-state]").classes()).toContain("text-warning");
     await bar.get("[data-reload]").trigger("click");
     await bar.get("[data-save-anyway]").trigger("click");
     expect(bar.emitted("reload")).toHaveLength(1);
@@ -97,7 +97,7 @@ describe("EditBar", () => {
   it("shows not connected in gray and Download YAML instead of Save", async () => {
     const bar = mountBar({ connected: false });
     expect(bar.get("[data-machine]").text()).toBe("laptop not connected");
-    expect(bar.get("[data-dot]").classes()).not.toContain("bg-emerald-500");
+    expect(bar.get("[data-dot]").classes()).not.toContain("bg-success-mark");
     expect(bar.find("[data-save]").exists()).toBe(false);
     expect(bar.get("[data-download]").text()).toBe("Download YAML");
     await bar.get("[data-download]").trigger("click");
@@ -112,7 +112,7 @@ describe("EditBar", () => {
 
   it("is the floating card of the mockup, with Save and Run as a group on the right", () => {
     const bar = mountBar();
-    expect(bar.get("[data-edit-bar]").classes()).toEqual(expect.arrayContaining(["rounded-lg", "border", "shadow-sm", "bg-white/95"]));
+    expect(bar.get("[data-edit-bar]").classes()).toEqual(expect.arrayContaining(["rounded-lg", "border", "shadow-sm", "bg-surface/95"]));
     const actions = bar.get("[data-actions]");
     expect(actions.find("[data-save]").exists()).toBe(true);
     expect(actions.find("[data-run]").exists()).toBe(true);
@@ -122,7 +122,7 @@ describe("EditBar", () => {
   it("says a dirty draft without a connected machine must be downloaded", () => {
     const bar = mountBar({ connected: false, dirty: true });
     expect(bar.get("[data-state]").text()).toBe("unsaved changes, download to keep them");
-    expect(bar.get("[data-state]").classes()).toContain("text-amber-800");
+    expect(bar.get("[data-state]").classes()).toContain("text-warning");
   });
 
   it("offers neither Reload nor Save anyway without a connected machine", () => {

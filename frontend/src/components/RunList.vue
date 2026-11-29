@@ -34,8 +34,8 @@ const visible = computed(() => filterRuns(props.runs, filter.value, props.identi
 </script>
 
 <template>
-  <aside class="flex w-64 shrink-0 flex-col border-r border-gray-200 bg-gray-50/60 max-md:w-full max-md:flex-1 max-md:border-r-0">
-    <div class="border-b border-gray-200 p-3">
+  <aside class="flex w-64 shrink-0 flex-col border-r border-line bg-surface-soft/60 max-md:w-full max-md:flex-1 max-md:border-r-0">
+    <div class="border-b border-line p-3">
       <div class="mb-2 text-sm font-semibold">Executions</div>
       <div class="flex flex-wrap gap-1">
         <button
@@ -46,8 +46,8 @@ const visible = computed(() => filterRuns(props.runs, filter.value, props.identi
           class="rounded-full border px-2.5 py-0.5 text-xs"
           :class="
             filter === f.id
-              ? 'border-gray-900 bg-gray-900 text-white'
-              : 'border-gray-200 bg-white text-gray-600 hover:border-gray-300'
+              ? 'border-inverse bg-inverse text-on-inverse'
+              : 'border-line bg-surface text-fg-3 hover:border-line-strong'
           "
           :aria-pressed="filter === f.id"
           @click="filter = f.id"
@@ -60,7 +60,7 @@ const visible = computed(() => filterRuns(props.runs, filter.value, props.identi
         v-model="group"
         name="group"
         aria-label="Group"
-        class="mt-2 w-full rounded-md border border-gray-200 bg-white px-2 py-1 text-xs text-gray-700"
+        class="mt-2 w-full rounded-md border border-line bg-surface px-2 py-1 text-xs text-fg-2"
       >
         <option :value="null">All groups</option>
         <option v-for="name in groups" :key="name" :value="name">{{ name }}</option>
@@ -75,7 +75,7 @@ const visible = computed(() => filterRuns(props.runs, filter.value, props.identi
         :browser="browserIds.has(run.id)"
         @select="$emit('select', $event)"
       />
-      <div v-if="visible.length === 0" class="px-2.5 py-2 text-xs text-gray-500">
+      <div v-if="visible.length === 0" class="px-2.5 py-2 text-xs text-fg-muted">
         {{ runs.length === 0 ? "No runs yet." : "No runs match the filter." }}
       </div>
     </div>

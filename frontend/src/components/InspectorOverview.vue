@@ -113,43 +113,43 @@ const failure = computed(() => {
 
 <template>
   <div class="min-h-0 flex-1 space-y-4 overflow-y-auto px-4 py-4 text-sm">
-    <p v-if="failure" data-failure class="rounded-lg bg-red-50 px-3 py-2 text-xs leading-relaxed text-red-800 ring-1 ring-red-200">
+    <p v-if="failure" data-failure class="rounded-lg bg-danger-soft px-3 py-2 text-xs leading-relaxed text-danger ring-1 ring-danger-line">
       {{ failure }}
     </p>
     <div class="grid grid-cols-2 gap-2">
-      <div v-for="t in tiles" :key="t.label" :data-tile="t.label" class="min-w-0 rounded-lg bg-gray-50 px-3 py-2">
-        <div class="truncate text-[11px] text-gray-500" :title="t.label">{{ t.label }}</div>
+      <div v-for="t in tiles" :key="t.label" :data-tile="t.label" class="min-w-0 rounded-lg bg-surface-soft px-3 py-2">
+        <div class="truncate text-[11px] text-fg-muted" :title="t.label">{{ t.label }}</div>
         <div data-value class="truncate text-lg font-semibold tabular-nums" :title="t.value">{{ t.value }}</div>
       </div>
     </div>
 
     <div v-if="shown.length" data-workers>
       <div class="mb-1.5 flex items-baseline justify-between text-xs">
-        <span class="font-semibold text-gray-700">Workers</span
-        ><span class="text-gray-400">{{ browser ? "peak of memory" : "peak / limit of memory" }}</span>
+        <span class="font-semibold text-fg-2">Workers</span
+        ><span class="text-fg-subtle">{{ browser ? "peak of memory" : "peak / limit of memory" }}</span>
       </div>
-      <div class="overflow-hidden rounded-lg border border-gray-200">
+      <div class="overflow-hidden rounded-lg border border-line">
         <div
           v-for="row in shown"
           :key="row.w.worker"
           :data-worker="row.w.worker"
-          class="border-b border-gray-100 px-3 py-2 text-xs last:border-b-0"
+          class="border-b border-line-soft px-3 py-2 text-xs last:border-b-0"
         >
           <div class="flex items-center justify-between gap-2">
-            <span class="truncate font-medium text-gray-800" :title="row.w.worker">{{ row.w.worker }}</span>
+            <span class="truncate font-medium text-fg" :title="row.w.worker">{{ row.w.worker }}</span>
             <span class="flex shrink-0 items-center gap-2">
-              <span data-units class="text-gray-500 tabular-nums">{{ number(row.w.units_done) }} units</span>
+              <span data-units class="text-fg-muted tabular-nums">{{ number(row.w.units_done) }} units</span>
               <StatusPill :status="row.look.status" small />
             </span>
           </div>
-          <div class="mt-0.5 flex items-center gap-3 text-gray-500 tabular-nums">
+          <div class="mt-0.5 flex items-center gap-3 text-fg-muted tabular-nums">
             <span v-if="browser" class="inline-flex min-w-0 items-center gap-1">
               <AppIcon name="app-window" class="size-3 shrink-0" />
               <span data-node class="truncate" title="Web workers of this browser">browser</span>
             </span>
             <span v-else class="inline-flex min-w-0 items-center gap-1">
               <AppIcon name="server" class="size-3 shrink-0" />
-              <span v-if="row.w.node === null" data-node class="text-gray-400 italic">pending</span>
+              <span v-if="row.w.node === null" data-node class="text-fg-subtle italic">pending</span>
               <span v-else data-node class="truncate font-mono" :title="row.w.node">{{ serverLabel(row.w.node) }}</span>
             </span>
             <span class="inline-flex shrink-0 items-center gap-1">
@@ -163,15 +163,15 @@ const failure = computed(() => {
               >
             </span>
           </div>
-          <div v-if="row.note" data-note class="mt-1 text-[11px]" :class="row.w.oom_killed ? 'text-red-700' : 'text-amber-800'">
+          <div v-if="row.note" data-note class="mt-1 text-[11px]" :class="row.w.oom_killed ? 'text-danger' : 'text-warning'">
             {{ row.note }}
           </div>
         </div>
       </div>
     </div>
 
-    <div v-if="resources" data-resources class="rounded-lg bg-gray-50 px-3 py-2 text-[11px] leading-relaxed text-gray-600">
-      <div class="mb-0.5 flex items-center gap-1 font-semibold text-gray-700">
+    <div v-if="resources" data-resources class="rounded-lg bg-surface-soft px-3 py-2 text-[11px] leading-relaxed text-fg-3">
+      <div class="mb-0.5 flex items-center gap-1 font-semibold text-fg-2">
         <AppIcon name="memory-stick" class="size-3.5" />Resources
       </div>
       {{ resources }}

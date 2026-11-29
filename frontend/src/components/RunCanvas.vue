@@ -25,6 +25,7 @@ import "@vue-flow/core/dist/style.css";
 import "@vue-flow/core/dist/theme-default.css";
 import "@vue-flow/controls/dist/style.css";
 import "@vue-flow/minimap/dist/style.css";
+import "../flow.css";
 
 const props = defineProps<{
   record: RunRecord;
@@ -55,8 +56,6 @@ const edges = computed<Edge[]>(() =>
       animated: look.animated,
       style: { stroke: look.stroke, strokeWidth: 2, strokeDasharray: look.dash },
       markerEnd: { type: MarkerType.ArrowClosed, color: look.stroke, width: 14, height: 14 },
-      labelStyle: { fill: "#6b7280", fontSize: "10px", fontFamily: "var(--font-mono)" },
-      labelBgStyle: { fill: "#f9fafb" },
       labelBgPadding: [4, 2] as [number, number],
       labelBgBorderRadius: 4,
     };
@@ -82,7 +81,7 @@ onBeforeUnmount(() => {
   observer.disconnect();
 });
 
-const minimapColor = (node: GraphNode): string => kindOf(String(node.data?.type ?? "")).color;
+const minimapClass = (node: GraphNode): string => kindOf(String(node.data?.type ?? "")).tone;
 </script>
 
 <template>
@@ -98,7 +97,7 @@ const minimapColor = (node: GraphNode): string => kindOf(String(node.data?.type 
       :edges-updatable="false"
       :edges-focusable="false"
       :delete-key-code="null"
-      class="bg-gray-50"
+      class="bg-surface-soft"
       @node-click="({ node }) => emit('update:selected', node.id)"
       @pane-click="emit('update:selected', null)"
     >
@@ -116,40 +115,12 @@ const minimapColor = (node: GraphNode): string => kindOf(String(node.data?.type 
           <Handle v-if="sources.has(id)" type="source" :position="Position.Right" :connectable="false" />
         </TaskNode>
       </template>
-      <Background :gap="22" :size="1.3" pattern-color="#d1d5db" />
+      <Background :gap="22" :size="1.3" />
       <Controls position="bottom-left" :show-interactive="false" />
       <!-- no room for it on a phone -->
-      <MiniMap class="max-md:hidden" position="bottom-right" pannable zoomable :node-color="minimapColor" :width="160" :height="100" />
+      <MiniMap class="max-md:hidden" position="bottom-right" pannable zoomable :node-class-name="minimapClass" :width="160" :height="100" />
     </VueFlow>
     <slot />
   </div>
 </template>
 
-<style>
-/* the canvas of the mockup over the default theme of Vue Flow */
-.run-canvas .vue-flow__handle {
-  width: 10px;
-  height: 10px;
-  background: #fff;
-  border: 2px solid #94a3b8;
-}
-.run-canvas .vue-flow__node-task {
-  padding: 0;
-  border: 0;
-  background: transparent;
-}
-.run-canvas .vue-flow__minimap {
-  border: 1px solid #e5e7eb;
-  border-radius: 8px;
-  overflow: hidden;
-}
-.run-canvas .vue-flow__controls {
-  box-shadow: none;
-  border: 1px solid #e5e7eb;
-  border-radius: 8px;
-  overflow: hidden;
-}
-.run-canvas .vue-flow__controls-button {
-  border-bottom: 1px solid #f1f5f9;
-}
-</style>

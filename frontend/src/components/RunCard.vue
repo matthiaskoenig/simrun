@@ -39,7 +39,7 @@ const note = computed(() => {
     type="button"
     :data-run="run.id"
     class="mb-1 block w-full rounded-lg border px-2.5 py-2 text-left"
-    :class="selected ? 'border-blue-300 bg-blue-50/70' : 'border-transparent hover:bg-white'"
+    :class="selected ? 'border-accent-line bg-accent-soft/70' : 'border-transparent hover:bg-surface'"
     :aria-current="selected ? 'true' : undefined"
     @click="$emit('select', run.id)"
   >
@@ -47,7 +47,7 @@ const note = computed(() => {
       <span
         data-avatar
         class="grid size-6 shrink-0 place-items-center rounded-full"
-        :class="run.agent ? 'bg-violet-100 text-violet-700' : 'bg-blue-600 text-white'"
+        :class="run.agent ? 'bg-agent-soft text-agent' : 'bg-accent-solid text-on-solid'"
         :title="run.agent ? `${run.agent}, an agent of ${run.owner}` : run.submitted_by"
       >
         <AppIcon v-if="run.agent" name="bot" class="size-3.5" />
@@ -56,30 +56,30 @@ const note = computed(() => {
       <!-- the pill stays on the line of the title, so that the lines below it have the whole width -->
       <div class="min-w-0 flex-1">
         <div class="flex items-center gap-2">
-          <div data-title class="min-w-0 flex-1 truncate text-sm font-medium text-gray-900">{{ run.workflow }}</div>
+          <div data-title class="min-w-0 flex-1 truncate text-sm font-medium text-fg">{{ run.workflow }}</div>
           <StatusPill :status="run.state" small />
         </div>
         <div class="flex items-center gap-1.5">
-          <div data-meta class="min-w-0 flex-1 truncate text-[11px] text-gray-500" :title="meta">{{ meta }}</div>
+          <div data-meta class="min-w-0 flex-1 truncate text-[11px] text-fg-muted" :title="meta">{{ meta }}</div>
           <span
             v-if="browser"
             data-browser
-            class="inline-flex shrink-0 items-center gap-0.5 rounded bg-sky-50 px-1 text-[10px] font-medium text-sky-700"
+            class="inline-flex shrink-0 items-center gap-0.5 rounded bg-browser-soft px-1 text-[10px] font-medium text-browser"
             title="Ran in this browser, kept in its store"
             ><AppIcon name="app-window" class="size-3" />browser</span
           >
         </div>
-        <div data-id class="truncate font-mono text-[10px] text-gray-400" :title="run.id">#{{ run.id }}</div>
+        <div data-id class="truncate font-mono text-[10px] text-fg-subtle" :title="run.id">#{{ run.id }}</div>
       </div>
     </div>
     <div
       v-if="run.state === 'running'"
       data-progress
-      class="mt-1.5 h-1 overflow-hidden rounded-full bg-gray-200"
+      class="mt-1.5 h-1 overflow-hidden rounded-full bg-surface-strong"
       :title="`${percent} %, ${tasks.finished} of ${tasks.total} ${tasks.total === 1 ? 'task' : 'tasks'} done`"
     >
       <div
-        class="h-full rounded-full bg-blue-500 transition-all duration-300"
+        class="h-full rounded-full bg-accent-mark transition-all duration-300"
         :style="{ width: (progress * 100).toFixed(1) + '%' }"
       ></div>
     </div>
@@ -87,7 +87,7 @@ const note = computed(() => {
       v-if="note"
       data-note
       class="mt-1 text-[11px] leading-snug"
-      :class="run.state === 'failed' ? 'text-red-700' : 'text-gray-500'"
+      :class="run.state === 'failed' ? 'text-danger' : 'text-fg-muted'"
     >
       {{ note }}
     </div>
