@@ -1,6 +1,6 @@
 [package]
 name = "simrun-bin"
-description = "The binaries of simrun: the harness of the pods (simrun-worker, simrun-merge, simrun-exec), the local service (simrun-local) and the conformance kit of a unit module (simrun-abi), the wheel simrun-bin"
+description = "The binaries of simrun: the harness of the pods (simrun-worker, simrun-merge, simrun-exec), the local service (simrun-local), the command line (simrun-cli), the MCP server (simrun-mcp-server) and the conformance kit of a unit module (simrun-abi), the wheel simrun-bin"
 # the version of the python package simrun, bumped with it (.bumpversion.toml):
 # the wheel simrun-bin of a release has the version of the simrun it belongs to
 version = "0.4.1"
@@ -16,7 +16,10 @@ clap.workspace = true
 serde_json.workspace = true
 simrun-backend-argo.workspace = true
 simrun-backend-local.workspace = true
+simrun-cli.workspace = true
 simrun-core.workspace = true
+simrun-mcp.workspace = true
+simrun-client = { workspace = true, features = ["native"] }
 simrun-exec.workspace = true
 simrun-service.workspace = true
 tokio.workspace = true

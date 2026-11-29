@@ -10,7 +10,7 @@ build-backend = "maturin"
 name = "simrun-bin"
 # static, so uv reads the metadata without a build; bumped with simrun
 version = "0.4.1"
-description = "The Rust binaries of simrun: the harness of the pods and the local service."
+description = "The Rust binaries of simrun: the harness of the pods, the local service, the command line and the MCP server."
 readme = "README.md"
 requires-python = ">=3.14"
 license = "MIT"

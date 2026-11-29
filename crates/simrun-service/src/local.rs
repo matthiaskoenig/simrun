@@ -33,7 +33,6 @@ use axum::middleware::Next;
 use axum::response::{IntoResponse, Response};
 use futures_util::StreamExt;
 use nix::fcntl::{Flock, FlockArg};
-use serde::{Deserialize, Serialize};
 use serde_json::Value as Json;
 use simrun_core::config::ClusterConfig;
 use simrun_core::value::{Map, Value};
@@ -45,76 +44,13 @@ use crate::random::{token_hex, token_urlsafe};
 use crate::settings::ServiceSettings;
 use crate::task_types::TaskTypes;
 
-/// The directory of the local service in a project directory.
-pub const LOCAL_DIR: &str = ".simrun";
-/// The file of the running service.
-pub const SERVICE_FILE: &str = "service.json";
-/// The log of a service in the background.
-pub const LOG_FILE: &str = "service.log";
-/// The lock of a start in the background.
-pub const START_LOCK: &str = "start.lock";
-/// The lock a service holds while it runs.
-pub const SERVICE_LOCK: &str = "service.lock";
-/// The address the service listens on.
-pub const HOST: &str = "127.0.0.1";
-/// Seconds without a request and without a live run after which a service in
-/// the background exits.
-pub const IDLE_EXIT_S: f64 = 1800.0;
+pub use simrun_client::local::{
+    EXIT_RUNNING, Environment, GRACE_S, HOST, IDLE_EXIT_S, INSTANCE_PATH, LOCAL_DIR, LOG_FILE,
+    LocalService, SERVICE_FILE, SERVICE_LOCK, START_LOCK, STOP_PATH,
+};
 /// Seconds the open requests, e.g. event streams, have at the end of the service.
 pub const GRACEFUL_SHUTDOWN_S: f64 = 5.0;
-/// The route which answers the instance of the local service, without a token.
-pub const INSTANCE_PATH: &str = "/local/instance";
-/// The route which stops the local service, with the token of the user.
-pub const STOP_PATH: &str = "/local/stop";
-/// The exit code of `serve` when the service of the directory runs already.
-pub const EXIT_RUNNING: i32 = 3;
-/// The grace of the processes of a run after SIGTERM, `simrun.worker.GRACE_S`.
-pub const GRACE_S: f64 = 60.0;
 const CHECK_S: f64 = 0.25;
-
-/// A running local service, as its `service.json` names it.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct LocalService {
-    /// A random value of this start of the service.
-    pub instance: String,
-    /// The process of the service.
-    pub pid: u32,
-    /// The port on `127.0.0.1`.
-    pub port: u16,
-    /// The bearer token of the user.
-    pub token: String,
-    /// The URL of the API, `http://127.0.0.1:<port>`.
-    pub url: String,
-    /// The interpreter of the service.
-    #[serde(default)]
-    pub python: String,
-    /// The version of simrun of the service.
-    #[serde(default)]
-    pub version: String,
-    /// The hash of the task types the service found.
-    #[serde(default)]
-    pub types: String,
-    /// Whether it was started in the background, which exits when idle.
-    #[serde(default)]
-    pub background: bool,
-}
-
-/// The environment a service records in `service.json`: the python, the version
-/// of simrun and the hash of the task types of the command which started it
-/// (`simrun.local.environment()`), so a command of another environment restarts
-/// a service in the background.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub struct Environment {
-    /// The interpreter.
-    #[serde(default)]
-    pub python: String,
-    /// The version of simrun.
-    #[serde(default)]
-    pub version: String,
-    /// The hash of the task types.
-    #[serde(default)]
-    pub types: String,
-}
 
 /// Why a local service does not run.
 #[derive(Debug, thiserror::Error)]

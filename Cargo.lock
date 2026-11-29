@@ -2021,7 +2021,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "969cde0349344dbbf58b5f9badbfb8f806db13969364eb8007c057ef687007d9"
 dependencies = [
  "annotate-snippets",
- "base64 0.22.1",
+ "base64 0.23.1",
  "encoding_rs_io",
  "granit-parser",
  "nohash-hasher",
@@ -2208,11 +2208,54 @@ dependencies = [
  "serde_json",
  "simrun-backend-argo",
  "simrun-backend-local",
+ "simrun-cli",
+ "simrun-client",
  "simrun-core",
  "simrun-exec",
+ "simrun-mcp",
  "simrun-service",
  "tempfile",
  "tokio",
+]
+
+[[package]]
+name = "simrun-cli"
+version = "0.1.0"
+dependencies = [
+ "clap",
+ "getrandom 0.4.3",
+ "log",
+ "nix",
+ "serde_json",
+ "sha2",
+ "signal-hook",
+ "simrun-client",
+ "simrun-core",
+ "terminal_size",
+ "unicode-width",
+]
+
+[[package]]
+name = "simrun-client"
+version = "0.1.0"
+dependencies = [
+ "base64 0.22.1",
+ "getrandom 0.4.3",
+ "indexmap",
+ "log",
+ "nix",
+ "serde",
+ "serde_json",
+ "sha2",
+ "simrun-core",
+ "simrun-exec",
+ "simrun-service",
+ "simrun-unit",
+ "tar",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tokio",
+ "ureq",
 ]
 
 [[package]]
@@ -2247,6 +2290,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "simrun-mcp"
+version = "0.1.0"
+dependencies = [
+ "serde_json",
+ "simrun-client",
+ "simrun-core",
+]
+
+[[package]]
 name = "simrun-service"
 version = "0.1.0"
 dependencies = [
@@ -2263,6 +2315,7 @@ dependencies = [
  "serde_json",
  "sha2",
  "simrun-backend-local",
+ "simrun-client",
  "simrun-core",
  "simrun-exec",
  "simrun-unit",
@@ -2441,6 +2494,16 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "06794f8f6c5c898b3275aebefa6b8a1cb24cd2c6c79397ab15774837a0bc5755"
 dependencies = [
  "winapi-util",
+]
+
+[[package]]
+name = "terminal_size"
+version = "0.4.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "230a1b821ccbd75b185820a1f1ff7b14d21da1e442e22c0863ea5f08771a8874"
+dependencies = [
+ "rustix",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]

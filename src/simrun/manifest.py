@@ -49,11 +49,15 @@ def manifest_of(task_type: TaskType) -> dict[str, Any]:
         "merge": task_type.merge,
     }
     if task_type.native is not None:
+        # the Rust implementation of the units; the plan of a python type stays its
+        # python function, which the client runs
         implementations.append(
             {
                 "kind": "native",
                 "entry": task_type.native,
-                "ops": [op for op, ref in refs.items() if ref is not None],
+                "ops": [
+                    op for op, ref in refs.items() if ref is not None and op != "plan"
+                ],
             }
         )
     if task_type.command is not None:

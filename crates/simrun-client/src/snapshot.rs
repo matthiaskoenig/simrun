@@ -1,7 +1,8 @@
-//! The snapshots of the service: the checks of an upload, the files the store
-//! lacks and the assembly of an uploaded tree, the service side of
-//! `simrun.snapshot` (`check_name`, `check_files`, `check_scan`, `missing`,
-//! `upload`, `assemble`).
+//! The snapshots of the store: the checks of an upload, the files the store
+//! lacks and the assembly of a scanned tree, `simrun.snapshot` (`check_name`,
+//! `check_files`, `check_scan`, `missing`, `upload`, `assemble`); the scan of a
+//! working tree with git is [`crate::git`]. The service assembles an upload,
+//! the client a tree into a store mounted on its machine.
 //!
 //! A snapshot is `snapshots/<name>/<commit[:12]>-<hash[:12]>/` of the store, its
 //! manifest `<dir>.files.json` (the hashes of its files) beside it and
@@ -25,7 +26,7 @@ use sha2::{Digest, Sha256};
 use simrun_core::pyfmt::repr_str;
 use simrun_core::store::SourceProvenance;
 
-use crate::random::token_hex;
+use crate::random::{hex, token_hex};
 
 /// The link to the latest snapshot of a source.
 pub const LATEST_LINK: &str = "latest";
@@ -472,19 +473,17 @@ fn copy_hashed(source: &mut impl Read, out: &mut impl Write) -> std::io::Result<
     Ok(hex(&digest.finalize()))
 }
 
-fn hex(bytes: &[u8]) -> String {
-    crate::random::hex(bytes)
-}
-
 /// Put a regular file into a snapshot being assembled; the hash of its content,
 /// None for a file which is gone. A file of the latest snapshot with the same
 /// content and mode is linked, one with another mode copied; else the content is
-/// the file `files` names, renamed into place.
+/// the file `files` names, renamed into place with `move_files`, else copied with
+/// its times.
 fn place(
     entry: &FileEntry,
     dst: &Path,
     known: &HashMap<String, Vec<PathBuf>>,
     files: &dyn Fn(&str) -> Result<PathBuf, UploadError>,
+    move_files: bool,
 ) -> Result<Option<String>, UploadError> {
     let sha256 = entry.sha256.clone().unwrap_or_default();
     let candidates = known.get(&sha256).map(Vec::as_slice).unwrap_or_default();
@@ -503,7 +502,9 @@ fn place(
             break;
         }
     }
-    if digest.is_none() {
+    if digest.is_none() && !move_files {
+        digest = copy_file(&files(&entry.path)?, dst)?;
+    } else if digest.is_none() {
         let source = files(&entry.path)?;
         match std::fs::rename(&source, dst) {
             Ok(()) => digest = Some(sha256),
@@ -578,12 +579,14 @@ fn relative(store: &Path, path: &Path) -> String {
 
 /// Write a scanned tree into `store/snapshots/<name>`, see the module: the files
 /// the latest snapshot has are linked to it, the others renamed from the files
-/// `files` names.
+/// `files` names with `move_files` (an upload, on the file system of the store),
+/// else copied with their times (a working tree).
 pub fn assemble(
     store: &Path,
     name: &str,
     scan: &Scan,
     files: &dyn Fn(&str) -> Result<PathBuf, UploadError>,
+    move_files: bool,
 ) -> Result<SourceProvenance, UploadError> {
     let parent = store.join("snapshots").join(name);
     std::fs::create_dir_all(&parent)?;
@@ -598,7 +601,7 @@ pub fn assemble(
             }
             if let Some(link) = &entry.link {
                 symlink(link, &dst)?;
-            } else if let Some(digest) = place(entry, &dst, &known, files)? {
+            } else if let Some(digest) = place(entry, &dst, &known, files, move_files)? {
                 manifest.insert(entry.path.clone(), digest);
             }
         }
@@ -639,7 +642,7 @@ pub fn assemble(
             .into_iter()
             .map(|(k, v)| (k, Json::from(v)))
             .collect();
-        let data = simrun_exec::pyjson::dumps_indent(&Json::Object(object), 0);
+        let data = simrun_core::pyjson::dumps_indent(&Json::Object(object), 0);
         write_atomic(&manifest_path(&last), data.as_bytes(), 0o444)?;
     }
     let mut patch = None;
@@ -779,7 +782,7 @@ pub fn upload(
                 MissingContent(format!("the store lacks the content of {}", repr_str(path))).into()
             })
         };
-        assemble(store, name, scan, &content)
+        assemble(store, name, scan, &content, true)
     })();
     remove_tree(&staging);
     result

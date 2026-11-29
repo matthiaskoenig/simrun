@@ -1,0 +1,55 @@
+[package]
+name = "simrun-client"
+description = "The client of simrun: the calls of the API, the snapshots of working trees, the plan of the tasks of the types installed here and the local service of a project"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+publish = false
+
+[features]
+default = ["native"]
+# everything but the protocol of the API (`api`), which the web app runs in
+# WebAssembly: HTTP, snapshots, plans with the carriers of the harness, the local
+# service
+native = [
+  "dep:base64",
+  "dep:getrandom",
+  "dep:indexmap",
+  "dep:log",
+  "dep:nix",
+  "dep:sha2",
+  "dep:simrun-exec",
+  "dep:simrun-unit",
+  "dep:tar",
+  "dep:tempfile",
+  "dep:thiserror",
+  "dep:ureq",
+]
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+simrun-core.workspace = true
+base64 = { workspace = true, optional = true }
+getrandom = { workspace = true, optional = true }
+indexmap = { workspace = true, optional = true }
+log = { workspace = true, optional = true }
+nix = { workspace = true, optional = true }
+sha2 = { workspace = true, optional = true }
+simrun-exec = { workspace = true, optional = true }
+simrun-unit = { workspace = true, optional = true }
+tar = { workspace = true, optional = true }
+tempfile = { workspace = true, optional = true }
+thiserror = { workspace = true, optional = true }
+ureq = { workspace = true, optional = true }
+
+[dev-dependencies]
+simrun-service.workspace = true
+tempfile.workspace = true
+tokio.workspace = true
+
+[lints]
+workspace = true

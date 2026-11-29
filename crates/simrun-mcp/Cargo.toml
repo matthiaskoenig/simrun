@@ -1,0 +1,18 @@
+[package]
+name = "simrun-mcp"
+description = "The MCP server of simrun on stdio: the tools of simrun.mcp, their answers with the store and their refusals as data"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+publish = false
+
+[dependencies]
+serde_json.workspace = true
+simrun-client = { workspace = true, features = ["native"] }
+simrun-core.workspace = true
+
+[lints]
+workspace = true

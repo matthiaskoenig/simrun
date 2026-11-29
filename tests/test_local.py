@@ -21,7 +21,7 @@ import pytest
 import yaml
 
 import simrun
-from simrun import local, worker
+from simrun import entry, local, worker
 from simrun.config import ClusterConfig
 from simrun.local import (
     LOCAL_DIR,
@@ -154,8 +154,8 @@ def test_local_settings_creates_the_tokens_once(tmp_path):
 def test_web_dir_prefers_the_package(tmp_path, monkeypatch):
     package, repository = tmp_path / "package", tmp_path / "repository"
     checkout = repository / "frontend" / "dist"
-    monkeypatch.setattr(local, "PACKAGE_WEB", package)
-    monkeypatch.setattr(local, "CHECKOUT", repository)
+    monkeypatch.setattr(entry, "PACKAGE_WEB", package)
+    monkeypatch.setattr(entry, "CHECKOUT", repository)
     assert web_dir() is None
     checkout.mkdir(parents=True)
     assert web_dir() is None  # no index.html

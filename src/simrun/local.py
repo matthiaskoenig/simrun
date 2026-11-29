@@ -24,7 +24,6 @@ import contextlib
 import dataclasses
 import fcntl
 import getpass
-import hashlib
 import json
 import logging
 import os
@@ -35,9 +34,7 @@ import subprocess
 import sys
 import threading
 import time
-import tomllib
 from collections.abc import Callable, Generator
-from importlib.metadata import entry_points
 from pathlib import Path
 from typing import Any
 
@@ -46,10 +43,9 @@ import uvicorn
 import yaml
 from fastapi import FastAPI
 
-import simrun
 from simrun import worker
 from simrun.config import ClusterConfig
-from simrun.plugins import ENTRY_POINT_GROUP
+from simrun.entry import environment, web_dir
 from simrun.resources import ResourceStore
 from simrun.service.app import ServiceSettings, create_app
 from simrun.service.auth import load_tokens
@@ -69,10 +65,6 @@ IDLE_EXIT_S = 1800
 in the background exits."""
 GRACEFUL_SHUTDOWN_S = 5
 """Seconds the open requests, e.g. event streams, have at the end of the service."""
-PACKAGE_WEB = Path(simrun.__file__).parent / "web"
-"""The built web app in the package, put there by the release before the wheel."""
-CHECKOUT = Path(simrun.__file__).parents[2]
-"""The checkout of the repository simrun is imported from, if it is one."""
 INSTANCE_PATH = "/local/instance"
 """The route which answers the instance of the local service, without a token."""
 STOP_PATH = "/local/stop"
@@ -129,23 +121,6 @@ class LocalService:
     background: bool = False
 
 
-def environment() -> dict[str, str]:
-    """The environment of this process as a local service records it.
-
-    Returns:
-        `python` (the interpreter), `version` (of simrun) and `types`, a hash of the
-        entry points of the task types with the names and versions of their
-        distributions, so a new, removed or upgraded plugin changes it.
-    """
-    found = sorted(
-        f"{ep.name}={ep.value} {ep.dist.name if ep.dist else ''} "
-        f"{ep.dist.version if ep.dist else ''}"
-        for ep in entry_points(group=ENTRY_POINT_GROUP)
-    )
-    digest = hashlib.sha256("\n".join(found).encode()).hexdigest()[:16]
-    return {"python": sys.executable, "version": simrun.__version__, "types": digest}
-
-
 def _differences(service: LocalService) -> list[str]:
     """How the environment of a service differs from the one of this process."""
     own = environment()
@@ -157,32 +132,6 @@ def _differences(service: LocalService) -> list[str]:
     if service.types != own["types"]:
         differences.append("other task types")
     return differences
-
-
-def web_dir() -> Path | None:
-    """The built web app: the one in the package, else the one of a checkout.
-
-    Returns:
-        `simrun/web` of the installed package if it has an `index.html`, else
-        `frontend/dist` of the checkout of simrun it is imported from (a
-        `pyproject.toml` of the project simrun beside `frontend/`), else None.
-    """
-    if (PACKAGE_WEB / "index.html").is_file():
-        return PACKAGE_WEB
-    checkout = CHECKOUT / "frontend" / "dist"
-    if (checkout / "index.html").is_file() and _is_simrun(CHECKOUT / "pyproject.toml"):
-        return checkout
-    return None
-
-
-def _is_simrun(pyproject: Path) -> bool:
-    """Whether a `pyproject.toml` is the one of simrun."""
-    try:
-        data = tomllib.loads(pyproject.read_text())
-    except OSError, tomllib.TOMLDecodeError, UnicodeDecodeError:
-        return False
-    project = data.get("project")
-    return isinstance(project, dict) and project.get("name") == "simrun"
 
 
 def local_dir(root: Path) -> Path:

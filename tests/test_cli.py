@@ -1,22 +1,29 @@
+"""The command line against a service, the python one and the Rust one (`run_cli`).
+
+The service runs on a socket with its fake backend, so the Rust command line, a
+process of its own, reaches it as the python one does.
+"""
+
 import json
 from pathlib import Path
 
 import pytest
 import yaml
-from typer.testing import CliRunner
 
 import simrun.cli
 from simrun.testing import FakeBackend
 
-runner = CliRunner()
+
+@pytest.fixture
+def service(service_factory):
+    with service_factory(served=True) as svc:
+        yield svc
 
 
 @pytest.fixture
-def cli(service, make_client, monkeypatch):
-    monkeypatch.setattr(simrun.cli, "make_client", lambda: make_client(service))
-
-    def invoke(*args: str):
-        return runner.invoke(simrun.cli.app, list(args))
+def cli(service, run_cli):
+    def invoke(*args: str, **kw):
+        return run_cli(service, *args, **kw)
 
     return invoke
 
@@ -84,11 +91,11 @@ def test_cli_bad_source(cli, tmp_path: Path) -> None:
     assert "NAME=PATH" in result.output
 
 
-def test_cli_wait_succeeds(service_factory, make_client, monkeypatch) -> None:
-    with service_factory(FakeBackend(finish_after=0.2), poll_s=0.05) as service:
-        monkeypatch.setattr(simrun.cli, "make_client", lambda: make_client(service))
+def test_cli_wait_succeeds(service_factory, run_cli) -> None:
+    backend = FakeBackend(finish_after=0.2)
+    with service_factory(backend, served=True, poll_s=0.05) as service:
         run_id = service.submit()["id"]
-        result = runner.invoke(simrun.cli.app, ["wait", run_id, "--timeout", "30"])
+        result = run_cli(service, "wait", run_id, "--timeout", "30")
         assert result.exit_code == 0, result.output
         assert "succeeded" in result.output
 
@@ -116,31 +123,28 @@ def test_cli_bad_source_prints_only_message(cli, tmp_path: Path) -> None:
 
 
 def test_cli_submit_wait_follows_to_the_end(
-    service_factory, make_client, monkeypatch, tmp_path: Path
+    service_factory, run_cli, tmp_path: Path
 ) -> None:
-    with service_factory(FakeBackend(finish_after=0.3), poll_s=0.05) as service:
-        monkeypatch.setattr(simrun.cli, "make_client", lambda: make_client(service))
+    backend = FakeBackend(finish_after=0.3)
+    with service_factory(backend, served=True, poll_s=0.05) as service:
         wf = _workflow(tmp_path / "wf.yaml")
-        result = runner.invoke(simrun.cli.app, ["submit", str(wf), "--wait"])
+        result = run_cli(service, "submit", str(wf), "--wait")
         assert result.exit_code == 0, result.output
         assert "succeeded" in result.output
         assert "squares" in result.output
-        as_json = runner.invoke(simrun.cli.app, ["submit", str(wf), "--wait", "--json"])
+        as_json = run_cli(service, "submit", str(wf), "--wait", "--json")
         assert as_json.exit_code == 0, as_json.output
         last = json.loads(as_json.output.strip().splitlines()[-1])
         assert last["state"] == "succeeded"
 
 
 def test_cli_submit_wait_timeout_exits_2_over_ended_streams(
-    service_factory, make_client, monkeypatch, tmp_path: Path
+    service_factory, run_cli, tmp_path: Path
 ) -> None:
     # the streams end every 0.3 s (events_max_s), the waiting opens them again
-    with service_factory(poll_s=0.05, events_max_s=0.3) as service:
-        monkeypatch.setattr(simrun.cli, "make_client", lambda: make_client(service))
+    with service_factory(served=True, poll_s=0.05, events_max_s=0.3) as service:
         wf = _workflow(tmp_path / "wf.yaml")
-        result = runner.invoke(
-            simrun.cli.app, ["submit", str(wf), "--wait", "--timeout", "2"]
-        )
+        result = run_cli(service, "submit", str(wf), "--wait", "--timeout", "2")
         assert result.exit_code == 2, result.output
 
 
@@ -166,6 +170,10 @@ def test_cli_outputs_lists_and_extracts(cli, service, tmp_path: Path) -> None:
     result = cli("outputs", run_id, "squares", "--to", str(to))
     assert result.exit_code == 0, result.output
     assert (to / "squares/0.json").read_text() == '{"i": 0}'
+    extracted = json.loads(
+        cli("outputs", run_id, "squares", "--to", str(to), "--json").output
+    )
+    assert extracted == [str(to / "squares/0.json"), str(to / "summary.json")]
     assert cli("outputs", run_id, "nope").exit_code == 1
 
 
@@ -203,24 +211,13 @@ def test_timeout_without_waiting_is_refused(cli, service, tmp_path: Path) -> Non
     assert service.get("/runs").json() == []
 
 
-def _screen(monkeypatch, width: int = 80):
-    import io
-
-    from rich.console import Console
-
-    screen = io.StringIO()
-    monkeypatch.setattr(simrun.cli, "console", Console(file=screen, width=width))
-    return screen
-
-
-def test_list_fits_80_columns_without_cutting_a_value(cli, service, monkeypatch):
+def test_list_fits_80_columns_without_cutting_a_value(cli, service):
     # an agent's run in a group: on a terminal of 80 columns a long value wraps in
     # its column, the run and its state stay whole
     run_id = service.submit("t-mk-bot", group="hctz-variants-of-the-pk-fit")["id"]
-    screen = _screen(monkeypatch)
-    result = cli("list")
+    result = cli("list", env={"COLUMNS": "80"})
     assert result.exit_code == 0, result.output
-    text = screen.getvalue()
+    text = result.output
     assert "…" not in text
     lines = text.splitlines()
     assert max(len(line) for line in lines) <= 80
@@ -235,15 +232,15 @@ def test_list_fits_80_columns_without_cutting_a_value(cli, service, monkeypatch)
     group = "".join(line[start:end].strip() for line in [row, *rest])
     assert group == "hctz-variants-of-the-pk-fit"
     # wide enough, one line per run
-    screen = _screen(monkeypatch, width=120)
-    assert cli("list").exit_code == 0
-    assert "hctz-variants-of-the-pk-fit" in screen.getvalue()
+    wide = cli("list", env={"COLUMNS": "120"})
+    assert wide.exit_code == 0
+    assert "hctz-variants-of-the-pk-fit" in wide.output
 
 
-def test_list_leaves_out_a_column_without_values(cli, service, monkeypatch):
+def test_list_leaves_out_a_column_without_values(cli, service):
     service.submit()  # by a person, without a group
-    screen = _screen(monkeypatch)
-    assert cli("list").exit_code == 0
-    header = next(line for line in screen.getvalue().splitlines() if "state" in line)
+    result = cli("list", env={"COLUMNS": "80"})
+    assert result.exit_code == 0
+    header = next(line for line in result.output.splitlines() if "state" in line)
     assert "agent" not in header and "group" not in header
     assert "state" in header and "priority" in header

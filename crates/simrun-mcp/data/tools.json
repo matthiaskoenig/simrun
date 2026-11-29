@@ -1,0 +1,366 @@
+[
+  {
+    "_meta": {
+      "fastmcp": {
+        "tags": []
+      }
+    },
+    "description": "Snapshot the working trees and submit a workflow.\n\n`sources` maps a source name to the path of its git working tree, the model\nfirst. Returns the summary of the run at once, in the state `submitting`\nwhile its environment is resolved and built; follow it with `wait_for_run`.",
+    "inputSchema": {
+      "properties": {
+        "workflow_path": {
+          "type": "string"
+        },
+        "sources": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "type": "string"
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "group": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "single_server": {
+          "default": false,
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "workflow_path"
+      ],
+      "type": "object",
+      "additionalProperties": false
+    },
+    "name": "submit_workflow",
+    "outputSchema": {
+      "type": "object",
+      "additionalProperties": true
+    },
+    "title": "Submit Workflow"
+  },
+  {
+    "_meta": {
+      "fastmcp": {
+        "tags": []
+      }
+    },
+    "description": "Wait for a run to end or for `timeout_s` seconds; returns its summary.",
+    "inputSchema": {
+      "properties": {
+        "run_id": {
+          "type": "string"
+        },
+        "timeout_s": {
+          "default": 600.0,
+          "type": "number"
+        }
+      },
+      "required": [
+        "run_id"
+      ],
+      "type": "object",
+      "additionalProperties": false
+    },
+    "name": "wait_for_run",
+    "outputSchema": {
+      "type": "object",
+      "additionalProperties": true
+    },
+    "title": "Wait For Run"
+  },
+  {
+    "_meta": {
+      "fastmcp": {
+        "tags": []
+      }
+    },
+    "description": "The record of a run: state, tasks, plans and the provenance of its sources.",
+    "inputSchema": {
+      "properties": {
+        "run_id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "run_id"
+      ],
+      "type": "object",
+      "additionalProperties": false
+    },
+    "name": "run_status",
+    "outputSchema": {
+      "type": "object",
+      "additionalProperties": true
+    },
+    "title": "Run Status"
+  },
+  {
+    "_meta": {
+      "fastmcp": {
+        "tags": []
+      }
+    },
+    "description": "The progress of every task of a run: ledger counts, first and last progress lines.",
+    "inputSchema": {
+      "properties": {
+        "run_id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "run_id"
+      ],
+      "type": "object",
+      "additionalProperties": false
+    },
+    "name": "run_progress",
+    "outputSchema": {
+      "type": "object",
+      "additionalProperties": true
+    },
+    "title": "Run Progress"
+  },
+  {
+    "_meta": {
+      "fastmcp": {
+        "tags": []
+      }
+    },
+    "description": "The runs, filtered by group, agent, state and owner.\n\nThe runs of an owner include the ones of their agents.",
+    "inputSchema": {
+      "properties": {
+        "group": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "agent": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "state": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "owner": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "type": "object",
+      "additionalProperties": false
+    },
+    "name": "list_runs",
+    "outputSchema": {
+      "type": "object",
+      "additionalProperties": true
+    },
+    "title": "List Runs"
+  },
+  {
+    "_meta": {
+      "fastmcp": {
+        "tags": []
+      }
+    },
+    "description": "Provenance and task summaries of runs side by side.",
+    "inputSchema": {
+      "properties": {
+        "run_ids": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "run_ids"
+      ],
+      "type": "object",
+      "additionalProperties": false
+    },
+    "name": "compare_runs",
+    "outputSchema": {
+      "type": "object",
+      "additionalProperties": true
+    },
+    "title": "Compare Runs"
+  },
+  {
+    "_meta": {
+      "fastmcp": {
+        "tags": []
+      }
+    },
+    "description": "Cancel a run.",
+    "inputSchema": {
+      "properties": {
+        "run_id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "run_id"
+      ],
+      "type": "object",
+      "additionalProperties": false
+    },
+    "name": "cancel_run",
+    "outputSchema": {
+      "type": "object",
+      "additionalProperties": true
+    },
+    "title": "Cancel Run"
+  },
+  {
+    "_meta": {
+      "fastmcp": {
+        "tags": []
+      }
+    },
+    "description": "The logs of the pods of a task, the last `tail_lines` of each (0: all).",
+    "inputSchema": {
+      "properties": {
+        "run_id": {
+          "type": "string"
+        },
+        "task_id": {
+          "type": "string"
+        },
+        "tail_lines": {
+          "default": 300,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "run_id",
+        "task_id"
+      ],
+      "type": "object",
+      "additionalProperties": false
+    },
+    "name": "run_logs",
+    "outputSchema": {
+      "type": "object",
+      "additionalProperties": true
+    },
+    "title": "Run Logs"
+  },
+  {
+    "_meta": {
+      "fastmcp": {
+        "tags": []
+      }
+    },
+    "description": "The output files of a task, paths relative to `store`.",
+    "inputSchema": {
+      "properties": {
+        "run_id": {
+          "type": "string"
+        },
+        "task_id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "run_id",
+        "task_id"
+      ],
+      "type": "object",
+      "additionalProperties": false
+    },
+    "name": "run_outputs",
+    "outputSchema": {
+      "type": "object",
+      "additionalProperties": true
+    },
+    "title": "Run Outputs"
+  },
+  {
+    "_meta": {
+      "fastmcp": {
+        "tags": []
+      }
+    },
+    "description": "The plan and the expected duration of every task of a submission.",
+    "inputSchema": {
+      "properties": {
+        "workflow_path": {
+          "type": "string"
+        },
+        "sources": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "type": "string"
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "single_server": {
+          "default": false,
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "workflow_path"
+      ],
+      "type": "object",
+      "additionalProperties": false
+    },
+    "name": "estimate_workflow",
+    "outputSchema": {
+      "type": "object",
+      "additionalProperties": true
+    },
+    "title": "Estimate Workflow"
+  }
+]

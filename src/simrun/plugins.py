@@ -9,7 +9,7 @@ from typing import Any
 
 from pydantic import BaseModel
 
-ENTRY_POINT_GROUP = "simrun.task_types"
+from simrun.entry import ENTRY_POINT_GROUP
 
 
 class UnitsError(ValueError):
