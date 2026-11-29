@@ -51,8 +51,8 @@ replace = 'version = "{new_version}"'
 
 [[tool.bumpversion.files]]
 filename = "./pyproject.toml"
-search = '"simrun-bin=={current_version}"'
-replace = '"simrun-bin=={new_version}"'
+search = '"simrun-bin=={current_version}; '
+replace = '"simrun-bin=={new_version}; '
 
 # the image of the service and the wheel it carries, in its manifest, its Dockerfile
 # and the documentation of the deployment (`tests/test_version.py`)
