@@ -21,26 +21,39 @@ use crate::settings::ServiceSettings;
 use crate::task_types::TaskTypes;
 use crate::wiring::ControllerEngine;
 
-/// The backends of the setting `backend`, by the python callables which make them.
-pub const ARGO_BACKEND: &str = "simrun.service.argo_backend:backend";
+/// The Argo backend of the setting `backend`, the default.
+pub const ARGO_BACKEND: &str = "argo";
 /// The local backend of the setting `backend`, the processes of this machine.
-pub const LOCAL_BACKEND: &str = "simrun.service.local_backend:backend";
+pub const LOCAL_BACKEND: &str = "local";
 /// The backend in memory of the setting `backend`, which the test of the image of
 /// the service uses: workflows which change only when a test says so.
-pub const FAKE_BACKEND: &str = "simrun.testing:FakeBackend";
+pub const FAKE_BACKEND: &str = "fake";
+/// The names of the three backends in the settings of simrun 0.5, the python
+/// callables which made them, which the service still reads.
+const PYTHON_BACKENDS: [(&str, &str); 3] = [
+    ("simrun.service.argo_backend:backend", ARGO_BACKEND),
+    ("simrun.service.local_backend:backend", LOCAL_BACKEND),
+    ("simrun.testing:FakeBackend", FAKE_BACKEND),
+];
 
 /// Which backend the setting `backend` names: `argo` without it.
 ///
 /// # Errors
 ///
-/// Another callable, which only the python service can call.
+/// Another name.
 pub fn backend_of(settings: &ServiceSettings) -> Result<&'static str, String> {
-    match settings.backend.as_deref() {
-        None | Some(ARGO_BACKEND) => Ok("argo"),
-        Some(LOCAL_BACKEND) => Ok("local"),
-        Some(FAKE_BACKEND) => Ok("fake"),
+    let named = settings.backend.as_deref().map(|name| {
+        PYTHON_BACKENDS
+            .iter()
+            .find(|(python, _)| *python == name)
+            .map_or(name, |(_, backend)| backend)
+    });
+    match named {
+        None | Some(ARGO_BACKEND) => Ok(ARGO_BACKEND),
+        Some(LOCAL_BACKEND) => Ok(LOCAL_BACKEND),
+        Some(FAKE_BACKEND) => Ok(FAKE_BACKEND),
         Some(other) => Err(format!(
-            "the backend {other} of the settings is not one of the Rust service \
+            "the backend {other} of the settings is not one of the service \
              ({ARGO_BACKEND}, {LOCAL_BACKEND}, {FAKE_BACKEND})"
         )),
     }
@@ -148,6 +161,11 @@ mod tests {
         assert_eq!(backend_of(&settings), Ok("argo"));
         settings.backend = Some(LOCAL_BACKEND.to_owned());
         assert_eq!(backend_of(&settings), Ok("local"));
+        // the names of simrun 0.5
+        settings.backend = Some("simrun.service.argo_backend:backend".to_owned());
+        assert_eq!(backend_of(&settings), Ok("argo"));
+        settings.backend = Some("simrun.testing:FakeBackend".to_owned());
+        assert_eq!(backend_of(&settings), Ok("fake"));
         settings.backend = Some("my.module:backend".to_owned());
         assert!(
             backend_of(&settings)

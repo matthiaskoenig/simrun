@@ -51,18 +51,15 @@ pub struct ServiceSettings {
     /// Image of a run whose model has no `pyproject.toml`.
     #[serde(default)]
     pub default_image: Option<String>,
-    /// The simrun wheel the images of the environments install.
+    /// The wheel simrun (the binaries of the harness, `simrun-worker`,
+    /// `simrun-merge` and `simrun-exec`, and the python of the plugins) the images
+    /// of the environments install.
     #[serde(default)]
     pub simrun_wheel: Option<PathBuf>,
-    /// The wheel `simrun-bin` of the same simrun, the Rust binaries of the harness
-    /// (`simrun-worker`, `simrun-merge`, `simrun-exec`), which the images of the
-    /// environments install with `simrun_wheel`.
-    #[serde(default)]
-    pub simrun_bin_wheel: Option<PathBuf>,
-    /// The image of the registry with the two wheels in `/opt/simrun/` (the image
-    /// of the service, `deploy/service/Dockerfile`), which a build of an image of
-    /// an environment copies them from: its build context is a `ConfigMap` of at
-    /// most 1 MB, which the wheels exceed.
+    /// The image of the registry with the wheel in `/opt/simrun/` (the image of
+    /// the service, `deploy/service/Dockerfile`), which a build of an image of an
+    /// environment copies it from: its build context is a `ConfigMap` of at most
+    /// 1 MB, which the wheel exceeds.
     #[serde(default)]
     pub harness_image: Option<String>,
     /// Python version of the images.
@@ -105,7 +102,6 @@ impl ServiceSettings {
             events_max_s: events_max_s(),
             default_image: None,
             simrun_wheel: None,
-            simrun_bin_wheel: None,
             harness_image: None,
             python: python(),
             build_constraints: None,
@@ -142,7 +138,6 @@ mod tests {
         assert_eq!(settings.events_max_s, 300.0);
         assert_eq!(settings.cluster.registry, "local");
         assert_eq!(settings.max_upload_bytes, 2 << 30);
-        assert_eq!(settings.simrun_bin_wheel, None);
         assert_eq!(settings.harness_image, None);
         assert!(ServiceSettings::load(&dir.path().join("none.yaml")).is_err());
     }

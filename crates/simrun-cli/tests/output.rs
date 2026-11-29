@@ -1,5 +1,5 @@
 //! The output of the commands is the output of the python command line: the
-//! goldens of `scripts/rust_parity.py` (`tests/data/output.json`) give the
+//! goldens of the python implementation of simrun 0.5 (its `scripts/rust_parity.py`) (`tests/data/output.json`) give the
 //! answers of the python service and what `simrun.cli` prints for each at the
 //! widths of a console, with `--json` and without.
 

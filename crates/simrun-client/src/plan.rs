@@ -232,6 +232,8 @@ fn plan_in_carrier(
         interrupter: Interrupter::new(),
         env: std::collections::BTreeMap::new(),
         memory_limit: None,
+        // a python type is planned and counted by `simrun.unit_serve` itself
+        python: String::new(),
     };
     let carrier = harness::carrier(manifest, implementation, dir, host).map_err(|e| e.0)?;
     let mut instance = carrier.instance(0).map_err(|e| e.to_string())?;

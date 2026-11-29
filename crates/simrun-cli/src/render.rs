@@ -2,7 +2,7 @@
 //! prints them: the JSON of `--json` (`json.dumps(..., indent=2)` of the
 //! models, which is the JSON the service answers) and the tables and lines of
 //! rich. The functions are pure, so the goldens of the python command line
-//! (`scripts/rust_parity.py`) check them.
+//! (the python implementation of simrun 0.5 (its `scripts/rust_parity.py`)) check them.
 
 use serde_json::{Value as Json, json};
 use simrun_core::value::Value;

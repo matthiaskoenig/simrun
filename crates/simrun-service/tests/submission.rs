@@ -54,17 +54,10 @@ fn wheel(dir: &Path) -> PathBuf {
     path
 }
 
-fn bin_wheel(dir: &Path) -> PathBuf {
-    let path = dir.join("simrun_bin-0.1.0-py3-none-manylinux_2_28_x86_64.whl");
-    std::fs::write(&path, b"binaries").unwrap();
-    path
-}
-
-/// The images of a service with both wheels and the harness image.
+/// The images of a service with the wheel and the harness image.
 fn images(dir: &Path) -> Images {
     Images {
         simrun_wheel: Some(wheel(dir)),
-        simrun_bin_wheel: Some(bin_wheel(dir)),
         harness_image: Some(HARNESS.to_owned()),
         ..Images::default()
     }
@@ -185,14 +178,14 @@ impl Drop for Release {
 }
 
 #[test]
-fn an_image_needs_the_wheels_and_the_harness_image() {
+fn an_image_needs_the_wheel_and_the_harness_image() {
     needs_uv!();
     let dir = tmp();
     for (missing, images) in [
         (
-            "simrun_bin_wheel",
+            "simrun_wheel",
             Images {
-                simrun_wheel: Some(wheel(dir.path())),
+                harness_image: Some(HARNESS.to_owned()),
                 ..Images::default()
             },
         ),
@@ -200,7 +193,6 @@ fn an_image_needs_the_wheels_and_the_harness_image() {
             "harness_image",
             Images {
                 simrun_wheel: Some(wheel(dir.path())),
-                simrun_bin_wheel: Some(bin_wheel(dir.path())),
                 ..Images::default()
             },
         ),

@@ -1,5 +1,5 @@
 //! The records of the runs as the python implementation writes them: every record
-//! of `records.json` (`scripts/rust_parity.py`) is read and written again byte for
+//! of `records.json` (the python implementation of simrun 0.5 (its `scripts/rust_parity.py`)) is read and written again byte for
 //! byte, as pydantic writes it, with its summaries.
 
 use std::path::PathBuf;

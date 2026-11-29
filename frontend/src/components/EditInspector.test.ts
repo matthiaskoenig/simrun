@@ -47,7 +47,7 @@ describe("EditInspector", () => {
   it("says whether the task runs in the browser while the draft runs there, and why not", () => {
     const fits = {
       a: { runs: true, implementation: "native demo.squares", why: [] },
-      b: { runs: false, implementation: null, why: ["wasm: requires sbmlsim.simulation/1, which the browser does not provide", "python: runs in the python harness"] },
+      b: { runs: false, implementation: null, why: ["wasm: requires sbmlsim.simulation/1, which the browser does not provide", "python: runs where its python plugin is installed"] },
     };
     const runs = mount(EditInspector, { props: { ...base, selected: "a", browser: fits } });
     expect(runs.get("[data-browser-fit]").text()).toContain("runs");

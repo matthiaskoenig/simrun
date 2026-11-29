@@ -3,7 +3,7 @@
 //! one JSON-RPC message per line.
 //!
 //! The tools are the ones of the python server, listed as `FastMCP` lists them
-//! (`data/tools.json`, written by `scripts/rust_parity.py`), and go through the
+//! (`data/tools.json`, written by the python implementation of simrun 0.5 (its `scripts/rust_parity.py`)), and go through the
 //! client of the environment (`SIMRUN_URL`, `SIMRUN_TOKEN`, `SIMRUN_STORE`).
 //! An answer is the JSON of the API and `store`, the absolute local prefix of
 //! the paths in it, which are relative to the store, so an agent opens a result

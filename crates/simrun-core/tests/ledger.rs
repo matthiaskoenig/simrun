@@ -1,6 +1,6 @@
 //! The ledger replays the transitions of the python ledger (`simrun.ledger`)
 //! on the memory store: `tests/data/parity/ledger.json` of
-//! `scripts/rust_parity.py`, every answer and the state after it.
+//! the python implementation of simrun 0.5 (its `scripts/rust_parity.py`), every answer and the state after it.
 
 use std::path::Path;
 

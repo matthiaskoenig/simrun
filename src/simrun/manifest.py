@@ -4,8 +4,9 @@ A manifest declares what a `TaskType` declares, as JSON: the JSON Schema of its
 settings, its ports, its resource hint, its flags and its implementations. The
 Rust implementation of simrun (`crates/simrun-core`) reads task types as
 manifests; this module writes the manifest of a python task type, so that the
-task types of the python plugins of today are manifests as well
-(`python -m simrun.manifest`). A python task type has the implementation
+task types of the python plugins are manifests as well (`python -m
+simrun.manifest`), and answers the environment of the plugins (`python -m
+simrun.manifest --environment`), which a local service records. A python task type has the implementation
 `python`, its functions as `module:function` references (the count of its units
 by a setting `{"setting": <name>}` for a type with `units_setting`), a type with a
 `command` the implementation `command` with that argv as its `run`, and a type
@@ -16,13 +17,16 @@ See `docs/superpowers/specs/2026-11-29-rust-wasm-design.md` for the format.
 
 import argparse
 import dataclasses
+import hashlib
 import json
 import shlex
 import sys
+from importlib.metadata import entry_points
 from pathlib import Path
 from typing import Any
 
-from simrun.plugins import TaskType, load_task_types
+import simrun
+from simrun.plugins import ENTRY_POINT_GROUP, TaskType, load_task_types
 from simrun.plugins_builtin import COMMAND
 
 FORMAT = "simrun.task-type/1"
@@ -92,6 +96,24 @@ def manifest_of(task_type: TaskType) -> dict[str, Any]:
     }
 
 
+def environment() -> dict[str, str]:
+    """The environment of the python plugins, as a local service records it.
+
+    Returns:
+        `python` (the interpreter), `version` (of simrun) and `types`, a hash of the
+        entry points of the task types with the names and versions of their
+        distributions, so a new, removed or upgraded plugin changes it. The plugins
+        are not imported.
+    """
+    found = sorted(
+        f"{ep.name}={ep.value} {ep.dist.name if ep.dist else ''} "
+        f"{ep.dist.version if ep.dist else ''}"
+        for ep in entry_points(group=ENTRY_POINT_GROUP)
+    )
+    digest = hashlib.sha256("\n".join(found).encode()).hexdigest()[:16]
+    return {"python": sys.executable, "version": simrun.__version__, "types": digest}
+
+
 def write_manifests(out: Path, types: dict[str, TaskType]) -> list[Path]:
     """Write the manifest of every task type, `<out>/<name>.json`.
 
@@ -114,6 +136,8 @@ def write_manifests(out: Path, types: dict[str, TaskType]) -> list[Path]:
 def main(argv: list[str] | None = None) -> None:
     """Write the manifests of the installed task types, or print them as JSON.
 
+    With `--environment` it prints `environment()` instead.
+
     Args:
         argv: The arguments, those of the command line without.
     """
@@ -124,7 +148,15 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument(
         "--out", type=Path, help="write <name>.json into this directory"
     )
+    parser.add_argument(
+        "--environment",
+        action="store_true",
+        help="print the environment of the plugins (python, simrun, types) as JSON",
+    )
     args = parser.parse_args(argv)
+    if args.environment:
+        sys.stdout.write(json.dumps(environment()) + "\n")
+        return
     types = load_task_types()
     if args.out is None:
         manifests = [manifest_of(types[name]) for name in sorted(types)]

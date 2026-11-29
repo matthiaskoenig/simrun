@@ -479,6 +479,8 @@ fn count_in_carrier(
         interrupter: Interrupter::new(),
         env: BTreeMap::new(),
         memory_limit: None,
+        // a python type is planned and counted by `simrun.unit_serve` itself
+        python: String::new(),
     };
     let carrier =
         harness::carrier(manifest, implementation, manifest_dir, host).map_err(|e| failed(&e.0))?;

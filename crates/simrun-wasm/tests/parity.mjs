@@ -1,5 +1,5 @@
 // The parity of the WebAssembly module with the python implementation: the
-// goldens of `scripts/rust_parity.py` (crates/simrun-core/tests/data/parity)
+// goldens of the python implementation of simrun 0.5 (its `scripts/rust_parity.py`) (crates/simrun-core/tests/data/parity)
 // through the bindings of `wasm-bindgen --target web` which the web app bundles
 // (`npm run wasm` in frontend/ writes them), with the texts of the bodies as the
 // service reads them. Run after the build, see "Rust workspace" in

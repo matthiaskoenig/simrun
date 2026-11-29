@@ -61,11 +61,28 @@ def test_the_service_serves_the_web_app_of_the_image() -> None:
     assert f"COPY web/ {_settings()['web']}/" in DOCKERFILE
 
 
-def test_the_image_runs_the_service_of_its_environment() -> None:
-    # the python service by default, the Rust one with SIMRUN_SERVICE=rust
-    assert "ENV SIMRUN_SERVICE=python" in DOCKERFILE
-    assert "exec simrun-serve --host 0.0.0.0 --port 8000" in DOCKERFILE
-    assert "exec uvicorn --factory simrun.service.app:serve" in DOCKERFILE
+def test_the_image_runs_the_service_with_the_python_of_its_plugins() -> None:
+    # simrun-serve, the command of the image, which the deployment keeps
+    assert (
+        'CMD ["simrun-serve", "--host", "0.0.0.0", "--port", "8000", '
+        '"--python", "/opt/venv/bin/python"]' in DOCKERFILE
+    )
     [container] = _deployment()["spec"]["template"]["spec"]["containers"]
-    env = {e["name"]: e.get("value") for e in container["env"]}
-    assert env["SIMRUN_SERVICE"] in ("python", "rust")
+    assert "command" not in container
+    assert "args" not in container
+
+
+def test_the_builds_copy_the_wheel_of_the_image() -> None:
+    settings = _settings()
+    assert settings["simrun_wheel"] == "/opt/simrun/" + _env_arg("WHEEL")
+    assert (
+        settings["harness_image"]
+        == _deployment()["spec"]["template"]["spec"]["containers"][0]["image"]
+    )
+    assert settings["backend"] == "argo"
+
+
+def _env_arg(name: str) -> str:
+    """The default of an ARG of the Dockerfile."""
+    (line,) = [x for x in DOCKERFILE.splitlines() if x.startswith(f"ARG {name}=")]
+    return line.split("=", 1)[1]

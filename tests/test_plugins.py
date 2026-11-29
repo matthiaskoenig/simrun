@@ -5,7 +5,13 @@ from pathlib import Path
 import pytest
 
 from simrun.demo import SQUARES, SquaresSettings, merge
-from simrun.plugins import TaskPaths, UnitsError, load_task_types, resolve
+from simrun.plugins import (
+    TaskPaths,
+    UnitsError,
+    load_task_types,
+    paths_from_env,
+    resolve,
+)
 from simrun.plugins_builtin import COMMAND
 
 
@@ -83,3 +89,28 @@ def test_duplicate_name_raises(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr("simrun.plugins.entry_points", lambda group: eps)
     with pytest.raises(ValueError):
         load_task_types()
+
+
+def test_the_paths_of_a_command_from_its_environment(tmp_path: Path) -> None:
+    task_dir = tmp_path / "runs" / "r1" / "tasks" / "report"
+    paths = paths_from_env(
+        {
+            "SIMRUN_TASK_DIR": str(task_dir),
+            "SIMRUN_INPUTS": "cubes=runs/r1/tasks/cubes/out/sums, b=/abs",
+            "SIMRUN_SCRATCH": "/tmp/s",
+        }
+    )
+    assert paths.store == tmp_path
+    assert paths.out == task_dir / "out"
+    assert paths.inputs == {
+        "cubes": tmp_path / "runs/r1/tasks/cubes/out/sums",
+        "b": Path("/abs"),
+    }
+    assert paths.scratch == Path("/tmp/s")
+    assert paths_from_env({"SIMRUN_TASK_DIR": str(task_dir)}).scratch == Path(
+        "/scratch"
+    )
+    with pytest.raises(ValueError, match="SIMRUN_TASK_DIR"):
+        paths_from_env({})
+    with pytest.raises(ValueError, match="not a pair"):
+        paths_from_env({"SIMRUN_TASK_DIR": "/t", "SIMRUN_INPUTS": "x"})

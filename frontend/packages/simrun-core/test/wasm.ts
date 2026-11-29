@@ -1,7 +1,7 @@
 /**
  * The core of the browser in the tests: the module of `npm run wasm` and the
  * goldens of the parity tests of the Rust workspace, which the python
- * implementation writes (`scripts/rust_parity.py`).
+ * implementation writes (the python implementation of simrun 0.5 (its `scripts/rust_parity.py`)).
  */
 import type { EstimateContext, ValidationResult } from "../src/types.js";
 import { loadModuleSync } from "../src/core.js";

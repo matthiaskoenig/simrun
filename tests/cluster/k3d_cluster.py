@@ -10,6 +10,7 @@ import tempfile
 import time
 import urllib.error
 import urllib.request
+import zipfile
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
@@ -17,11 +18,7 @@ from typing import Any
 
 import httpx
 import pytest
-from fastapi.testclient import TestClient
 from kubernetes import client
-
-from simrun.config import DEFAULT_BASE_IMAGE, ClusterConfig
-from simrun.service.app import ServiceSettings
 
 REPO = Path(__file__).resolve().parents[2]
 TOOLS = REPO / ".tools"
@@ -30,14 +27,13 @@ K3D = BIN / "k3d"
 KUBECTL = BIN / "kubectl"
 KUBECONFIG = TOOLS / "kubeconfig"
 STORE = TOOLS / "k3d" / "store"
-# the simrun wheel and the wheel of its Rust binaries (simrun-bin) of the image of
-# the runs, which the service builds images with
+# the wheel simrun of the image of the runs, which the service builds images with
 WHEELS = TOOLS / "k3d" / "wheels"
-# the build of the wheel simrun-bin as the release builds it (the job `wheels` of
+# the build of the wheel simrun as the release builds it (the job `wheels` of
 # .github/workflows/ci-cd.yml): maturin with zig against glibc 2.28, which the
-# python images of Debian have; `SIMRUN_BIN_WHEEL` names a wheel built before
+# python images of Debian have; `SIMRUN_WHEEL` names a wheel built before
 MATURIN = "maturin[zig]==1.16.0"
-BIN_WHEEL_ENV = "SIMRUN_BIN_WHEEL"
+WHEEL_ENV = "SIMRUN_WHEEL"
 K3D_VERSION = "v5.9.0"
 KUBECTL_VERSION = "v1.37.2"
 CLUSTER_ENV = "SIMRUN_K3D_CLUSTER"
@@ -60,24 +56,23 @@ TRANSIENT_APPLY = re.compile(
     r"|connection refused|no endpoints available"
 )
 TERMINAL = ("succeeded", "failed", "cancelled")
-# the base image of the images of the environments (`ClusterConfig.base_image`, a
-# repository of the registry), mirrored from its source with its digest
+# the identities of the tokens of the tests
+TOKENS: dict[str, dict[str, str]] = {
+    "t-mk": {"name": "mk", "kind": "person"},
+    "t-mk-bot": {"name": "mk-bot", "kind": "agent", "owner": "mk"},
+    "t-alice": {"name": "alice", "kind": "person"},
+    "t-alice-bot": {"name": "alice-bot", "kind": "agent", "owner": "alice"},
+}
+# the base image of the images of the environments (`base_image` of the cluster
+# configuration, a repository of the registry), the default of the service
+DEFAULT_BASE_IMAGE = re.search(
+    r'pub const DEFAULT_BASE_IMAGE: &str = "([^"]+)";',
+    (REPO / "crates/simrun-core/src/config.rs").read_text(),
+)[1]  # ty: ignore[not-subscriptable]
+# mirrored from its source with its digest
 UV_SOURCE = f"ghcr.io/{DEFAULT_BASE_IMAGE}"
 UV_MIRROR = DEFAULT_BASE_IMAGE.partition("@")[0]
 SERVER = f"k3d-{CLUSTER}-server-0"
-
-
-SERVICE_ENV = "SIMRUN_K3D_SERVICE"
-"""`rust` runs the tests against the Rust service, `python` (the default) the python
-one."""
-
-
-def rust_service() -> bool:
-    """Whether the tests run against the Rust service (`SIMRUN_K3D_SERVICE=rust`)."""
-    value = os.environ.get(SERVICE_ENV, "python")
-    if value not in ("python", "rust"):
-        raise ValueError(f"{SERVICE_ENV} is python or rust, not {value!r}")
-    return value == "rust"
 
 
 def enabled() -> bool:
@@ -238,13 +233,13 @@ def apply_manifests() -> None:
         )
 
 
-def build_bin_wheel(out: Path) -> Path:
-    """The wheel simrun-bin of the working tree in `out`: `SIMRUN_BIN_WHEEL`, else built.
+def build_wheel(out: Path) -> Path:
+    """The wheel simrun of the working tree in `out`: `SIMRUN_WHEEL`, else built.
 
     Built with maturin and zig against glibc 2.28 as the release builds it, for the
-    platform of this machine, whose docker runs the nodes.
+    platform of this machine, whose docker runs the nodes; without the web app.
     """
-    given = os.environ.get(BIN_WHEEL_ENV)
+    given = os.environ.get(WHEEL_ENV)
     if given:
         wheel = out / Path(given).name
         shutil.copy2(given, wheel)
@@ -260,38 +255,46 @@ def build_bin_wheel(out: Path) -> Path:
         "--zig",
         "--compatibility",
         "manylinux_2_28",
-        "--manifest-path",
-        REPO / "crates" / "simrun-bin" / "Cargo.toml",
         "--out",
         out,
+        cwd=REPO,
     )
-    (wheel,) = out.glob("simrun_bin-*.whl")
+    (wheel,) = out.glob("simrun-*.whl")
     return wheel
 
 
-def build_image() -> tuple[str, Path, Path]:
+def wheel_binaries(wheel: Path, out: Path) -> Path:
+    """The binaries of a wheel simrun, unpacked into `out/bin`, for the service of
+    the tests on this host."""
+    binaries = out / "bin"
+    binaries.mkdir(parents=True, exist_ok=True)
+    with zipfile.ZipFile(wheel) as archive:
+        for info in archive.infolist():
+            if "/scripts/" in info.filename and not info.is_dir():
+                target = binaries / Path(info.filename).name
+                target.write_bytes(archive.read(info))
+                target.chmod(0o755)
+    return binaries
+
+
+def build_image() -> tuple[str, Path]:
     """Build the image of the runs from the working tree and push it.
 
     Returns:
-        The image as the nodes name it, the simrun wheel it installs and the wheel
-        of its Rust binaries, kept in `WHEELS` for the builds of the images of
-        environments.
+        The image as the nodes name it and the wheel simrun it installs, kept in
+        `WHEELS` for the builds of the images of environments.
     """
     with tempfile.TemporaryDirectory(prefix="simrun-image-") as tmp:
         context = Path(tmp)
-        _run("uv", "build", "--wheel", "--out-dir", context, REPO)
-        (wheel,) = context.glob("simrun-*.whl")
-        bin_wheel = build_bin_wheel(context)
+        wheel = build_wheel(context)
         shutil.rmtree(WHEELS, ignore_errors=True)
         WHEELS.mkdir(parents=True)
         kept = WHEELS / wheel.name
         shutil.copy2(wheel, kept)
-        kept_bin = WHEELS / bin_wheel.name
-        shutil.copy2(bin_wheel, kept_bin)
         dockerfile = Path(__file__).with_name("Dockerfile")
         shutil.copy2(dockerfile, context / "Dockerfile")
         digest = hashlib.sha256(
-            wheel.read_bytes() + bin_wheel.read_bytes() + dockerfile.read_bytes()
+            wheel.read_bytes() + dockerfile.read_bytes()
         ).hexdigest()[:12]
         tag = f"simrun-test:{digest}"
         _run(
@@ -300,22 +303,20 @@ def build_image() -> tuple[str, Path, Path]:
             "--quiet",
             "--build-arg",
             f"WHEEL={wheel.name}",
-            "--build-arg",
-            f"BIN_WHEEL={bin_wheel.name}",
             "-t",
             f"{REGISTRY_HOST}/{tag}",
             context,
         )
     _run("docker", "push", "--quiet", f"{REGISTRY_HOST}/{tag}")
-    return f"{REGISTRY}/{tag}", kept, kept_bin
+    return f"{REGISTRY}/{tag}", kept
 
 
-def build_service_image(wheel: Path, bin_wheel: Path, plugins: list[Path]) -> str:
+def build_service_image(wheel: Path, plugins: list[Path]) -> str:
     """Build the image of the service from `deploy/service/Dockerfile` with docker.
 
     The context as docs/deployment.md describes it: the requirements of the lock of
-    simrun (with hashes, and without as the constraints of the plugins), its wheel and
-    the wheel of its binaries, the wheels of the plugins and the web app, built in
+    simrun (with hashes, and without as the constraints of the plugins), its wheel,
+    the wheels of the plugins and the web app, built in
     `frontend/` with the versions of its lock; the base is the mirror of the base
     image of the environments.
 
@@ -330,8 +331,6 @@ def build_service_image(wheel: Path, bin_wheel: Path, plugins: list[Path]) -> st
             "--frozen",
             "--no-dev",
             "--no-emit-project",
-            "--no-emit-package",
-            "simrun-bin",
             "--no-header",
             "--no-annotate",
             "--project",
@@ -340,7 +339,6 @@ def build_service_image(wheel: Path, bin_wheel: Path, plugins: list[Path]) -> st
         (context / "requirements.txt").write_text(_run(*export))
         (context / "constraints.txt").write_text(_run(*export, "--no-hashes"))
         shutil.copy2(wheel, context / wheel.name)
-        shutil.copy2(bin_wheel, context / bin_wheel.name)
         (context / "plugins").mkdir()
         for plugin in plugins:
             shutil.copy2(plugin, context / "plugins" / plugin.name)
@@ -359,8 +357,6 @@ def build_service_image(wheel: Path, bin_wheel: Path, plugins: list[Path]) -> st
             f"BASE={REGISTRY_HOST}/{DEFAULT_BASE_IMAGE}",
             "--build-arg",
             f"WHEEL={wheel.name}",
-            "--build-arg",
-            f"BIN_WHEEL={bin_wheel.name}",
             "-t",
             tag,
             context,
@@ -454,16 +450,16 @@ class Cluster:
     Attributes:
         api: A client of its API.
         image: The image of the runs, as the nodes name it.
-        wheel: The simrun wheel of the image, which the service builds images with.
-        bin_wheel: The wheel of its Rust binaries (simrun-bin), likewise.
-        config: The cluster configuration of the service.
+        wheel: The wheel simrun of the image, which the service builds images with.
+        binaries: The binaries of the wheel, which the service of a test runs.
+        config: The cluster configuration of the service (`cluster` of its settings).
     """
 
     api: client.ApiClient
     image: str
     wheel: Path
-    bin_wheel: Path
-    config: ClusterConfig
+    binaries: Path
+    config: dict[str, Any]
 
     @property
     def core(self) -> client.CoreV1Api:
@@ -528,25 +524,31 @@ class Cluster:
 
 
 class Service:
-    """The service of a test and helpers of the tests.
+    """The service of a test, the binary `simrun-serve` on this host, and helpers of
+    the tests.
 
-    The python service runs in the process of the tests (`TestClient`), the Rust
-    one (`SIMRUN_K3D_SERVICE=rust`) as the binary `simrun-serve` (`httpx.Client`);
-    `backend` is the backend of the service in the process, or a python
-    `ArgoBackend` of the cluster beside the Rust service.
+    Attributes:
+        http: A client of its API.
+        cluster: The cluster of the session.
+        settings: Its settings, the file `SIMRUN_CONFIG` names.
     """
 
     def __init__(
-        self,
-        http: TestClient | httpx.Client,
-        cluster: Cluster,
-        settings: ServiceSettings,
-        backend: Any,
+        self, http: httpx.Client, cluster: Cluster, settings: dict[str, Any]
     ) -> None:
         self.http = http
         self.cluster = cluster
         self.settings = settings
-        self.backend = backend
+
+    @property
+    def store(self) -> Path:
+        return Path(self.settings["store"])
+
+    def servers(self) -> list[dict[str, Any]]:
+        """The nodes of the runs with what is free on them, `GET /servers`."""
+        response = self.http.get("/servers", headers={"Authorization": "Bearer t-mk"})
+        assert response.status_code == 200, response.text
+        return response.json()
 
     @staticmethod
     def workflow(**settings: Any) -> dict[str, Any]:
@@ -599,7 +601,7 @@ class Service:
         return wait_for(ended, timeout_s, f"run {run_id} did not end")
 
     def task_dir(self, run_id: str) -> Path:
-        return self.settings.store / "runs" / run_id / "tasks" / "squares"
+        return self.store / "runs" / run_id / "tasks" / "squares"
 
     def total(self, run_id: str) -> int:
         summary = json.loads(

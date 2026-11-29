@@ -705,6 +705,15 @@ impl Client {
         self.json("GET", &format!("/runs/{run_id}"), &[], None)
     }
 
+    /// The manifests of the task types of the service, `GET /task-types/manifests`.
+    ///
+    /// # Errors
+    ///
+    /// The service refuses or is not reached.
+    pub fn task_type_manifests(&self) -> Result<Json, Error> {
+        self.json("GET", "/task-types/manifests", &[], None)
+    }
+
     /// The progress of the tasks of a run.
     ///
     /// # Errors

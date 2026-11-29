@@ -1,6 +1,12 @@
-"""The plugin interface: task types, their resource hints and their discovery."""
+"""The plugin interface: task types, their resource hints and their discovery.
 
-from collections.abc import Callable
+A python package provides task types as entry points of the group
+`simrun.task_types` (`ENTRY_POINT_GROUP`), each a `TaskType`. The binaries of simrun
+find them through `python -m simrun.manifest` (their manifests) and run their
+functions through `python -m simrun.unit_serve <type>` (the unit ABI).
+"""
+
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from importlib import import_module
 from importlib.metadata import entry_points
@@ -9,7 +15,10 @@ from typing import Any
 
 from pydantic import BaseModel
 
-from simrun.entry import ENTRY_POINT_GROUP
+# the entry point group of the task types of the python plugins
+ENTRY_POINT_GROUP = "simrun.task_types"
+# the scratch directory of a pod without `SIMRUN_SCRATCH`
+DEFAULT_SCRATCH = "/scratch"
 
 
 class UnitsError(ValueError):
@@ -186,3 +195,48 @@ def load_task_types() -> dict[str, TaskType]:
             raise ValueError(f"duplicate task type {task_type.name!r}")
         types[task_type.name] = task_type
     return types
+
+
+def _pairs(value: str) -> list[tuple[str, str]]:
+    """Parse comma separated `a=b` pairs."""
+    pairs = []
+    for item in filter(None, (part.strip() for part in value.split(","))):
+        key, sep, target = item.partition("=")
+        if not sep or not key or not target:
+            raise ValueError(f"not a pair a=b: {item!r}")
+        pairs.append((key, target))
+    return pairs
+
+
+def paths_from_env(env: Mapping[str, str]) -> TaskPaths:
+    """The locations of a task from the environment the harness gives its command.
+
+    For the command of an unsplit task (`TaskType.command`), which the harness
+    (`simrun-exec`) runs with the variables `SIMRUN_*` of its task: the task
+    directory is `<store>/runs/<run>/tasks/<task>` (`SIMRUN_TASK_DIR`), the inputs
+    are `port=path` pairs (`SIMRUN_INPUTS`, a relative path is relative to the store)
+    and the scratch directory is `SIMRUN_SCRATCH` (default `/scratch`).
+
+    Args:
+        env: The environment, e.g. `os.environ`.
+
+    Returns:
+        The locations.
+
+    Raises:
+        ValueError: `SIMRUN_TASK_DIR` is not set or a pair is malformed.
+    """
+    if not env.get("SIMRUN_TASK_DIR"):
+        raise ValueError("SIMRUN_TASK_DIR is not set")
+    task_dir = Path(env["SIMRUN_TASK_DIR"])
+    run_dir = task_dir.parent.parent
+    store = run_dir.parent.parent
+    inputs = {port: store / path for port, path in _pairs(env.get("SIMRUN_INPUTS", ""))}
+    return TaskPaths(
+        store=store,
+        run_dir=run_dir,
+        task_dir=task_dir,
+        out=task_dir / "out",
+        inputs=inputs,
+        scratch=Path(env.get("SIMRUN_SCRATCH") or DEFAULT_SCRATCH),
+    )

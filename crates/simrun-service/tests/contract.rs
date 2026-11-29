@@ -1,5 +1,5 @@
 //! The contract of the HTTP API: the exchanges of the python service, recorded by
-//! `scripts/exchanges.py` into `tests/data/exchanges/`, replayed against the Rust
+//! the python service of simrun 0.5 (its `scripts/exchanges.py`) into `tests/data/exchanges/`, replayed against the Rust
 //! service.
 //!
 //! Every recording names the service of its scenario (the owner, the tokens, the
@@ -650,7 +650,10 @@ fn recordings() -> Vec<Json> {
         .filter(|p| p.extension().is_some_and(|x| x == "json"))
         .collect();
     files.sort();
-    assert!(!files.is_empty(), "no recordings: run scripts/exchanges.py");
+    assert!(
+        !files.is_empty(),
+        "no recordings: the recordings of the python service of simrun 0.5 are fixtures"
+    );
     files
         .iter()
         .map(|p| serde_json::from_str(&std::fs::read_to_string(p).unwrap()).unwrap())

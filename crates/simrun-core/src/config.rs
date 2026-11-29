@@ -43,9 +43,6 @@ fn ttl_after_finished_s() -> i64 {
 fn pod_start_s() -> f64 {
     POD_START_S
 }
-fn harness() -> String {
-    "rust".to_owned()
-}
 
 /// Where and how the pods of a run are placed in the cluster, `ClusterConfig`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -94,10 +91,6 @@ pub struct ClusterConfig {
     /// About the seconds from the creation of a pod to its first unit.
     #[serde(default = "pod_start_s")]
     pub pod_start_s: f64,
-    /// The harness of the pods: `rust` (the binaries of `simrun-bin`) or
-    /// `python`, the fallback.
-    #[serde(default = "harness")]
-    pub harness: String,
 }
 
 impl ClusterConfig {

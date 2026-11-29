@@ -24,14 +24,17 @@ concurrency:
 
 jobs:
   test:
-    # a tag is not tested again, see the job `tested`
-    if: ${{ !startsWith(github.ref, 'refs/tags/') }}
+    # the python package of the plugins (src/simrun: simrun.plugins,
+    # simrun.manifest, simrun.unit_serve) on every supported python, against the
+    # wheel of the job `wheels` (x86_64 manylinux) installed into the environment of
+    # uv.lock, so the tests run against what is published
+    if: ${{ !startsWith(github.ref, 'refs/tags/') && needs.changes.outputs.rust == 'true' }}
+    needs: [changes, wheels]
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
-        # simrun runs on linux only (cgroups, k3s); every supported python
         python-version: ["3.14", "3.15"]
 
     steps:
@@ -39,82 +42,34 @@ jobs:
       with:
         persist-credentials: false
     - name: Set up the environment
-      # the dependencies are the versions of uv.lock, the package is installed
-      # as a wheel and not editable, so the tests run against what is
-      # published. The key of the cache has the os and the python version but
-      # not the job, so every entry of the matrix has a key of its own and
-      # saves it; the other jobs with python 3.14 (ty, docs, cluster) share the
-      # key of the entry 3.14 and only restore it
+      # the key of the cache has the os and the python version but not the job, so
+      # every entry of the matrix has a key of its own and saves it; the other jobs
+      # with python 3.14 (ty, docs, cluster) share the key of the entry 3.14 and
+      # only restore it
       uses: ./.github/actions/setup
       with:
         python-version: ${{ matrix.python-version }}
-        sync: --extra dev --no-editable
+        sync: --extra dev
         save-cache: "true"
+    - name: The wheel of the job wheels
+      uses: actions/download-artifact@v8
+      with:
+        name: wheel-manylinux-x86_64
+        path: dist
+    - name: Install the wheel
+      run: uv pip install --no-deps dist/simrun-*-manylinux_2_28_x86_64.whl
     - name: Test
-      # in parallel on every core (`addopts` of pyproject.toml), without the
-      # tests on the cluster (`-m 'not cluster'` of `addopts`, see the job
-      # `cluster`); the slowest tests are listed at the end of the log. The
-      # python harness and the python local service, the fallback of the Rust
-      # ones (the environment has no simrun-bin, see .github/actions/setup); the
-      # job `rust harness` runs the suite with the Rust binaries, the default
-      env:
-        SIMRUN_HARNESS: python
-        SIMRUN_LOCAL_SERVICE: python
+      # in parallel on every core (`addopts` of pyproject.toml), without the tests
+      # on the cluster (`-m 'not cluster'` of `addopts`, see the job `cluster`)
       run: uv run --no-sync pytest --durations=15
-
-  install:
-    # the package as `pip install simrun` installs it, without extras: the
-    # environment of the test matrix has the extras of `dev`, which would hide
-    # a dependency the package needs and does not declare. It is the one job
-    # which does not use uv.lock: it resolves from pyproject.toml as the
-    # install of a user does, i.e. the newest releases within the bounds, so a
-    # release of a dependency which breaks simrun shows up here before
-    # dependabot moves the lock to it
-    name: plain install
-    if: ${{ !startsWith(github.ref, 'refs/tags/') }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-    - uses: actions/checkout@v7
-      with:
-        persist-credentials: false
-    - name: Set up uv and python
-      uses: ./.github/actions/setup
-      with:
-        python-version: "3.14"
-    - name: Install the package without extras
-      # without the sources of uv (`tool.uv.sources`) and without simrun-bin, the
-      # binaries of the same version, which no index has before their release
-      # (the job `wheels` installs them with the package); a dependency whose
-      # marker never holds removes it
-      run: |
-        uv venv "$RUNNER_TEMP/plain"
-        echo "simrun-bin ; sys_platform == 'never'" > "$RUNNER_TEMP/overrides.txt"
-        uv pip install --python "$RUNNER_TEMP/plain/bin/python" --no-sources \
-          --overrides "$RUNNER_TEMP/overrides.txt" .
-    - name: Import every module and run the command line
-      # isolated (-I) and outside of the repository, so the package is the
-      # installed one and not the sources. Every module but `simrun.cwl`, whose
-      # export needs the extra `cwl`, imports at the top what it needs
-      working-directory: ${{ runner.temp }}
-      run: |
-        "$RUNNER_TEMP/plain/bin/python" -I -c '
-        import importlib, pkgutil, simrun
-        names = [m.name for m in pkgutil.walk_packages(simrun.__path__, "simrun.")]
-        for name in names:
-            importlib.import_module(name)
-        print(f"simrun {simrun.__version__}: {len(names)} modules imported")
-        '
-        "$RUNNER_TEMP/plain/bin/simrun" --help
-        "$RUNNER_TEMP/plain/bin/simrun" submit --help
 
   frontend:
     # the web app in frontend/: the versions of package-lock.json, the
     # WebAssembly module of simrun-wasm (`npm run wasm`: cargo, then the
     # wasm-bindgen of Cargo.lock; the cache of its build is saved from develop
     # only) with the goldens of the parity tests through it in node, the types,
-    # the tests and the build the service serves at /ui/
-    if: ${{ !startsWith(github.ref, 'refs/tags/') }}
+    # the tests and the build the service serves at /ui/, which the wheels carry
+    # (the artifact `web`); on a tag too, for the wheels of the release
     runs-on: ubuntu-latest
     timeout-minutes: 20
     defaults:
@@ -146,9 +101,9 @@ jobs:
       run: npm run build
     - name: Check that the types of the API are those of openapi.json
       # packages/simrun-core/src/schema.d.ts is generated from
-      # src/api/openapi.json, which a test of the service keeps equal to the
-      # API; after a change of the API run `uv run python scripts/openapi.py`,
-      # then `npm run types`
+      # src/api/openapi.json, the document of the API, which the contract tests
+      # of the service check its routes and answers against; after a change of
+      # the API run `npm run types`
       run: |
         npm run types
         git diff --exit-code -- packages/simrun-core/src/schema.d.ts
@@ -160,16 +115,22 @@ jobs:
       run: |
         npm run package
         node packages/simrun-core/scripts/check-package.mjs simrun-core-*.tgz
+    - uses: actions/upload-artifact@v7
+      with:
+        name: web
+        path: frontend/dist/
+        if-no-files-found: error
+        retention-days: 14
 
   changes:
     # whether the Rust jobs have something to test: a pull request which changes
     # only files no Rust job reads (the documentation, the web app, which the job
     # `frontend` builds with its module, but for its `openapi.json`, the manifests
     # of the cluster, the other workflows) skips them; a push and a run by hand test everything. And which
-    # wheels of simrun-bin the job `wheels` builds: every platform on a push, a
-    # tag (the release publishes them) and a run by hand, the one of x86_64
-    # manylinux for a pull request which changes the Rust workspace or the
-    # packaging, none for the others
+    # wheels of simrun the job `wheels` builds: every platform on a push, a tag
+    # (the release publishes them) and a run by hand, the one of x86_64 manylinux
+    # for a pull request which needs the Rust jobs (the python tests install it),
+    # none for the others
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -203,13 +164,12 @@ jobs:
           exit 0
         fi
         files=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR/files" --paginate --jq '.[].filename')
-        no_rust='^(docs/|release-notes/|frontend/|deploy/|tests/cluster/|tests/smoke/|\.github/rulesets/|\.github/workflows/(docs|lint|cluster)\.yml$|[^/]*\.md$|zensical\.toml$|CITATION\.cff$|LICENSE$)'
+        no_rust='^(docs/|release-notes/|frontend/|tests/cluster/|tests/smoke/|\.github/rulesets/|\.github/workflows/(docs|lint|cluster)\.yml$|[^/]*\.md$|zensical\.toml$|CITATION\.cff$|LICENSE$)'
         # the document of the API of the web app is read by the contract tests of the service
         api='^frontend/src/api/openapi\.json$'
         if printf '%s\n' "$files" | grep -qvE "$no_rust" || printf '%s\n' "$files" | grep -qE "$api"; then rust=true; else rust=false; fi
         echo "rust=$rust" | tee -a "$GITHUB_OUTPUT"
-        packaging='^(crates/|Cargo\.(toml|lock)$|rust-toolchain\.toml$|pyproject\.toml$|\.github/workflows/ci-cd\.yml$)'
-        if printf '%s\n' "$files" | grep -qE "$packaging"; then
+        if [ "$rust" = true ]; then
           wheels=$(jq -c '[.[0]]' <<< "$all")
         else
           wheels='[]'
@@ -247,11 +207,12 @@ jobs:
   rust-test:
     # the tests of the workspace with cargo-nextest (every test in a process of
     # its own, the test binaries in parallel), the parity tests with the goldens
-    # of the python implementation (scripts/rust_parity.py) included; the
-    # integration tests of simrun-exec build the example unit module
-    # (wasm32-wasip1, the profile `unit`) and run the conformance kit on it; the
-    # tests of the environments of simrun-service lock with uv, which the setup
-    # installs with python, without syncing the project
+    # of the python implementation of simrun 0.5 included; the integration tests
+    # of crates/simrun build the example unit module (wasm32-wasip1, the profile
+    # `unit`) and run the conformance kit on it; the tests of the environments of
+    # simrun-service lock with uv, and the tests of a python plugin run with the
+    # python package of the checkout (.venv, built with the profile dev, whose
+    # build the tests reuse)
     name: rust tests
     needs: changes
     if: ${{ !startsWith(github.ref, 'refs/tags/') && needs.changes.outputs.rust == 'true' }}
@@ -275,6 +236,12 @@ jobs:
       uses: ./.github/actions/setup
       with:
         python-version: "3.14"
+        sync: --extra dev
+    - name: Install the package of the checkout
+      # the python package of the plugins with the binaries of the profile dev
+      env:
+        MATURIN_PEP517_ARGS: --profile dev
+      run: uv pip install --no-deps -e .
     - name: Test
       run: cargo nextest run --workspace --locked --no-fail-fast
     - name: Doc tests
@@ -314,59 +281,31 @@ jobs:
       uses: ./.github/actions/setup
       with:
         python-version: "3.14"
+        sync: --extra dev
+    - name: Install the package of the checkout
+      # the python package of the plugins with the binaries of the profile dev
+      env:
+        MATURIN_PEP517_ARGS: --profile dev
+      run: uv pip install --no-deps -e .
     - name: Test
       run: cargo nextest run --workspace --locked --no-fail-fast
     - name: Doc tests
       run: cargo test --workspace --locked --doc
 
-  rust-harness:
-    # the whole python test suite with the Rust binaries of crates/simrun-bin
-    # built here, so the Rust harness and the Rust local service are the
-    # default, as they are with the wheel simrun-bin installed: among them the
-    # parity of the two harnesses (tests/test_rust_harness.py), the tests of the
-    # local service and of `simrun --local` against both services and the
-    # contract of the two services (tests/test_rust_service.py). The job `test`
-    # runs it with the python ones, the fallback
-    name: rust harness
-    needs: changes
-    if: ${{ !startsWith(github.ref, 'refs/tags/') && needs.changes.outputs.rust == 'true' }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 25
-    steps:
-    - uses: actions/checkout@v7
-      with:
-        persist-credentials: false
-    - name: Install the toolchain of rust-toolchain.toml
-      run: rustup show active-toolchain || rustup toolchain install
-    - uses: Swatinem/rust-cache@v2
-      with:
-        shared-key: harness
-        save-if: ${{ github.ref == 'refs/heads/develop' }}
-    - name: Build the binaries
-      run: cargo build --locked -p simrun-bin
-    - name: Set up the python environment
-      uses: ./.github/actions/setup
-      with:
-        python-version: "3.14"
-        sync: --extra dev --no-editable
-    - name: The tests with the Rust harness and the Rust local service
-      env:
-        SIMRUN_HARNESS_BIN: ${{ github.workspace }}/target/debug
-      run: uv run --no-sync pytest --durations=15
-
   wheels:
-    # the wheel simrun-bin of the Rust binaries (crates/simrun-bin, maturin with
-    # zig): manylinux_2_28 and musllinux_1_2, for x86_64 and aarch64, each on a
-    # runner of its architecture, with the cache of its build saved from develop
-    # only; the sdist with the one of x86_64 manylinux. Every wheel is installed
-    # and its binaries run: a manylinux wheel with simrun from the checkout, which
-    # runs the example workflow on the Rust local service and the Rust harness and
-    # on the python ones, a musllinux one in an Alpine container. The wheels of
-    # macOS (arm64 and x86_64) are built natively without zig and run the example
-    # workflow on the Rust ones. The release publishes the artifacts `wheel-*`,
-    # those of Linux
+    # the wheel simrun (maturin with zig: the binaries of crates/simrun, the python
+    # package src/simrun and the web app of the job `frontend` as data):
+    # manylinux_2_28 and musllinux_1_2, for x86_64 and aarch64, each on a runner of
+    # its architecture, with the cache of its build saved from develop only; the
+    # sdist with the one of x86_64 manylinux. Every wheel is installed and run: a
+    # manylinux wheel into a fresh environment, as `pip install simrun` installs it
+    # (its dependencies resolved from PyPI, not from uv.lock), where every module is
+    # imported, the example workflow runs on the local service, the web app is
+    # served and the MCP server answers; a musllinux one in an Alpine container. The
+    # wheels of macOS (arm64 and x86_64) are built natively without zig and run as
+    # the manylinux ones. The release publishes the artifacts `wheel-*`
     name: wheel (${{ matrix.name }})
-    needs: changes
+    needs: [changes, frontend]
     if: ${{ needs.changes.outputs.wheels != '[]' }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
@@ -394,6 +333,12 @@ jobs:
       uses: ./.github/actions/setup
       with:
         python-version: "3.14"
+    - name: The web app of the job frontend
+      # the data of the wheel, installed into `<prefix>/share/simrun/web`
+      uses: actions/download-artifact@v8
+      with:
+        name: web
+        path: build/wheel-data/data/share/simrun/web
     - name: Build the wheel
       if: runner.os == 'Linux'
       env:
@@ -401,77 +346,87 @@ jobs:
         COMPATIBILITY: ${{ matrix.compatibility }}
       run: |
         uvx --from "$MATURIN" maturin build --release --locked --zig \
-          --compatibility "$COMPATIBILITY" ${TARGET:+--target "$TARGET"} \
-          --manifest-path crates/simrun-bin/Cargo.toml --out dist
+          --compatibility "$COMPATIBILITY" ${TARGET:+--target "$TARGET"} --out dist
     - name: Build the wheel natively on macOS
       if: runner.os == 'macOS'
-      run: uvx --from "$MATURIN" maturin build --release --locked --manifest-path crates/simrun-bin/Cargo.toml --out dist
+      run: uvx --from "$MATURIN" maturin build --release --locked --out dist
     - name: Build the sdist
       if: matrix.name == 'manylinux-x86_64'
-      run: uvx --from "$MATURIN" maturin sdist --manifest-path crates/simrun-bin/Cargo.toml --out dist
-    - name: The wheel has the version of simrun and every binary
+      run: uvx --from "$MATURIN" maturin sdist --out dist
+    - name: The wheel has the version of simrun, every binary, the package and the web app
       env:
         COMPATIBILITY: ${{ matrix.compatibility }}
       run: |
         version=$(sed -n 's/^__version__ = "\(.*\)"$/\1/p' src/simrun/__init__.py)
         ls -l dist
-        wheel=$(ls dist/simrun_bin-"$version"-py3-none-"$COMPATIBILITY"_*.whl)
-        for name in simrun-worker simrun-merge simrun-exec simrun-local simrun-cli simrun-mcp-server simrun-abi; do
-          unzip -l "$wheel" | grep -q "simrun_bin-$version.data/scripts/$name\$"
+        wheel=$(ls dist/simrun-"$version"-py3-none-"$COMPATIBILITY"_*.whl)
+        unzip -l "$wheel" > files.txt
+        for name in simrun simrun-mcp simrun-serve simrun-local simrun-worker simrun-merge simrun-exec simrun-abi; do
+          grep -q "simrun-$version.data/scripts/$name\$" files.txt
         done
+        grep -q "simrun-$version.data/data/share/simrun/web/index.html\$" files.txt
+        grep -q " simrun/unit_serve.py\$" files.txt
+        if [ "${{ matrix.name }}" = manylinux-x86_64 ]; then
+          tar tzf "dist/simrun-$version.tar.gz" | grep -q "build/wheel-data/data/share/simrun/web/index.html\$"
+          tar tzf "dist/simrun-$version.tar.gz" | grep -q "build_backend/simrun_build.py\$"
+        fi
         uvx twine check --strict dist/*
-    - name: Install the manylinux or macOS wheel with simrun and run the example workflow
+    - name: Install the manylinux or macOS wheel and run the example workflow, the web app and the MCP server
       if: startsWith(matrix.compatibility, 'manylinux') || runner.os == 'macOS'
-      # simrun of the checkout without the sources of uv, simrun-bin from dist/;
-      # outside of the checkout, in a git repository of the example. macOS runs
-      # the Rust service and harness only: the python ones read /proc and set
-      # the CPUs of a process, Linux only
+      # a fresh environment outside of the checkout, the example in a git repository
       run: |
+        version=$(sed -n 's/^__version__ = "\(.*\)"$/\1/p' src/simrun/__init__.py)
         venv="$RUNNER_TEMP/venv"
         uv venv --python 3.14 "$venv"
-        uv pip install --python "$venv/bin/python" --no-sources --find-links dist .
-        # simrun names simrun-bin for Linux only so far (its marker in pyproject.toml)
-        if [ "$RUNNER_OS" = macOS ]; then uv pip install --python "$venv/bin/python" dist/simrun_bin-*.whl; fi
+        uv pip install --python "$venv/bin/python" dist/simrun-"$version"-py3-none-*.whl
+        cd "$RUNNER_TEMP"
+        "$venv/bin/python" -I -c '
+        import importlib, pkgutil, simrun
+        names = [m.name for m in pkgutil.walk_packages(simrun.__path__, "simrun.")]
+        for name in names:
+            importlib.import_module(name)
+        print(f"simrun {simrun.__version__}: {len(names)} modules imported")
+        '
         "$venv/bin/simrun-abi" --help > /dev/null
-        # the console scripts run the Rust binaries, SIMRUN_CLI=python the python ones
-        rust=$("$venv/bin/simrun" --help | sed 's/\x1b\[[0-9;]*m//g')
-        grep -q "Usage: simrun <COMMAND>" <<< "$rust"
-        python=$(SIMRUN_CLI=python "$venv/bin/simrun" --help | sed 's/\x1b\[[0-9;]*m//g')
-        grep -q "Usage: simrun \[OPTIONS\] COMMAND" <<< "$python"
+        "$venv/bin/simrun" --help | grep -q "Usage: simrun <COMMAND>"
         for name in simrun-worker simrun-merge simrun-exec; do
           code=0; "$venv/bin/$name" 2> err.txt || code=$?
           test "$code" = 4 && grep -q "configuration error" err.txt
         done
+        # the MCP server needs a service and says so
+        code=0; "$venv/bin/simrun-mcp" < /dev/null 2> err.txt || code=$?
+        test "$code" = 1 && grep -q "SIMRUN_URL" err.txt
         project="$RUNNER_TEMP/project"
-        mkdir "$project" && cp examples/squares.yaml "$project/"
+        mkdir "$project" && cp "$GITHUB_WORKSPACE/examples/squares.yaml" "$project/"
         cd "$project"
         git init -q && git add . && git -c user.name=ci -c user.email=ci@localhost commit -qm example
-        services="rust python"
-        if [ "$RUNNER_OS" = macOS ]; then services=rust; fi
-        for service in $services; do
-          if [ "$service" = python ]; then
-            export SIMRUN_HARNESS=python SIMRUN_LOCAL_SERVICE=python
-          fi
-          run=$("$venv/bin/simrun" submit squares.yaml --local --json | jq -r .id)
-          "$venv/bin/simrun" wait "$run" --local --json | tee run.json
-          test "$(jq -r .state run.json)" = succeeded
-          pid=$(jq -r .pid .simrun/service.json)
-          comm=$(basename "$(ps -o comm= -p "$pid")")
-          echo "the $service service: $comm"
-          if [ "$service" = rust ]; then
-            test "$comm" = simrun-local
-            grep -q "instances (native)" .simrun/store/runs/"$run"/tasks/squares/logs/*.log
-          else
-            test "$comm" != simrun-local
-          fi
-          "$venv/bin/simrun" serve --local --stop
-        done
+        run=$("$venv/bin/simrun" submit squares.yaml --local --json | jq -r .id)
+        "$venv/bin/simrun" wait "$run" --local --json | tee run.json
+        test "$(jq -r .state run.json)" = succeeded
+        test "$(jq -r .sum .simrun/store/runs/"$run"/tasks/squares/out/summary.json)" = 332833500
+        pid=$(jq -r .pid .simrun/service.json)
+        test "$(basename "$(ps -o comm= -p "$pid")")" = simrun-local
+        grep -q "instances (native)" .simrun/store/runs/"$run"/tasks/squares/logs/*.log
+        url=$(jq -r .url .simrun/service.json)
+        curl -fsS "$url/ui/" | grep -q "<title>"
+        # a round trip of the MCP server with the local service
+        export SIMRUN_URL="$url" SIMRUN_TOKEN=$(jq -r .token .simrun/service.json)
+        printf '%s\n' \
+          '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"ci","version":"1"}}}' \
+          '{"jsonrpc":"2.0","method":"notifications/initialized"}' \
+          '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"list_runs","arguments":{}}}' \
+          | "$venv/bin/simrun-mcp" | tee mcp.txt
+        grep -q "$run" mcp.txt
+        unset SIMRUN_URL SIMRUN_TOKEN
+        "$venv/bin/simrun" serve --local --stop
     - name: Run the binaries of the musllinux wheel in Alpine
       if: startsWith(matrix.compatibility, 'musllinux')
       run: |
         docker run --rm -v "$PWD/dist:/dist:ro" python:3.14-alpine sh -euc '
-          pip install --quiet --root-user-action=ignore /dist/simrun_bin-*.whl
+          pip install --quiet --root-user-action=ignore /dist/simrun-*.whl
+          python -c "import simrun.unit_serve, simrun.manifest"
           simrun-abi --help > /dev/null
+          simrun --help > /dev/null
           code=0; simrun-worker 2> /tmp/err.txt || code=$?
           test "$code" = 4 && grep -q "configuration error" /tmp/err.txt
           echo "the binaries run"
@@ -479,7 +434,7 @@ jobs:
     - uses: actions/upload-artifact@v7
       with:
         # the release publishes the artifacts `wheel-*`, the ones of Linux so far
-        name: ${{ runner.os == 'macOS' && 'macos-' || '' }}wheel-${{ matrix.name }}
+        name: wheel-${{ matrix.name }}
         path: dist/
         if-no-files-found: error
         retention-days: 14
@@ -488,34 +443,32 @@ jobs:
     # the one check the branch protection requires; the names of the matrix
     # jobs change with the matrix, this name does not, see .github/rulesets/
     name: tests
-    needs: [test, install, frontend, changes, rust-lint, rust-test, rust-test-macos, rust-harness, wheels]
+    needs: [test, frontend, changes, rust-lint, rust-test, rust-test-macos, wheels]
     if: ${{ always() && !startsWith(github.ref, 'refs/tags/') }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-    - name: Check the results of the test matrix, of the plain install, of the web app and of the Rust workspace
+    - name: Check the results of the python tests, of the web app, of the Rust workspace and of the wheels
       env:
         RESULT: ${{ needs.test.result }}
-        INSTALL: ${{ needs.install.result }}
         FRONTEND: ${{ needs.frontend.result }}
         CHANGES: ${{ needs.changes.result }}
         RUST: ${{ needs.changes.outputs.rust }}
         LINT: ${{ needs.rust-lint.result }}
         TEST: ${{ needs.rust-test.result }}
         MACOS: ${{ needs.rust-test-macos.result }}
-        HARNESS: ${{ needs.rust-harness.result }}
         WHEELS: ${{ needs.wheels.result }}
         BUILT: ${{ needs.changes.outputs.wheels }}
       run: |
-        echo "test matrix: $RESULT, plain install: $INSTALL, web app and module: $FRONTEND"
-        echo "rust (needed: $RUST): lints $LINT, tests $TEST, tests on macOS $MACOS, harness $HARNESS"
+        echo "web app and module: $FRONTEND"
+        echo "rust (needed: $RUST): lints $LINT, tests $TEST, tests on macOS $MACOS, python tests $RESULT"
         echo "wheels ($BUILT): $WHEELS"
-        test "$RESULT" = "success" && test "$INSTALL" = "success" && test "$FRONTEND" = "success" \
-          && test "$CHANGES" = "success" || exit 1
-        # the Rust jobs are skipped only when the pull request does not need them
+        test "$FRONTEND" = "success" && test "$CHANGES" = "success" || exit 1
+        # the Rust jobs and the python tests (of the wheel) are skipped only when the
+        # pull request does not need them
         if [ "$RUST" = "false" ]; then expected=skipped; else expected=success; fi
         test "$LINT" = "$expected" && test "$TEST" = "$expected" && test "$MACOS" = "$expected" \
-          && test "$HARNESS" = "$expected"
+          && test "$RESULT" = "$expected"
         if [ "$BUILT" = "[]" ]; then expected=skipped; else expected=success; fi
         test "$WHEELS" = "$expected"
 
@@ -580,7 +533,7 @@ jobs:
         fi
 
   release:
-    needs: [tested, cluster, wheels]
+    needs: [changes, tested, cluster, wheels]
     if: >-
       ${{ !cancelled() && startsWith(github.ref, 'refs/tags/')
       && needs.tested.result == 'success'
@@ -610,51 +563,27 @@ jobs:
           echo "::error::the tag $GITHUB_REF_NAME is not the version $version of src/simrun/__init__.py"
           exit 1
         fi
-    - name: Set up the build of the WebAssembly module of the web app
-      uses: ./.github/actions/wasm
-      with:
-        cache: "false"
-    - name: Set up node
-      uses: actions/setup-node@v7
-      with:
-        node-version: 24
-        cache: npm
-        cache-dependency-path: frontend/package-lock.json
-    - name: Build the web app into the package
-      # src/simrun/web is gitignored and an artifact of the build (pyproject.toml),
-      # so an installation from PyPI serves the web app of `simrun serve --local`
-      run: |
-        (cd frontend && npm ci && npm run build)
-        rm -rf src/simrun/web
-        cp -r frontend/dist src/simrun/web
-    - name: Build package
-      # the sdist and the wheel, both with the web app
-      run: |
-        uvx hatch build
-        unzip -l dist/*.whl | grep 'simrun/web/index.html' > /dev/null
-        tar tzf dist/*.tar.gz | grep 'src/simrun/web/index.html' > /dev/null
-    - name: The wheels of simrun-bin of the job wheels
+    - name: The wheels and the sdist of the job wheels
       uses: actions/download-artifact@v8
       with:
         pattern: wheel-*
-        path: dist-bin
+        path: dist
         merge-multiple: true
     - name: Check the packages
-      # simrun-bin at the version of the tag: the sdist and the four wheels
+      # simrun at the version of the tag: a wheel of every platform of the job
+      # wheels and the sdist, nothing else
+      env:
+        BUILT: ${{ needs.changes.outputs.wheels }}
       run: |
-        ls -l dist dist-bin
-        test "$(ls dist-bin/simrun_bin-"$GITHUB_REF_NAME"-py3-none-*.whl | wc -l)" -eq 4
-        test -f "dist-bin/simrun_bin-$GITHUB_REF_NAME.tar.gz"
-        test "$(ls dist-bin | wc -l)" -eq 5
-        uvx twine check --strict dist/* dist-bin/*
-    - name: Publish simrun-bin to PyPI
-      # first, so the simrun which depends on it never is on PyPI without it;
-      # trusted publishing: the environment `pypi` of this repository is the
-      # publisher of the projects simrun-bin and simrun on pypi.org, no token
-      uses: pypa/gh-action-pypi-publish@release/v1
-      with:
-        packages-dir: dist-bin
+        ls -l dist
+        expected=$(jq length <<< "$BUILT")
+        test "$(ls dist/simrun-"$GITHUB_REF_NAME"-py3-none-*.whl | wc -l)" -eq "$expected"
+        test -f "dist/simrun-$GITHUB_REF_NAME.tar.gz"
+        test "$(ls dist | wc -l)" -eq "$((expected + 1))"
+        uvx twine check --strict dist/*
     - name: Publish simrun to PyPI
+      # trusted publishing: the environment `pypi` of this repository is the
+      # publisher of the project simrun on pypi.org, no token
       uses: pypa/gh-action-pypi-publish@release/v1
       with:
         packages-dir: dist
@@ -663,9 +592,7 @@ jobs:
       uses: softprops/action-gh-release@v3
       with:
         body_path: "release-notes/${{ github.ref_name }}.md"
-        files: |
-          dist/*
-          dist-bin/*
+        files: dist/*
         draft: false
         prerelease: false
 

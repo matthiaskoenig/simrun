@@ -74,8 +74,7 @@ def daemonset(service: Service) -> Iterator[None]:
 
 
 def _memory(service: Service) -> dict[str, float]:
-    backend = service.backend
-    return {n.name: n.memory_gb for n in backend.nodes()}
+    return {n["name"]: n["memory_gb"] for n in service.servers()}
 
 
 def test_pods_of_other_namespaces_are_subtracted(service: Service, request) -> None:

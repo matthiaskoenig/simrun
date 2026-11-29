@@ -1,5 +1,5 @@
 //! The rows of the index and the files of a submission of every record of the
-//! goldens (`records.json` of `scripts/rust_parity.py`) as the python service
+//! goldens (`records.json` of the python implementation of simrun 0.5 (its `scripts/rust_parity.py`)) as the python service
 //! writes them.
 
 use std::path::PathBuf;

@@ -1,9 +1,10 @@
 //! The parity of the Rust core with the python implementation.
 //!
-//! `scripts/rust_parity.py` runs the python implementation on the corpus and
-//! writes its answers into `tests/data/parity/`; these tests run the Rust
-//! implementation on the same inputs and compare. A golden which is out of date
-//! fails `tests/test_rust_parity.py` of the python tests.
+//! The python implementation of simrun 0.5 (its `scripts/rust_parity.py`) ran on
+//! the corpus and wrote its answers into `tests/data/parity/`, which are fixtures
+//! since the python implementation retired (0.6.0): these tests run the Rust
+//! implementation on the same inputs and compare. A change of an answer changes
+//! its fixture with it, by hand, in the same commit.
 
 use std::fs;
 use std::path::{Path, PathBuf};

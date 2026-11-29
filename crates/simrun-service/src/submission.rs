@@ -87,11 +87,8 @@ pub struct Images {
     pub python: String,
     /// The simrun wheel the images install.
     pub simrun_wheel: Option<PathBuf>,
-    /// The wheel `simrun-bin` of the same simrun, the Rust binaries of the
-    /// harness, which the images install with it.
-    pub simrun_bin_wheel: Option<PathBuf>,
-    /// The image of the registry with both wheels in `/opt/simrun`, which the
-    /// builds copy them from.
+    /// The image of the registry with the wheel in `/opt/simrun`, which the
+    /// builds copy it from.
     pub harness_image: Option<String>,
     /// The pinned versions of the build backends, the ones of simrun for None.
     pub build_constraints: Option<PathBuf>,
@@ -104,7 +101,6 @@ impl Default for Images {
         Self {
             python: "3.14".to_owned(),
             simrun_wheel: None,
-            simrun_bin_wheel: None,
             harness_image: None,
             build_constraints: None,
             simrun_version: crate::SIMRUN_VERSION.to_owned(),
@@ -118,7 +114,6 @@ impl Images {
         Self {
             python: settings.python.clone(),
             simrun_wheel: settings.simrun_wheel.clone(),
-            simrun_bin_wheel: settings.simrun_bin_wheel.clone(),
             harness_image: settings.harness_image.clone(),
             build_constraints: settings.build_constraints.clone(),
             simrun_version: crate::SIMRUN_VERSION.to_owned(),
@@ -257,7 +252,7 @@ impl Submitter {
     /// service).
     ///
     /// The run fails ([`Stop::Fail`]) when the environment cannot be resolved, the
-    /// service has no simrun wheel, no simrun-bin wheel or no harness image to
+    /// service has no simrun wheel or no harness image to
     /// build with, the registry cannot tell whether it has the image or the build
     /// fails.
     fn environment(&self, record: &RunRecord) -> Result<(Option<String>, Option<String>), Stop> {
@@ -294,11 +289,6 @@ impl Submitter {
             .simrun_wheel
             .as_deref()
             .ok_or_else(|| missing("simrun_wheel"))?;
-        let bin_wheel = self
-            .images
-            .simrun_bin_wheel
-            .as_deref()
-            .ok_or_else(|| missing("simrun_bin_wheel"))?;
         let harness_image = self
             .images
             .harness_image
@@ -309,7 +299,6 @@ impl Submitter {
             &self.cluster.base_image_ref(),
             &name(wheel),
             &self.cluster.system_packages,
-            &name(bin_wheel),
             harness_image,
         );
         let reference = image_ref(&env, &self.cluster.registry, &text);
@@ -326,15 +315,12 @@ impl Submitter {
         Ok((Some(reference), Some(env.lock)))
     }
 
-    /// The simrun of the images: its version and the hash of the wheels they
+    /// The simrun of the images: its version and the hash of the wheel they
     /// install, part of the identity of an image, so a wheel built anew without a
     /// new version (e.g. of a working tree in the local test system) gives new
-    /// images instead of the ones with the harness of the old wheels.
+    /// images instead of the ones with the harness of the old wheel.
     fn harness(&self) -> Result<String, Stop> {
-        let wheels: Vec<&Path> = [&self.images.simrun_wheel, &self.images.simrun_bin_wheel]
-            .into_iter()
-            .filter_map(Option::as_deref)
-            .collect();
+        let wheels: Vec<&Path> = self.images.simrun_wheel.as_deref().into_iter().collect();
         let version = &self.images.simrun_version;
         if wheels.is_empty() || !wheels.iter().all(|w| w.is_file()) {
             return Ok(version.clone());
