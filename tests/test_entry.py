@@ -7,6 +7,7 @@ the python ones; `python -m simrun` is the python command line.
 
 import json
 import os
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -27,7 +28,7 @@ def _script(function: str, *args: str, **env: str) -> subprocess.CompletedProces
     """Run a console script as its wrapper does, with the variables `env`."""
     code = f"import sys; sys.argv[0] = 'simrun'; from simrun.entry import {function}; {function}()"
     environment = {k: v for k, v in os.environ.items() if k != entry.CLI_ENV} | env
-    return subprocess.run(
+    done = subprocess.run(
         [sys.executable, "-c", code, *args],
         env=environment,
         capture_output=True,
@@ -35,6 +36,9 @@ def _script(function: str, *args: str, **env: str) -> subprocess.CompletedProces
         timeout=120,
         check=False,
     )
+    # the styles of a console which colours without a terminal (FORCE_COLOR)
+    done.stdout = re.sub(r"\x1b\[[0-9;]*m", "", done.stdout)
+    return done
 
 
 @needs_binaries
