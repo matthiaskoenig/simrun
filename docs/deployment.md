@@ -43,28 +43,35 @@ The manifests carry the values of the cluster of the design. A setup replaces th
 | `registry.cluster.internal:5000` | `zot.yaml`, `buildkit.yaml`, `simrun.yaml`, `deploy/service/Dockerfile` | the address of the registry as the nodes and BuildKit name it |
 | `owner: mk` | `simrun.yaml`, ConfigMap `simrun-config` | the person who owns the cluster |
 | `{}` | `simrun.yaml`, Secret `simrun-tokens` | the tokens of the people and agents, see [Authentication](service.md#authentication) |
-| `simrun-service:0.3.2`, `simrun-0.3.2-py3-none-any.whl` | `simrun.yaml` | the image of the service and the wheel of simrun it carries, see below |
+| `simrun-service:0.3.2`, `simrun-0.3.2-py3-none-any.whl`, `simrun_bin-0.3.2-py3-none-manylinux_2_28_x86_64.whl` | `simrun.yaml` | the image of the service and the wheels of simrun and of its Rust binaries it carries (the wheel of the platform of the nodes, `aarch64` for arm nodes), see below |
 | `nominalQuota` of cpu, memory, GPUs and ephemeral storage | `kueue/queues.yaml` | the allocatable resources of the worker nodes |
 
 The Service `simrun` (port 80) is reached by the clients, e.g. through an ingress or a DNS name of the network; the examples of this documentation use `http://simrun.cluster.internal`. The development server of the agents mounts the run store, e.g. at `/mnt/cluster`, which is `SIMRUN_STORE` of the clients.
 
 ## The service image
 
-`deploy/service/Dockerfile` is the image `simrun-service` of `deploy/cluster/simrun.yaml`: uv (the service resolves the environments of the runs), simrun with the dependencies of its lock, its wheel at `/opt/simrun/` (the `simrun_wheel` of the settings), the plugins and the [web app](web-app.md) at `/opt/simrun/web` (the `web` of the settings, served at `/ui/`). Build it from a context of the requirements of the lock, the wheel, the wheels of the plugins and the built web app (node 24, and for its WebAssembly module the Rust toolchain and the wasm-bindgen of `Cargo.lock`, see [the web app](web-app.md#development)):
+`deploy/service/Dockerfile` is the image `simrun-service` of `deploy/cluster/simrun.yaml`: uv (the service resolves the environments of the runs), simrun with the dependencies of its lock, its wheel and the wheel `simrun-bin` of its Rust binaries at `/opt/simrun/` (the `simrun_wheel` and `simrun_bin_wheel` of the settings, which every image of an environment installs: the harness of the pods is the Rust one, `SIMRUN_HARNESS=python` in the environment of a task runs the python one), the plugins and the [web app](web-app.md) at `/opt/simrun/web` (the `web` of the settings, served at `/ui/`). Build it from a context of the requirements of the lock, the two wheels, the wheels of the plugins and the built web app (node 24, and for its WebAssembly module the Rust toolchain and the wasm-bindgen of `Cargo.lock`, see [the web app](web-app.md#development)). The wheel `simrun-bin` of a release comes from PyPI, the one of a working tree is built with maturin and zig against glibc 2.28, as the release builds it (the Rust toolchain of `rust-toolchain.toml`):
 
 ```bash
 mkdir -p build/service/plugins
 uv build --wheel --out-dir build/service
-uv export --frozen --no-dev --no-emit-project --no-header --no-annotate \
-    > build/service/requirements.txt
-uv export --frozen --no-dev --no-emit-project --no-header --no-annotate --no-hashes \
-    > build/service/constraints.txt
+# a release: the wheel of PyPI for the platform of the nodes
+pip download --no-deps --only-binary=:all: --platform manylinux_2_28_x86_64 \
+    --python-version 3.14 --dest build/service simrun-bin==0.3.2
+# or a working tree: the wheel of its workspace
+uvx --from "maturin[zig]==1.16.0" maturin build --release --locked --zig \
+    --compatibility manylinux_2_28 -m crates/simrun-bin/Cargo.toml --out build/service
+uv export --frozen --no-dev --no-emit-project --no-emit-package simrun-bin \
+    --no-header --no-annotate > build/service/requirements.txt
+uv export --frozen --no-dev --no-emit-project --no-emit-package simrun-bin \
+    --no-header --no-annotate --no-hashes > build/service/constraints.txt
 cp ~/git/sbmlsim/dist/sbmlsim-*.whl build/service/plugins/   # the plugins
 (cd frontend && npm ci && npm run build)                     # the web app
 rm -rf build/service/web && cp -r frontend/dist build/service/web
 cp deploy/service/Dockerfile build/service/
 docker build -t registry.cluster.internal:5000/simrun-service:0.3.2 \
-    --build-arg WHEEL=simrun-0.3.2-py3-none-any.whl build/service
+    --build-arg WHEEL=simrun-0.3.2-py3-none-any.whl \
+    --build-arg BIN_WHEEL=simrun_bin-0.3.2-py3-none-manylinux_2_28_x86_64.whl build/service
 docker push registry.cluster.internal:5000/simrun-service:0.3.2
 ```
 

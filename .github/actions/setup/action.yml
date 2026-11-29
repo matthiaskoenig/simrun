@@ -44,5 +44,8 @@ runs:
       # every job runs against the versions of uv.lock, the same ones as a
       # local `uv sync`. `--locked` refuses to update the lock: a change of the
       # dependencies in pyproject.toml has to come with the `uv lock` which
-      # records it. Word splitting of the arguments is intended
-      run: uv sync --locked $SYNC
+      # records it. The Rust binaries of simrun-bin (crates/simrun-bin, a path
+      # source of the lock) are not built by uv here: a job which needs them
+      # builds them with cargo and names them with SIMRUN_HARNESS_BIN, and the
+      # job `wheels` builds the wheels. Word splitting of the arguments is intended
+      run: uv sync --locked --no-install-package simrun-bin $SYNC

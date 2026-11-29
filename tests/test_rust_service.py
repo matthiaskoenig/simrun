@@ -11,7 +11,8 @@ the ids, the times and the directories are normalized; where the harnesses diffe
 by design (the Rust service runs every task through the Rust harness, so the logs,
 the reports and the timings of a run differ) only the shape is compared. The
 tests need the binaries, `SIMRUN_HARNESS_BIN` (e.g. `target/debug` after `cargo
-build -p simrun-service -p simrun-exec`); without them they are skipped.
+build -p simrun-bin`) or the installed wheel simrun-bin; without them they are
+skipped.
 """
 
 import json
@@ -28,12 +29,12 @@ from typing import Any
 import httpx
 import pytest
 
-from simrun import local
+from simrun import local, worker
 from simrun.testing import browser_run_files, run_archive
 
-RUST_BIN = os.environ.get("SIMRUN_HARNESS_BIN")
+RUST_BIN = worker.harness_bin()
 pytestmark = pytest.mark.skipif(
-    not RUST_BIN or not (Path(RUST_BIN) / local.RUST_SERVICE).is_file(),
+    RUST_BIN is None or not (RUST_BIN / local.RUST_SERVICE).is_file(),
     reason="the Rust local service is not built: SIMRUN_HARNESS_BIN",
 )
 
@@ -66,10 +67,11 @@ def _start(root: Path, rust: bool) -> Running:
     env = {k: v for k, v in os.environ.items() if k != local.LOCAL_SERVICE_ENV}
     if rust:
         assert RUST_BIN is not None
-        binary = Path(RUST_BIN).resolve() / local.RUST_SERVICE
+        binary = RUST_BIN.resolve() / local.RUST_SERVICE
         env["SIMRUN_HARNESS_BIN"] = str(binary.parent)
         argv = local.rust_service_argv(binary, root)
     else:
+        env[local.LOCAL_SERVICE_ENV] = "python"
         argv = [sys.executable, "-m", "simrun", "serve", "--local"]
     process = subprocess.Popen(
         argv,

@@ -19,6 +19,7 @@ import yaml
 from fastapi.testclient import TestClient
 from pydantic import BaseModel
 
+from simrun import worker
 from simrun.client import Client
 from simrun.config import ClusterConfig
 from simrun.demo import SQUARES, SquaresSettings
@@ -29,6 +30,7 @@ from simrun.service.app import ServiceSettings, create_app
 from simrun.service.controller import Controller
 from simrun.service.index import IndexedRunStore
 from simrun.testing import TOKENS, FakeBackend
+from simrun.worker import BIN_DISTRIBUTION
 
 
 @pytest.fixture(scope="session", autouse=True)
@@ -50,6 +52,9 @@ def _uv_cache_with_the_build_backends(
     project = tmp_path_factory.mktemp("uv-cache")
     with (Path(__file__).parents[1] / "pyproject.toml").open("rb") as f:
         dependencies = tomllib.load(f)["project"]["dependencies"]
+    # the binaries of this checkout, which no index has before their release; the
+    # images install their wheel as they install the one of simrun
+    dependencies = [d for d in dependencies if not d.startswith(BIN_DISTRIBUTION)]
     pins = [
         line.strip()
         for line in BUILD_CONSTRAINTS.read_text().splitlines()
@@ -375,13 +380,14 @@ def live(tmp_path: Path) -> Iterator[Callable[..., Live]]:
         thread.join(30)
 
 
-RUST_BIN = os.environ.get("SIMRUN_HARNESS_BIN")
-"""The directory of the Rust binaries, e.g. `target/debug` after `cargo build`."""
+RUST_BIN = worker.harness_bin()
+"""The directory of the Rust binaries: `SIMRUN_HARNESS_BIN` (e.g. `target/debug`
+after `cargo build -p simrun-bin`), else the ones of the installed wheel simrun-bin."""
 
 
 def rust_service_built() -> bool:
-    """Whether the Rust local service is built in `SIMRUN_HARNESS_BIN`."""
-    return bool(RUST_BIN) and (Path(RUST_BIN or "") / "simrun-local").is_file()
+    """Whether the Rust local service is built (`RUST_BIN`)."""
+    return RUST_BIN is not None and (RUST_BIN / "simrun-local").is_file()
 
 
 @pytest.fixture(params=["python", "rust"])
@@ -390,14 +396,13 @@ def local_service_impl(
 ) -> str:
     """The local service of a test: the python one, and the Rust one when built.
 
-    The Rust variant is skipped without `SIMRUN_HARNESS_BIN` naming the directory
-    of the binaries (`simrun-local`, `simrun-worker`, `simrun-exec`).
+    The Rust variant is skipped without the binaries (`RUST_BIN`: `simrun-local`,
+    `simrun-worker`, `simrun-exec`).
     """
     if request.param == "rust":
         if not rust_service_built():
             pytest.skip("the Rust local service is not built: SIMRUN_HARNESS_BIN")
-        monkeypatch.setenv("SIMRUN_LOCAL_SERVICE", "rust")
-        monkeypatch.setenv("SIMRUN_HARNESS_BIN", str(Path(RUST_BIN or "").resolve()))
-    else:
-        monkeypatch.delenv("SIMRUN_LOCAL_SERVICE", raising=False)
+        assert RUST_BIN is not None
+        monkeypatch.setenv("SIMRUN_HARNESS_BIN", str(RUST_BIN.resolve()))
+    monkeypatch.setenv("SIMRUN_LOCAL_SERVICE", request.param)
     return request.param

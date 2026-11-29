@@ -11,6 +11,7 @@ same worker id, which releases the claims of the incarnation before.
 
 import contextlib
 import importlib
+import importlib.metadata
 import json
 import logging
 import math
@@ -79,10 +80,15 @@ COORDINATOR_POLL_S = 0.5
 STALE_MARGIN_S = 60.0
 ROLES = {"base": True, "extra": False}
 HARNESS_ENV = "SIMRUN_HARNESS"
-"""Which harness runs a task: `python` (the default, this module) or `rust` (the
-binaries of `crates/simrun-exec` in the directory `SIMRUN_HARNESS_BIN`, which run
-the python implementation of a type through this module again)."""
+"""Which harness runs a task: `rust` (the default when the binaries are installed,
+see `harness_bin`, which run the python implementation of a type through this module
+again) or `python` (this module, the fallback)."""
 HARNESS_BIN_ENV = "SIMRUN_HARNESS_BIN"
+"""The directory of the Rust binaries, which overrides the ones of the wheel
+`simrun-bin` (`BIN_DISTRIBUTION`), e.g. `target/debug` of a checkout."""
+BIN_DISTRIBUTION = "simrun-bin"
+"""The wheel of the Rust binaries (`crates/simrun-bin`), a dependency of simrun:
+`simrun-worker`, `simrun-merge`, `simrun-exec`, `simrun-local` and `simrun-abi`."""
 
 EXIT_DONE = 0
 EXIT_ANALYSIS = 3
@@ -1157,33 +1163,73 @@ CONFIGURATION_ERRORS = (
 )
 
 
-def hand_over(command: str) -> None:
-    """Run the Rust harness instead of this one when `SIMRUN_HARNESS=rust`.
+def installed_bin() -> Path | None:
+    """The directory of the binaries of the installed wheel `simrun-bin`.
 
-    The process is replaced with `<SIMRUN_HARNESS_BIN>/<command>` with the same
-    arguments and environment; it does not return then. With `python` or without
-    the variable it returns and the python harness runs the task.
+    Found by the files the installation recorded, so it is the directory the
+    installer put them in (the `bin` of a venv, of a user or of a prefix) and not
+    whichever `simrun-worker` comes first on `PATH`.
+
+    Returns:
+        The directory, None when the wheel is not installed or has no binaries.
+    """
+    try:
+        distribution = importlib.metadata.distribution(BIN_DISTRIBUTION)
+    except importlib.metadata.PackageNotFoundError:
+        return None
+    for file in distribution.files or ():
+        if file.name == "simrun-worker":
+            binary = Path(os.path.normpath(str(distribution.locate_file(file))))
+            if os.access(binary, os.X_OK):
+                return binary.parent
+    return None
+
+
+def harness_bin() -> Path | None:
+    """The directory of the Rust binaries: `SIMRUN_HARNESS_BIN`, else `installed_bin`.
+
+    Returns:
+        The directory, None when neither names one.
+    """
+    directory = os.environ.get(HARNESS_BIN_ENV)
+    return Path(directory) if directory else installed_bin()
+
+
+def hand_over(command: str) -> None:
+    """Run the Rust harness instead of this one, unless `SIMRUN_HARNESS=python`.
+
+    The process is replaced with `<harness_bin()>/<command>` with the same arguments
+    and environment; it does not return then. With `SIMRUN_HARNESS=python` it
+    returns and the python harness runs the task, as it does without the binaries
+    when neither `SIMRUN_HARNESS=rust` nor `SIMRUN_HARNESS_BIN` asks for them.
 
     Args:
         command: The command, `simrun-worker`, `simrun-merge` or `simrun-exec`.
     """
-    harness = os.environ.get(HARNESS_ENV) or "python"
+    harness = os.environ.get(HARNESS_ENV) or ""
     if harness == "python":
         return
-    if harness != "rust":
+    if harness not in ("", "rust"):
         _logging()
         logger.error("configuration error: %s is neither python nor rust", HARNESS_ENV)
         sys.exit(EXIT_CONFIGURATION)
-    directory = os.environ.get(HARNESS_BIN_ENV)
-    binary = Path(directory) / command if directory else None
+    directory = harness_bin()
+    binary = directory / command if directory is not None else None
     if binary is None or not os.access(binary, os.X_OK):
+        if not harness and not os.environ.get(HARNESS_BIN_ENV):
+            return  # no binaries: the python harness
         _logging()
         logger.error(
-            "configuration error: %s=rust needs the Rust harness, %s=%s has no %s",
-            HARNESS_ENV,
-            HARNESS_BIN_ENV,
-            directory,
+            "configuration error: the Rust harness has no %s (%s=%s, %s=%s, "
+            "the wheel %s: %s); %s=python runs the python harness",
             command,
+            HARNESS_ENV,
+            harness,
+            HARNESS_BIN_ENV,
+            os.environ.get(HARNESS_BIN_ENV),
+            BIN_DISTRIBUTION,
+            installed_bin(),
+            HARNESS_ENV,
         )
         sys.exit(EXIT_CONFIGURATION)
     sys.stdout.flush()
@@ -1200,7 +1246,7 @@ def _logging() -> None:
 def main() -> None:
     """Run `simrun-worker` in a pod of a split task; exits with its code.
 
-    With `SIMRUN_HARNESS=rust` the Rust harness runs instead (`hand_over`).
+    The Rust harness runs instead unless `SIMRUN_HARNESS=python` (`hand_over`).
 
     SIGTERM is handled from the start, so a pod evicted while it prepares (as PID 1
     without a handler it would ignore SIGTERM) stops before its first claim. The
@@ -1290,8 +1336,8 @@ def merge_main() -> None:
     A successful merge writes `out/.simrun-merged` (`MERGED_MARKER`).
 
     Exit codes: 0 merged, 3 the ledger is incomplete or the merge failed, 4 a
-    configuration error, 143 stopped on SIGTERM before the merge. With
-    `SIMRUN_HARNESS=rust` the Rust harness runs instead (`hand_over`).
+    configuration error, 143 stopped on SIGTERM before the merge. The Rust harness
+    runs instead unless `SIMRUN_HARNESS=python` (`hand_over`).
     """
     hand_over("simrun-merge")
     stop = threading.Event()
@@ -1349,7 +1395,7 @@ def exec_main() -> None:
     Exit codes: 0 done, 3 the command failed, 4 a configuration error (also a
     command which cannot be started), 137 the command was killed (by the out of
     memory killer, retried with more memory) or exited 137, 143 stopped on SIGTERM
-    (retried). With `SIMRUN_HARNESS=rust` the Rust harness runs instead
+    (retried). The Rust harness runs instead unless `SIMRUN_HARNESS=python`
     (`hand_over`).
     """
     harness_started()

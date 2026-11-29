@@ -369,13 +369,16 @@ def dockerfile(
     base_image: str,
     wheel: str,
     system_packages: Sequence[str] = (),
+    *,
+    bin_wheel: str,
 ) -> str:
     """Dockerfile of the image: the dependencies, build backends and `simrun`, no source.
 
     The packages are installed with their bytecode compiled, so a pod does not
     compile the modules it imports, and with the downloads of uv in a cache of
     BuildKit (`UV_CACHE`), so a build after a change of a dependency downloads only
-    what changed. `simrun` is the last layer: a new harness rebuilds only it.
+    what changed. `simrun` and its binaries `simrun-bin` are the last layer: a new
+    harness rebuilds only it.
 
     The pinned requirements are written with a heredoc, so no source is copied from the
     build context. The model and the libraries are installed at pod start.
@@ -384,11 +387,15 @@ def dockerfile(
         env: The environment.
         base_image: The base image, with uv and the python of the environment, in
             the registry of the cluster (`ClusterConfig.base_image_ref`).
-        wheel: File name of the simrun wheel in the build context, the only file
-            copied; the harness of the service, never installed by name.
+        wheel: File name of the simrun wheel in the build context; the harness of
+            the service, never installed by name.
         system_packages: Debian packages installed before the requirements, the
             shared libraries their wheels link (`ClusterConfig.system_packages`);
             `git` as well when a requirement is locked from a git repository.
+        bin_wheel: File name of the wheel `simrun-bin` of the same simrun in the
+            build context, its Rust binaries (`simrun-worker`, `simrun-merge`,
+            `simrun-exec`, the commands of the pods); with `wheel` the only files
+            copied.
     """
     packages = list(system_packages)
     if GIT_REQUIREMENT.search(env.requirements) and "git" not in packages:
@@ -410,7 +417,7 @@ def dockerfile(
         "SIMRUN_REQUIREMENTS\n"
         f"{_UV_RUN} uv pip install --no-deps --compile-bytecode "
         "-r /tmp/requirements.txt && rm /tmp/requirements.txt\n"
-        f"COPY {wheel} /tmp/{wheel}\n"
+        f"COPY {wheel} {bin_wheel} /tmp/\n"
         f"{_UV_RUN} uv pip install --no-deps --compile-bytecode /tmp/{wheel} "
-        f"&& rm /tmp/{wheel}\n"
+        f"/tmp/{bin_wheel} && rm /tmp/{wheel} /tmp/{bin_wheel}\n"
     )

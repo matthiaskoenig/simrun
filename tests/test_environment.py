@@ -16,6 +16,8 @@ from simrun.environment import (
 )
 from simrun.snapshot import SourceProvenance
 
+BIN = "simrun_bin-0.1.0-py3-none-manylinux_2_28_x86_64.whl"
+
 
 @pytest.fixture(autouse=True)
 def _offline(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -175,23 +177,29 @@ def test_image_ref(tmp_path: Path) -> None:
 def test_dockerfile_installs_the_system_packages(tmp_path: Path) -> None:
     store, model, libs = _make(tmp_path, [])
     env = _resolve(store, model, libs)
-    text = dockerfile(env, "reg:5000/uv:1", "simrun-0.1.0.whl", ["libexpat1", "zlib1g"])
+    text = dockerfile(
+        env, "reg:5000/uv:1", "simrun-0.1.0.whl", ["libexpat1", "zlib1g"], bin_wheel=BIN
+    )
     install = next(line for line in text.splitlines() if "apt-get" in line)
     assert "apt-get install -y --no-install-recommends libexpat1 zlib1g" in install
     assert "rm -rf /var/lib/apt/lists/*" in install
     # before the requirements, whose wheels link the libraries
     assert text.index("apt-get") < text.index("uv pip install")
-    assert "apt-get" not in dockerfile(env, "reg:5000/uv:1", "simrun-0.1.0.whl")
+    assert "apt-get" not in dockerfile(
+        env, "reg:5000/uv:1", "simrun-0.1.0.whl", bin_wheel=BIN
+    )
 
 
 def test_dockerfile_has_no_source(tmp_path: Path) -> None:
     store, model, libs = _make(tmp_path, ["extra"])
     base = "reg:5000/astral-sh/uv:0.13.7-python3.14-trixie-slim@sha256:00"
-    text = dockerfile(_resolve(store, model, libs), base, "simrun-0.1.0.whl")
+    text = dockerfile(
+        _resolve(store, model, libs), base, "simrun-0.1.0.whl", bin_wheel=BIN
+    )
     assert text.startswith(f"FROM {base}\n")
     assert text.count("COPY") == 1
-    assert "COPY simrun-0.1.0.whl " in text
-    assert "--no-deps --compile-bytecode /tmp/simrun-0.1.0.whl" in text
+    assert f"COPY simrun-0.1.0.whl {BIN} /tmp/" in text
+    assert f"--no-deps --compile-bytecode /tmp/simrun-0.1.0.whl /tmp/{BIN}" in text
     assert "uv pip install simrun" not in text
     assert "snap/" not in text
     assert "file://" not in text
@@ -252,7 +260,7 @@ def test_build_requirements_in_the_image(tmp_path: Path) -> None:
     assert "setuptools>=61" in env.build_requirements
     assert any(r.startswith("editables") for r in env.build_requirements)
     assert {"hatchling", "editables", "setuptools"} <= _lines(env.requirements)
-    text = dockerfile(env, "reg:5000/uv:1", "simrun-0.1.0.whl")
+    text = dockerfile(env, "reg:5000/uv:1", "simrun-0.1.0.whl", bin_wheel=BIN)
     assert "hatchling==" in text and "editables==" in text
 
 
@@ -358,13 +366,20 @@ def test_dockerfile_installs_git_for_a_git_dependency(tmp_path: Path) -> None:
     # `pkpdsim @ git+https://...` of a branch of a model; the slim base has none
     store, model, libs = _make(tmp_path, [])
     env = _resolve(store, model, libs)
-    assert "git" not in dockerfile(env, "reg:5000/uv:1", "w.whl", ["libexpat1"])
+    assert "git" not in dockerfile(
+        env, "reg:5000/uv:1", "w.whl", ["libexpat1"], bin_wheel=BIN
+    )
     pinned = "pkpdsim @ git+https://github.com/matthiaskoenig/pkpdsim@9065f38\n"
     with_git = dataclasses.replace(env, requirements=env.requirements + pinned)
-    text = dockerfile(with_git, "reg:5000/uv:1", "w.whl", ["libexpat1"])
+    text = dockerfile(with_git, "reg:5000/uv:1", "w.whl", ["libexpat1"], bin_wheel=BIN)
     install = next(line for line in text.splitlines() if "apt-get" in line)
     assert "--no-install-recommends libexpat1 git " in install
-    assert dockerfile(with_git, "reg:5000/uv:1", "w.whl").count("apt-get install") == 1
+    assert (
+        dockerfile(with_git, "reg:5000/uv:1", "w.whl", bin_wheel=BIN).count(
+            "apt-get install"
+        )
+        == 1
+    )
 
 
 def test_dockerfile_compiles_bytecode_and_caches_the_downloads(tmp_path: Path) -> None:
@@ -372,7 +387,9 @@ def test_dockerfile_compiles_bytecode_and_caches_the_downloads(tmp_path: Path) -
     # pod (about 20 s for the scientific stack); the wheels uv downloads stay in a
     # cache of BuildKit, outside of the image, for the next build
     store, model, libs = _make(tmp_path, [])
-    text = dockerfile(_resolve(store, model, libs), "reg:5000/uv:1", "w.whl")
+    text = dockerfile(
+        _resolve(store, model, libs), "reg:5000/uv:1", "w.whl", bin_wheel=BIN
+    )
     installs = [line for line in text.splitlines() if "uv pip install" in line]
     assert len(installs) == 2
     for line in installs:

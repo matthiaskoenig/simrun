@@ -7,9 +7,9 @@
 //! `scripts/rust_parity.py`).
 //!
 //! The harness binaries are those of `SIMRUN_HARNESS_BIN`, else `cargo build -p
-//! simrun-exec --bins` builds them into the target directory of the workspace
+//! simrun-bin --bins` builds them into the target directory of the workspace
 //! (`CARGO_BIN_EXE_*` names only the binaries of the own package). The example
-//! module is built for `wasm32-wasip1` as `crates/simrun-exec/tests/harness.rs`
+//! module is built for `wasm32-wasip1` as `crates/simrun-bin/tests/harness.rs`
 //! builds it. A test with the python harness runs with the python of the
 //! environment of the repository (`.venv/bin/python`, `uv sync`) and says so
 //! when it is missing.
@@ -58,7 +58,7 @@ fn harness_bin() -> PathBuf {
         let mut command = Command::new(cargo());
         command
             .current_dir(root())
-            .args(["build", "-q", "-p", "simrun-exec", "--bins"])
+            .args(["build", "-q", "-p", "simrun-bin", "--bins"])
             .env("CARGO_TARGET_DIR", target_dir());
         if release {
             command.arg("--release");

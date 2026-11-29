@@ -21,7 +21,7 @@ import pytest
 import yaml
 
 import simrun
-from simrun import local
+from simrun import local, worker
 from simrun.config import ClusterConfig
 from simrun.local import (
     LOCAL_DIR,
@@ -508,3 +508,39 @@ def test_a_new_service_kills_the_processes_a_dead_one_left(root):
     _wait_until(lambda: not _alive(task))
     store = root / LOCAL_DIR / "store"
     assert list(store.glob("runs/*/tasks/*/logs/*.pid")) == []
+
+
+def test_the_local_service_is_the_rust_one_when_its_binary_is_installed(
+    tmp_path, monkeypatch
+):
+    installed = tmp_path / "bin"
+    installed.mkdir()
+    binary = installed / local.RUST_SERVICE
+    binary.write_text("#!/bin/sh\n")
+    binary.chmod(0o755)
+    monkeypatch.delenv(local.LOCAL_SERVICE_ENV, raising=False)
+    monkeypatch.delenv(worker.HARNESS_BIN_ENV, raising=False)
+    monkeypatch.setattr(worker, "installed_bin", lambda: installed)
+    assert local.rust_service() == binary
+    # the fallback
+    monkeypatch.setenv(local.LOCAL_SERVICE_ENV, "python")
+    assert local.rust_service() is None
+    monkeypatch.setenv(local.LOCAL_SERVICE_ENV, "go")
+    with pytest.raises(RuntimeError, match="neither python nor rust"):
+        local.rust_service()
+
+
+def test_the_local_service_is_the_python_one_without_the_binary(tmp_path, monkeypatch):
+    monkeypatch.delenv(local.LOCAL_SERVICE_ENV, raising=False)
+    monkeypatch.delenv(worker.HARNESS_BIN_ENV, raising=False)
+    monkeypatch.setattr(worker, "installed_bin", lambda: None)
+    assert local.rust_service() is None
+    # asked for, the Rust service without its binary is refused
+    for name, value in [
+        (local.LOCAL_SERVICE_ENV, "rust"),
+        (worker.HARNESS_BIN_ENV, str(tmp_path / "nowhere")),
+    ]:
+        with monkeypatch.context() as m:
+            m.setenv(name, value)
+            with pytest.raises(RuntimeError, match="has no simrun-local"):
+                local.rust_service()

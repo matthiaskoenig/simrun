@@ -54,7 +54,18 @@ jobs:
         python-version: "3.14"
         sync: --extra dev
     - name: Set up the build of the WebAssembly module of the web app
+      # the toolchain of rust-toolchain.toml; the cache of the job is the one below
       uses: ./.github/actions/wasm
+      with:
+        cache: "false"
+    - name: Cache the builds of the module and of the wheel simrun-bin
+      # the images of the runs and of the service carry the Rust binaries, a wheel
+      # which the session builds with maturin and zig (`build_bin_wheel` of
+      # tests/cluster/k3d_cluster.py), saved from develop only
+      uses: Swatinem/rust-cache@v2
+      with:
+        shared-key: cluster
+        save-if: ${{ github.ref == 'refs/heads/develop' }}
     - name: Set up node
       # the image of the service has the web app, built in frontend/
       # (`build_service_image` of tests/cluster/k3d_cluster.py)

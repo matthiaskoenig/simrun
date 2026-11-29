@@ -60,7 +60,7 @@ def cluster() -> Iterator[Cluster]:
         # inside: a creation which fails half way leaves nothing behind
         create_cluster()
         apply_manifests()
-        image, wheel = build_image()
+        image, wheel, bin_wheel = build_image()
         mirror_uv_image()
         api = kube_config.new_client_from_config(config_file=str(KUBECONFIG))
         config = ClusterConfig(
@@ -68,7 +68,7 @@ def cluster() -> Iterator[Cluster]:
             registry_url=f"http://{REGISTRY_HOST}",
             ttl_after_finished_s=600,
         )
-        yield Cluster(api, image, wheel, config)
+        yield Cluster(api, image, wheel, bin_wheel, config)
     finally:
         if os.environ.get("SIMRUN_K3D_KEEP") != "1":
             delete_cluster()
@@ -97,6 +97,7 @@ def service_factory(
             "poll_s": 1.0,
             "default_image": cluster.image,
             "simrun_wheel": cluster.wheel,
+            "simrun_bin_wheel": cluster.bin_wheel,
         }
         settings = ServiceSettings(**{**values, **kw})
         backend = ArgoBackend(cluster.config, cluster.api)

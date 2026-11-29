@@ -87,6 +87,7 @@ class Submitter:
         python: str,
         simrun_wheel: Path | None,
         build_constraints: Path | None = None,
+        simrun_bin_wheel: Path | None = None,
     ) -> None:
         """Create the submitter.
 
@@ -100,6 +101,8 @@ class Submitter:
             simrun_wheel: The simrun wheel the images install.
             build_constraints: The pinned versions of the build backends, the ones
                 of simrun by default.
+            simrun_bin_wheel: The wheel `simrun-bin` of the same simrun, the Rust
+                binaries of the harness, which the images install with it.
         """
         self.store = store
         self.backend = backend
@@ -108,6 +111,7 @@ class Submitter:
         self.cluster = cluster
         self.python = python
         self.simrun_wheel = simrun_wheel
+        self.simrun_bin_wheel = simrun_bin_wheel
         self.build_constraints = build_constraints or BUILD_CONSTRAINTS
         self._reserve_lock = threading.Lock()
         self._builds_lock = threading.Lock()
@@ -129,7 +133,7 @@ class Submitter:
 
         Raises:
             SubmissionError: The environment cannot be resolved, the service has no
-                simrun wheel to build with, or the build fails.
+                simrun wheel or no simrun-bin wheel to build with, or the build fails.
         """
         if not self.backend.runs_images or not has_model_project(
             self.store.root, record.sources
@@ -149,11 +153,17 @@ class Submitter:
             raise SubmissionError(
                 f"the environment cannot be resolved: {error}"
             ) from error
-        wheel = self.simrun_wheel
+        wheel, bin_wheel = self.simrun_wheel, self.simrun_bin_wheel
         if wheel is None:
             raise SubmissionError("the service has no simrun_wheel to build with")
+        if bin_wheel is None:
+            raise SubmissionError("the service has no simrun_bin_wheel to build with")
         text = dockerfile(
-            env, self.cluster.base_image_ref(), wheel.name, self.cluster.system_packages
+            env,
+            self.cluster.base_image_ref(),
+            wheel.name,
+            self.cluster.system_packages,
+            bin_wheel=bin_wheel.name,
         )
         ref = image_ref(env, self.cluster.registry, text)
         with self._building(ref):
@@ -164,28 +174,29 @@ class Submitter:
                     f"the registry cannot tell whether it has {ref}: {error}"
                 ) from error
             if missing:
-                self._build(text, wheel, ref)
+                self._build(text, [wheel, bin_wheel], ref)
         return ref, env.lock
 
     def _harness(self) -> str:
-        """The simrun of the images: its version and the hash of the wheel they install.
+        """The simrun of the images: its version and the hash of the wheels they install.
 
         Part of the identity of an image (`resolve_environment`), so a wheel built
         anew without a new version, e.g. of a working tree in the local test system,
-        gives new images instead of the ones with the harness of the old wheel.
+        gives new images instead of the ones with the harness of the old wheels.
         """
-        wheel = self.simrun_wheel
-        if wheel is None or not wheel.is_file():
+        wheels = [w for w in (self.simrun_wheel, self.simrun_bin_wheel) if w]
+        if not wheels or not all(w.is_file() for w in wheels):
             return simrun.__version__
-        digest = hashlib.sha256(wheel.read_bytes()).hexdigest()
+        digest = hashlib.sha256(b"".join(w.read_bytes() for w in wheels)).hexdigest()
         return f"{simrun.__version__}+{digest[:16]}"
 
-    def _build(self, text: str, wheel: Path, ref: str) -> None:
-        """Build the image `ref` of the Dockerfile `text` with the simrun `wheel`."""
+    def _build(self, text: str, wheels: list[Path], ref: str) -> None:
+        """Build the image `ref` of the Dockerfile `text` with the simrun `wheels`."""
         with tempfile.TemporaryDirectory(prefix="simrun-build-") as tmp:
             context = Path(tmp)
             (context / "Dockerfile").write_text(text)
-            shutil.copy2(wheel, context / wheel.name)
+            for wheel in wheels:
+                shutil.copy2(wheel, context / wheel.name)
             logger.info("building the image %s", ref)
             try:
                 self.backend.build_image(context, ref)

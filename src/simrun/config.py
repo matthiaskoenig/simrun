@@ -1,6 +1,6 @@
 """The configuration of the cluster the runs are submitted to."""
 
-from typing import Annotated
+from typing import Annotated, Literal
 
 from pydantic import BaseModel, Field, StringConstraints
 
@@ -48,6 +48,9 @@ class ClusterConfig(BaseModel):
         pod_start_s: About the seconds from the creation of a pod to its first unit;
             a split task gets a further pod only while every pod has at least this
             much work (`simrun.planner.plan_task`).
+        harness: The harness of the pods: `rust`, the binaries of the wheel
+            `simrun-bin` which the images install with simrun, or `python`, the
+            fallback (`SIMRUN_HARNESS=python` in the environment of every pod).
     """
 
     namespace: str = "simrun"
@@ -65,6 +68,7 @@ class ClusterConfig(BaseModel):
     grace_s: int = 60
     ttl_after_finished_s: int = 86400
     pod_start_s: float = Field(POD_START_S, gt=0)
+    harness: Literal["rust", "python"] = "rust"
 
     def base_image_ref(self) -> str:
         """The base image of the environments as the builds name it.

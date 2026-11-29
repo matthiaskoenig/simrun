@@ -199,6 +199,20 @@ def test_retry_strategy() -> None:
     assert "'5Gi' : '3Gi'" in report["containers"][0]["resources"]["limits"]["memory"]
 
 
+def test_the_harness_of_the_pods() -> None:
+    """The Rust harness of the images by default, the python one on request."""
+    manifest = _manifest()
+    for template in manifest["spec"]["templates"]:
+        if "container" in template:
+            assert "SIMRUN_HARNESS" not in _env(template), template["name"]
+    python = CONFIG.model_copy(update={"harness": "python"})
+    manifest = to_argo(_record(), PLANS, TYPES, python)
+    containers = [t for t in manifest["spec"]["templates"] if "container" in t]
+    assert containers
+    for template in containers:
+        assert _env(template)["SIMRUN_HARNESS"] == "python", template["name"]
+
+
 def test_environment() -> None:
     manifest = _manifest()
     worker = _env(_template(manifest, "squares-w0"))

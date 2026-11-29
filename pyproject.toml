@@ -59,6 +59,9 @@ dependencies = [
 	"typer>=0.27",
 	# the pyproject.toml of the temporary project of an environment
 	"tomlkit>=0.15.2",
+	# the Rust binaries of the same release (crates/simrun-bin): the harness of the
+	# pods, `simrun-worker`, `simrun-merge` and `simrun-exec`, and the local service
+	"simrun-bin==0.3.2",
 ]
 
 [project.optional-dependencies]
@@ -87,9 +90,8 @@ dev = [
 [project.scripts]
 simrun = "simrun.cli:app"
 simrun-mcp = "simrun.mcp:main"
-simrun-worker = "simrun.worker:main"
-simrun-merge = "simrun.worker:merge_main"
-simrun-exec = "simrun.worker:exec_main"
+# `simrun-worker`, `simrun-merge` and `simrun-exec` are the Rust binaries of the
+# dependency simrun-bin; `SIMRUN_HARNESS=python` makes them run `simrun.worker`
 
 [project.entry-points."simrun.task_types"]
 command = "simrun.plugins_builtin:COMMAND"
@@ -151,3 +153,9 @@ error-on-warning = true
 # the version is read from `__init__.py`: a bump of it refreshes the metadata
 # of the editable install, which `importlib.metadata` reads
 cache-keys = [{ file = "pyproject.toml" }, { file = "src/simrun/__init__.py" }]
+
+[tool.uv.sources]
+# the binaries of this checkout, built by maturin when the environment is synced
+# (`--no-install-package simrun-bin` leaves them out, as the jobs of the python
+# tests do); a published simrun depends on the simrun-bin of PyPI
+simrun-bin = { path = "crates/simrun-bin" }

@@ -1,14 +1,17 @@
 # syntax=docker/dockerfile:1
 # The image of the service (`deploy/cluster/simrun.yaml`): uv, which resolves the
-# environments of the runs, simrun with the dependencies of its lock, its wheel at
-# the path of `simrun_wheel` of the settings (the images of the environments install
-# it), the plugins whose task types the service validates and splits, and the built
-# web app at the path of `web` of the settings, which the service serves at /ui/.
+# environments of the runs, simrun with the dependencies of its lock, its wheel and
+# the wheel of its Rust binaries at the paths of `simrun_wheel` and `simrun_bin_wheel`
+# of the settings (the images of the environments install them), the plugins whose
+# task types the service validates and splits, and the built web app at the path of
+# `web` of the settings, which the service serves at /ui/.
 #
 # The build context, see "The service image" in docs/deployment.md:
-#   requirements.txt  `uv export --frozen --no-dev --no-emit-project` of simrun
+#   requirements.txt  `uv export --frozen --no-dev --no-emit-project
+#                     --no-emit-package simrun-bin` of simrun
 #   constraints.txt   the same without hashes, the constraints of the plugins
 #   simrun-<version>-py3-none-any.whl
+#   simrun_bin-<version>-py3-none-manylinux_2_28_x86_64.whl
 #   plugins/          the wheels of the plugins (may be empty)
 #   web/              the web app, `npm ci && npm run build` in frontend/ (its dist/)
 ARG BASE=registry.cluster.internal:5000/astral-sh/uv:0.13.7-python3.14-trixie-slim@sha256:e80c05a310400cfc90af00b5b7271ef9ad24816e3265e1162af8a678e1aad099
@@ -25,8 +28,9 @@ COPY requirements.txt /tmp/requirements.txt
 RUN uv pip install --no-cache --no-deps --require-hashes -r /tmp/requirements.txt \
     && rm /tmp/requirements.txt
 ARG WHEEL=simrun-0.3.2-py3-none-any.whl
-COPY ${WHEEL} /opt/simrun/${WHEEL}
-RUN uv pip install --no-cache --no-deps /opt/simrun/${WHEEL}
+ARG BIN_WHEEL=simrun_bin-0.3.2-py3-none-manylinux_2_28_x86_64.whl
+COPY ${WHEEL} ${BIN_WHEEL} /opt/simrun/
+RUN uv pip install --no-cache --no-deps /opt/simrun/${WHEEL} /opt/simrun/${BIN_WHEEL}
 # the plugins with their dependencies, at the versions of the lock of simrun
 COPY constraints.txt /tmp/constraints.txt
 COPY plugins/ /tmp/plugins/

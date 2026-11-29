@@ -83,6 +83,7 @@ data:
     tokens: /etc/simrun/tokens/tokens.yaml
     owner: mk
     simrun_wheel: /opt/simrun/simrun-0.3.2-py3-none-any.whl
+    simrun_bin_wheel: /opt/simrun/simrun_bin-0.3.2-py3-none-manylinux_2_28_x86_64.whl
     backend: simrun.service.argo_backend:backend
     web: /opt/simrun/web
     cluster:

@@ -68,6 +68,32 @@ def test_demo_run_end_to_end(service: Service) -> None:
     ).text
     assert "==> squares-w0(0) (" in logs
     assert "-merge(0)" not in logs
+    # the pods ran the Rust harness of the image (simrun-bin), native units
+    assert "INFO simrun.harness: worker squares-w0:" in logs, logs
+    assert "instances (native)" in logs, logs
+    assert "simrun.worker:" not in logs, logs
+
+
+def test_the_python_harness_on_request(service_factory, cluster) -> None:
+    """`harness: python` of the cluster configuration: the pods run simrun.worker."""
+    python = cluster.config.model_copy(update={"harness": "python"})
+    with service_factory(cluster=python) as service:
+        run = service.submit("t-mk", service.workflow(n=40, sleep_s=0.05))
+        record = service.wait(run["id"])
+        assert record["state"] == "succeeded", record["message"]
+        assert service.total(run["id"]) == squares(40)
+        wait_for(
+            lambda: not service.record(run["id"])["pending_logs"],
+            120,
+            "the logs of the run were not kept",
+        )
+        logs = service.http.get(
+            f"/runs/{run['id']}/logs/squares", headers={"Authorization": "Bearer t-mk"}
+        ).text
+    # the Rust binary of the pod handed the task to the python harness
+    assert "the python harness" in logs, logs
+    assert "simrun.worker:" in logs, logs
+    assert "instances (native)" not in logs, logs
 
 
 def test_take_back_same_priority(service: Service) -> None:

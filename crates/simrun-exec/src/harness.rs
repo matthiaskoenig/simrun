@@ -272,6 +272,27 @@ fn prepare(env: &Env, ops: &[&str]) -> Result<Prepared, ConfigurationError> {
     })
 }
 
+/// The variable which chooses the harness of a pod: `rust` (the default, this
+/// one) or `python` (the python harness, `simrun.worker`, which replaces this
+/// process), the fallback of `docs/unit-abi.md`.
+pub const HARNESS: &str = "SIMRUN_HARNESS";
+
+/// The python harness when `SIMRUN_HARNESS=python` asks for it: the exit code
+/// of a failed start or of a value which is neither `rust` nor `python`, None
+/// when this harness runs the task.
+fn requested(entry: Entry, env: &Env, args: &[String]) -> Option<i32> {
+    match env.get(HARNESS) {
+        None | Some("rust") => None,
+        Some("python") => Some(bridged(entry, env, args)),
+        Some(other) => {
+            log::error(&format!(
+                "configuration error: {HARNESS}={other} is neither rust nor python"
+            ));
+            Some(EXIT_CONFIGURATION)
+        }
+    }
+}
+
 fn bridged(entry: Entry, env: &Env, args: &[String]) -> i32 {
     let error = bridge::exec(entry, env, args);
     log::error(&format!(
@@ -285,6 +306,9 @@ fn bridged(entry: Entry, env: &Env, args: &[String]) -> i32 {
 /// `SIMRUN_MERGE=1`.
 pub fn worker_main(mut env: Env, stop: &Arc<AtomicBool>) -> i32 {
     let started = harness_started(&mut env);
+    if let Some(code) = requested(Entry::Worker, &env, &[]) {
+        return code;
+    }
     let prepared = match prepare(&env, &["count_units", "unit", "merge"]) {
         Ok(p) => p,
         Err(error) => {
@@ -416,6 +440,9 @@ pub fn worker_main(mut env: Env, stop: &Arc<AtomicBool>) -> i32 {
 /// complete and write `out/.simrun-merged`.
 pub fn merge_main(mut env: Env, stop: &Arc<AtomicBool>) -> i32 {
     harness_started(&mut env);
+    if let Some(code) = requested(Entry::Merge, &env, &[]) {
+        return code;
+    }
     let prepared = match prepare(&env, &["count_units", "merge"]) {
         Ok(p) => p,
         Err(error) => {
@@ -486,6 +513,9 @@ pub fn merge_main(mut env: Env, stop: &Arc<AtomicBool>) -> i32 {
 /// pass a SIGTERM on to it (killed after the grace) and write a report.
 pub fn exec_main(mut env: Env, argv: &[String], stop: &Arc<AtomicBool>) -> i32 {
     let started = harness_started(&mut env);
+    if let Some(code) = requested(Entry::Exec, &env, argv) {
+        return code;
+    }
     let argv: Vec<String> = if argv.first().is_some_and(|a| a == "--") {
         argv[1..].to_vec()
     } else {

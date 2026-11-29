@@ -29,8 +29,14 @@ K3D = BIN / "k3d"
 KUBECTL = BIN / "kubectl"
 KUBECONFIG = TOOLS / "kubeconfig"
 STORE = TOOLS / "k3d" / "store"
-# the simrun wheel of the image of the runs, which the service builds images with
+# the simrun wheel and the wheel of its Rust binaries (simrun-bin) of the image of
+# the runs, which the service builds images with
 WHEELS = TOOLS / "k3d" / "wheels"
+# the build of the wheel simrun-bin as the release builds it (the job `wheels` of
+# .github/workflows/ci-cd.yml): maturin with zig against glibc 2.28, which the
+# python images of Debian have; `SIMRUN_BIN_WHEEL` names a wheel built before
+MATURIN = "maturin[zig]==1.16.0"
+BIN_WHEEL_ENV = "SIMRUN_BIN_WHEEL"
 K3D_VERSION = "v5.9.0"
 KUBECTL_VERSION = "v1.37.2"
 CLUSTER = "simrun-test"
@@ -205,25 +211,63 @@ def apply_manifests() -> None:
         )
 
 
-def build_image() -> tuple[str, Path]:
+def build_bin_wheel(out: Path) -> Path:
+    """The wheel simrun-bin of the working tree in `out`: `SIMRUN_BIN_WHEEL`, else built.
+
+    Built with maturin and zig against glibc 2.28 as the release builds it, for the
+    platform of this machine, whose docker runs the nodes.
+    """
+    given = os.environ.get(BIN_WHEEL_ENV)
+    if given:
+        wheel = out / Path(given).name
+        shutil.copy2(given, wheel)
+        return wheel
+    _run(
+        "uvx",
+        "--from",
+        MATURIN,
+        "maturin",
+        "build",
+        "--release",
+        "--locked",
+        "--zig",
+        "--compatibility",
+        "manylinux_2_28",
+        "--manifest-path",
+        REPO / "crates" / "simrun-bin" / "Cargo.toml",
+        "--out",
+        out,
+    )
+    (wheel,) = out.glob("simrun_bin-*.whl")
+    return wheel
+
+
+def build_image() -> tuple[str, Path, Path]:
     """Build the image of the runs from the working tree and push it.
 
     Returns:
-        The image as the nodes name it, and the simrun wheel it installs, kept in
-        `WHEELS` for the builds of the images of environments.
+        The image as the nodes name it, the simrun wheel it installs and the wheel
+        of its Rust binaries, kept in `WHEELS` for the builds of the images of
+        environments.
     """
     with tempfile.TemporaryDirectory(prefix="simrun-image-") as tmp:
         context = Path(tmp)
         _run("uv", "build", "--wheel", "--out-dir", context, REPO)
         (wheel,) = context.glob("simrun-*.whl")
+        bin_wheel = build_bin_wheel(context)
         shutil.rmtree(WHEELS, ignore_errors=True)
         WHEELS.mkdir(parents=True)
         kept = WHEELS / wheel.name
         shutil.copy2(wheel, kept)
+        kept_bin = WHEELS / bin_wheel.name
+        shutil.copy2(bin_wheel, kept_bin)
         dockerfile = Path(__file__).with_name("Dockerfile")
         shutil.copy2(dockerfile, context / "Dockerfile")
         digest = hashlib.sha256(
-            wheel.read_bytes() + dockerfile.read_bytes() + str(os.getuid()).encode()
+            wheel.read_bytes()
+            + bin_wheel.read_bytes()
+            + dockerfile.read_bytes()
+            + str(os.getuid()).encode()
         ).hexdigest()[:12]
         tag = f"simrun-test:{digest}"
         _run(
@@ -233,6 +277,8 @@ def build_image() -> tuple[str, Path]:
             "--build-arg",
             f"WHEEL={wheel.name}",
             "--build-arg",
+            f"BIN_WHEEL={bin_wheel.name}",
+            "--build-arg",
             f"UID={os.getuid()}",
             "--build-arg",
             f"GID={os.getgid()}",
@@ -241,16 +287,17 @@ def build_image() -> tuple[str, Path]:
             context,
         )
     _run("docker", "push", "--quiet", f"{REGISTRY_HOST}/{tag}")
-    return f"{REGISTRY}/{tag}", kept
+    return f"{REGISTRY}/{tag}", kept, kept_bin
 
 
-def build_service_image(wheel: Path, plugins: list[Path]) -> str:
+def build_service_image(wheel: Path, bin_wheel: Path, plugins: list[Path]) -> str:
     """Build the image of the service from `deploy/service/Dockerfile` with docker.
 
     The context as docs/deployment.md describes it: the requirements of the lock of
-    simrun (with hashes, and without as the constraints of the plugins), its wheel,
-    the wheels of the plugins and the web app, built in `frontend/` with the versions
-    of its lock; the base is the mirror of the base image of the environments.
+    simrun (with hashes, and without as the constraints of the plugins), its wheel and
+    the wheel of its binaries, the wheels of the plugins and the web app, built in
+    `frontend/` with the versions of its lock; the base is the mirror of the base
+    image of the environments.
 
     Returns:
         The image, as the host names it.
@@ -263,6 +310,8 @@ def build_service_image(wheel: Path, plugins: list[Path]) -> str:
             "--frozen",
             "--no-dev",
             "--no-emit-project",
+            "--no-emit-package",
+            "simrun-bin",
             "--no-header",
             "--no-annotate",
             "--project",
@@ -271,6 +320,7 @@ def build_service_image(wheel: Path, plugins: list[Path]) -> str:
         (context / "requirements.txt").write_text(_run(*export))
         (context / "constraints.txt").write_text(_run(*export, "--no-hashes"))
         shutil.copy2(wheel, context / wheel.name)
+        shutil.copy2(bin_wheel, context / bin_wheel.name)
         (context / "plugins").mkdir()
         for plugin in plugins:
             shutil.copy2(plugin, context / "plugins" / plugin.name)
@@ -289,6 +339,8 @@ def build_service_image(wheel: Path, plugins: list[Path]) -> str:
             f"BASE={REGISTRY_HOST}/{DEFAULT_BASE_IMAGE}",
             "--build-arg",
             f"WHEEL={wheel.name}",
+            "--build-arg",
+            f"BIN_WHEEL={bin_wheel.name}",
             "-t",
             tag,
             context,
@@ -370,12 +422,14 @@ class Cluster:
         api: A client of its API.
         image: The image of the runs, as the nodes name it.
         wheel: The simrun wheel of the image, which the service builds images with.
+        bin_wheel: The wheel of its Rust binaries (simrun-bin), likewise.
         config: The cluster configuration of the service.
     """
 
     api: client.ApiClient
     image: str
     wheel: Path
+    bin_wheel: Path
     config: ClusterConfig
 
     @property
