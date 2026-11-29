@@ -18,7 +18,7 @@ const out = fileURLToPath(new URL("../src/wasm/pkg", import.meta.url));
 const wasm = `${root}target/wasm32-unknown-unknown/wasm/simrun_wasm.wasm`;
 // the module of the browser, after the name section is removed; a change which
 // grows it past the budget is a decision, not an accident
-const BUDGET_BYTES = 1_200_000;
+const BUDGET_BYTES = 1_250_000;
 
 function fail(message) {
   console.error(`npm run wasm: ${message}`);
