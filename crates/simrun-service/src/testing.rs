@@ -26,7 +26,8 @@ use std::time::Instant;
 use indexmap::IndexMap;
 use serde_json::Value as Json;
 use simrun_core::backend::{
-    Backend, BackendError, BackendStatus, Callback, FINAL_PHASES, FailedAttempt, Placement, PodLog,
+    Backend, BackendError, BackendKind, BackendStatus, Callback, FINAL_PHASES, FailedAttempt,
+    Placement, PodLog,
 };
 use simrun_core::config::ClusterConfig;
 use simrun_core::manifest::{Manifest, Registry};
@@ -189,6 +190,7 @@ struct State {
     merges: bool,
     runs_images: bool,
     extra_workers: bool,
+    kind: Option<BackendKind>,
     finish_after: Option<f64>,
     hooks: Hooks,
 }
@@ -245,6 +247,11 @@ impl FakeBackend {
     /// Whether the backend runs images (`runs_images`).
     pub fn set_runs_images(&self, runs_images: bool) {
         self.state().runs_images = runs_images;
+    }
+
+    /// Where the backend runs the runs (`kind`), a cluster by default.
+    pub fn set_kind(&self, kind: BackendKind) {
+        self.state().kind = Some(kind);
     }
 
     /// Whether a split task may run as several pods (`extra_workers`).
@@ -410,6 +417,14 @@ impl FakeBackend {
 }
 
 impl Backend for FakeBackend {
+    fn name(&self) -> &'static str {
+        "fake"
+    }
+
+    fn kind(&self) -> BackendKind {
+        self.state().kind.unwrap_or(BackendKind::Cluster)
+    }
+
     fn runs_images(&self) -> bool {
         self.state().runs_images
     }

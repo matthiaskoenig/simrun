@@ -1,7 +1,10 @@
 """A backend in memory for tests of the service, advanced by the test."""
 
 import dataclasses
+import io
+import json
 import os
+import tarfile
 import threading
 import time
 from collections.abc import Callable, Iterable
@@ -14,6 +17,7 @@ from simrun.planner import Node, TaskPlan
 from simrun.plugins import TaskType
 from simrun.service.backend import (
     FINAL_PHASES,
+    BackendKind,
     BackendStatus,
     FailedAttempt,
     Placement,
@@ -111,6 +115,9 @@ class FakeBackend:
         self.store: Path | None = None
         self.merges = True
 
+    name = "fake"
+    # a cluster by default; a test sets `kind = "local"` for a backend of one machine
+    kind: BackendKind = "cluster"
     runs_images = True
     extra_workers = True
 
@@ -312,3 +319,144 @@ class FakeBackend:
         """Whether the image was given or built."""
         with self._lock:
             return ref in self.images
+
+
+# the directories of a run of `demo.squares` in the browser which hold no file
+BROWSER_RUN_DIRS = ("tasks/squares/units/pending", "tasks/squares/units/claimed")
+
+
+def browser_run_files(run_id: str, n: int = 3) -> dict[str, bytes]:
+    """The files of a run of `demo.squares` as the browser writes it, by path.
+
+    The layout of the store (`simrun.store`): `run.json` and `tasks/squares/` with
+    the settings, the provenance, the outputs of the units and the summary of the
+    merge, the ledger with every unit done, the report of its one worker, the log
+    of the worker with its `logs/index.json` and the progress lines.
+
+    Args:
+        run_id: The id of the run.
+        n: The units of the task.
+
+    Returns:
+        The content of every file by its path in the archive of `POST /runs/import`.
+    """
+    worker = "squares-w0"
+    shape = {
+        "cores": 1,
+        "memory_gb": 1,
+        "processes": 1,
+        "per_worker_gb": 0.5,
+        "retry_memory_gb": 1,
+        "retry_per_worker_gb": 0.5,
+        "scratch_gb": 0,
+        "gpus": 0,
+    }
+    plan = {
+        "task_id": "squares",
+        "pods": 1,
+        "shape": shape,
+        "base_priority": "simrun-standard",
+        "extra_priority": "simrun-standard",
+        "units": n,
+        "coordinator_merges": True,
+    }
+    record = {
+        "id": run_id,
+        "submitted_by": "browser",
+        "owner": "browser",
+        "agent": None,
+        "priority": "standard",
+        "group": "browser",
+        "workflow": {
+            "name": "sq",
+            "tasks": [{"id": "squares", "type": "demo.squares", "settings": {"n": n}}],
+        },
+        "sources": [],
+        "image": None,
+        "reserve": None,
+        "state": "succeeded",
+        "tasks": {"squares": "done"},
+        "plans": {"squares": plan},
+        "backend_name": "browser-1",
+        "created": "2026-11-29T10:00:00Z",
+        "finished": "2026-11-29T10:00:02Z",
+        "message": None,
+        "pending_logs": True,
+    }
+    task = "tasks/squares"
+    report = {
+        "worker": worker,
+        "node": "browser",
+        "processes": 1,
+        "units_done": list(range(n)),
+        "seconds": 0.5,
+        "unit_seconds": 0.25,
+    }
+    lines = [
+        {
+            "time": f"2026-11-29T10:00:01.{i:06d}+00:00",
+            "worker": worker,
+            "event": "unit_done",
+            "unit": i,
+        }
+        for i in range(n)
+    ]
+    files: dict[str, bytes] = {
+        "run.json": json.dumps(record, indent=2).encode(),
+        f"{task}/settings.json": json.dumps({"n": n}, indent=2).encode(),
+        f"{task}/provenance.json": b"[]",
+    }
+    for i in range(n):
+        files[f"{task}/out/squares/{i}.json"] = json.dumps(
+            {"i": i, "square": i * i}
+        ).encode()
+    files[f"{task}/out/summary.json"] = json.dumps(
+        {"sum": sum(i * i for i in range(n)), "n": n}
+    ).encode()
+    files[f"{task}/units/size"] = str(n).encode()
+    for i in range(n):
+        files[f"{task}/units/done/{i}"] = b""
+    files[f"{task}/workers/{worker}-0.json"] = json.dumps(report, indent=2).encode()
+    log = f"{worker}-0.log"
+    index = [{"node": worker, "pod": f"browser-{worker}-0", "file": log}]
+    files[f"{task}/logs/index.json"] = json.dumps(index, indent=2).encode()
+    files[f"{task}/logs/{log}"] = b"unit 0 done\nunit 1 done\nunit 2 done\n"
+    files[f"{task}/progress.jsonl"] = "".join(
+        f"{json.dumps(line)}\n" for line in lines
+    ).encode()
+    return files
+
+
+def run_archive(
+    files: dict[str, bytes],
+    dirs: Iterable[str] = BROWSER_RUN_DIRS,
+    links: dict[str, str] | None = None,
+) -> bytes:
+    """An uncompressed tar of files and directories, as `POST /runs/import` takes it.
+
+    Args:
+        files: The content of every file by its path.
+        dirs: Directories, written before the files.
+        links: Symbolic links by their path, to their target (refused by the route).
+
+    Returns:
+        The archive.
+    """
+    buffer = io.BytesIO()
+    with tarfile.open(fileobj=buffer, mode="w", format=tarfile.USTAR_FORMAT) as tar:
+        for name in dirs:
+            info = tarfile.TarInfo(name)
+            info.type = tarfile.DIRTYPE
+            info.mode = 0o755
+            tar.addfile(info)
+        for name, content in files.items():
+            info = tarfile.TarInfo(name)
+            info.size = len(content)
+            info.mode = 0o644
+            tar.addfile(info, io.BytesIO(content))
+        for name, target in (links or {}).items():
+            info = tarfile.TarInfo(name)
+            info.type = tarfile.SYMTYPE
+            info.linkname = target
+            tar.addfile(info)
+    return buffer.getvalue()

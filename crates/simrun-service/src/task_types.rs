@@ -301,6 +301,28 @@ impl TaskTypes {
         self.entries.values().map(|e| &e.source).collect()
     }
 
+    /// The file of the WebAssembly module `file` of a `wasm` implementation of a
+    /// type, which a browser fetches (`GET /task-types/{name}/modules/{file}`).
+    ///
+    /// Only a module the manifest names exactly as `file`, a relative path (no
+    /// URL, no `..`, not absolute), in the directory of a manifest file which was
+    /// read from a directory of manifests; None for anything else.
+    pub fn module(&self, name: &str, file: &str) -> Option<PathBuf> {
+        let dir = self.entries.get(name)?.dir.as_ref()?;
+        let relative = !file.is_empty()
+            && !file.contains("://")
+            && !file.contains('\\')
+            && file
+                .split('/')
+                .all(|part| !part.is_empty() && part != "." && part != "..");
+        let named = self
+            .get(name)?
+            .implementations
+            .iter()
+            .any(|i| matches!(i, Implementation::Wasm { module, .. } if module == file));
+        (relative && named).then(|| dir.join(file))
+    }
+
     /// The views of the types for the Editor, sorted by name.
     pub fn views(&self) -> Vec<Json> {
         self.registry.iter().map(Manifest::view).collect()

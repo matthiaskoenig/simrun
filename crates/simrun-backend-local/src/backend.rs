@@ -20,7 +20,7 @@ use indexmap::IndexMap;
 use nix::sys::signal::Signal;
 use serde_json::{Value as Json, json};
 use simrun_core::backend::{
-    Backend, BackendError, BackendStatus, Callback, FailedAttempt, Placement, PodLog,
+    Backend, BackendError, BackendKind, BackendStatus, Callback, FailedAttempt, Placement, PodLog,
     RETRYING_PHASE,
 };
 use simrun_core::config::ClusterConfig;
@@ -1513,6 +1513,14 @@ fn spawn(
 }
 
 impl Backend for LocalBackend {
+    fn name(&self) -> &'static str {
+        "local"
+    }
+
+    fn kind(&self) -> BackendKind {
+        BackendKind::Local
+    }
+
     fn runs_images(&self) -> bool {
         false
     }

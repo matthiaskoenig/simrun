@@ -32,7 +32,12 @@ from typing import Annotated, Any, Literal
 
 import yaml
 from fastapi import Body, Depends, FastAPI, HTTPException, Query, Request
-from fastapi.responses import FileResponse, PlainTextResponse, StreamingResponse
+from fastapi.responses import (
+    FileResponse,
+    PlainTextResponse,
+    Response,
+    StreamingResponse,
+)
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from fastapi.staticfiles import StaticFiles
 from pydantic import (
@@ -59,7 +64,7 @@ from simrun.resources import (
     resource_key,
 )
 from simrun.service.auth import Identity, authenticate, load_tokens, priority_of
-from simrun.service.backend import Backend, Placement
+from simrun.service.backend import Backend, BackendKind, Placement
 from simrun.service.compare import CompareTable, compare_runs
 from simrun.service.controller import (
     FINAL_TASK_STATES,
@@ -81,6 +86,12 @@ from simrun.service.edits import (
 )
 from simrun.service.index import IndexedRunStore, RunIndex
 from simrun.service.logs import DEFAULT_TAIL_LINES, read_kept, render
+from simrun.service.run_import import (
+    ImportRefused,
+    extract,
+    open_archive,
+    read_archive,
+)
 from simrun.service.submission import Submitter, has_model_project
 from simrun.snapshot import (
     LATEST_LINK,
@@ -96,7 +107,7 @@ from simrun.snapshot import (
     missing,
     upload,
 )
-from simrun.store import RunRecord, RunState, RunSummary, TaskState
+from simrun.store import RECORD_FILE, RunRecord, RunState, RunSummary, TaskState
 from simrun.worker import (
     MERGED_MARKER,
     PROGRESS_FILE,
@@ -157,8 +168,36 @@ SNAPSHOT_UPLOAD_BODY: dict[str, Any] = {
         },
     }
 }
+# the body of `POST /runs/import`, which the route reads itself
+RUN_ARCHIVE_BODY: dict[str, Any] = {
+    "requestBody": {
+        "required": True,
+        "content": {
+            "application/x-tar": {
+                "schema": {
+                    "type": "string",
+                    "format": "binary",
+                    "description": "an uncompressed tar of the run: run.json and "
+                    "tasks/<task>/ with the layout of the store",
+                }
+            }
+        },
+    }
+}
+# the answer of `GET /task-types/{name}/modules/{file}`
+MODULE_RESPONSES: dict[int | str, dict[str, Any]] = {
+    200: {
+        "description": "the WebAssembly module",
+        "content": {
+            "application/wasm": {"schema": {"type": "string", "format": "binary"}}
+        },
+    }
+}
+TAR_MEDIA_TYPE = "application/x-tar"
 # an ended run is moved to `runs/<prefix><id>-<pid>` under the lock, then removed
 TRASH_PREFIX = ".trash-"
+# a run is imported in `runs/<prefix><random>/`, renamed into place when complete
+IMPORT_PREFIX = ".import-"
 PROGRESS_TAIL_BYTES = 8192
 # the largest chunk of a file in a streamed tar
 TAR_CHUNK = 1024 * 1024
@@ -551,6 +590,19 @@ class TaskTypeView(BaseModel):
             hint=HintView(**dataclasses.asdict(task_type.hint)),
             description=task_type.description,
         )
+
+
+class BackendView(BaseModel):
+    """A backend which runs the runs of the service.
+
+    Attributes:
+        name: Its name, e.g. `local` or `argo`.
+        kind: `local` for this machine, `cluster` for the servers of a cluster; the
+            web app offers it beside the browser.
+    """
+
+    name: str
+    kind: BackendKind
 
 
 class CleanupRequest(BaseModel):
@@ -1014,6 +1066,59 @@ class _Service:
         self._write(record)
         self.controller.start_submission(record.id, self.submitter.run)
         logger.info("run %s accepted from %s", record.id, identity.name)
+        return record
+
+    def import_run(self, archive: Path, work: Path, identity: Identity) -> RunRecord:
+        """Take a run computed elsewhere into the store (`POST /runs/import`).
+
+        The archive is checked (`simrun.service.run_import`), its members are written
+        into `work/run` with the record, whose identity is the caller's as a
+        submission would set it and which nothing follows (no workflow, nothing
+        pending); the directory is renamed to the one of the run under the lock of
+        the records and the run indexed after its record.
+
+        Args:
+            archive: The tar of the run.
+            work: A new directory below `runs/` of the store, removed by the caller.
+            identity: The caller.
+
+        Returns:
+            The record as written.
+
+        Raises:
+            HTTPException: 422 for an archive which is not a run which ended, 409
+                for a run the store has.
+        """
+        try:
+            with open_archive(archive) as tar:
+                found, members = read_archive(tar)
+                if self.store.run_dir(found.id).exists():
+                    raise HTTPException(409, f"run {found.id} exists")
+                target = work / "run"
+                extract(tar, members, target)
+        except ImportRefused as error:
+            raise HTTPException(422, str(error)) from error
+        record = found.model_copy(
+            update={
+                "submitted_by": identity.name,
+                "owner": identity.owner,
+                "agent": identity.name if identity.kind == "agent" else None,
+                "priority": priority_of(identity, self.settings.owner),
+                "backend_name": None,
+                "merge_pending": {},
+                "pending_release": None,
+                "pending_cancel": False,
+                "pending_logs": False,
+            }
+        )
+        (target / RECORD_FILE).write_text(record.model_dump_json(indent=2))
+        run_dir = self.store.run_dir(record.id)
+        with self.controller.lock:
+            if run_dir.exists():
+                raise HTTPException(409, f"run {record.id} exists")
+            os.rename(target, run_dir)
+            self.store.write(record)
+        logger.info("run %s imported from %s", record.id, identity.name)
         return record
 
     def _write(self, record: RunRecord) -> None:
@@ -1653,6 +1758,24 @@ def create_app(
     def task_type_manifests() -> list[dict[str, Any]]:
         return [manifest_of(service.types[name]) for name in sorted(service.types)]
 
+    @app.get(
+        "/task-types/{name}/modules/{file:path}",
+        response_class=Response,
+        responses=MODULE_RESPONSES,
+    )
+    def task_type_module(name: str, file: str) -> Response:
+        """The WebAssembly module of a `wasm` implementation of a task type.
+
+        The python task types have none, so every request is a 404; the Rust
+        service serves the modules its manifests name.
+        """
+        raise HTTPException(404, f"task type {name!r} has no module {file!r}")
+
+    @app.get("/backends")
+    def backends() -> list[BackendView]:
+        """The backends which run the runs of the service."""
+        return [BackendView(name=backend.name, kind=backend.kind)]
+
     @app.post("/workflows/yaml", response_class=PlainTextResponse)
     def workflow_to_yaml(workflow: Workflow) -> str:
         return workflow_yaml(workflow)
@@ -1932,6 +2055,33 @@ def create_app(
     @app.post("/runs", status_code=201)
     def submit(request: SubmitRequest, caller: Caller) -> RunSummary:
         return RunSummary.of(service.submit(request, caller))
+
+    @app.post("/runs/import", status_code=201, openapi_extra=RUN_ARCHIVE_BODY)
+    async def import_run(request: Request, caller: Caller) -> RunSummary:
+        """Take a run computed elsewhere, e.g. in the browser, into the store.
+
+        The body is an uncompressed tar (`application/x-tar`) of `run.json` and the
+        directories of the tasks, see `simrun.service.run_import`. The run gets the
+        identity of the caller, has no workflow and is not followed by the
+        controller. 413 for a body above `max_upload_bytes`, 422 for one which is
+        not the archive of a run which ended, 409 for a run the store has.
+        """
+        chunks = _bounded(request, settings.max_upload_bytes)
+        media_type = request.headers.get("content-type", "").split(";")[0]
+        if media_type.strip().lower() != TAR_MEDIA_TYPE:
+            raise HTTPException(422, f"the body is not {TAR_MEDIA_TYPE}")
+        runs = settings.store / "runs"
+        runs.mkdir(parents=True, exist_ok=True)
+        work = Path(tempfile.mkdtemp(prefix=IMPORT_PREFIX, dir=runs))
+        try:
+            archive = work / "archive.tar"
+            with archive.open("wb") as file:
+                async for chunk in chunks:
+                    file.write(chunk)
+            record = await asyncio.to_thread(service.import_run, archive, work, caller)
+        finally:
+            await asyncio.to_thread(shutil.rmtree, work, True)
+        return RunSummary.of(record)
 
     @app.get("/me")
     def me(caller: Caller) -> Identity:

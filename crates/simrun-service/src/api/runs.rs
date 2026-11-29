@@ -862,6 +862,41 @@ pub(super) async fn task_type_manifests(
     Ok(ok(&s.types.manifests()))
 }
 
+/// `GET /task-types/{name}/modules/{file}`: the WebAssembly module of a `wasm`
+/// implementation of a task type, the file its manifest names in the directory
+/// of the manifest.
+pub(super) async fn task_type_module(
+    State(s): Shared,
+    Path((name, file)): Path<(String, String)>,
+    headers: HeaderMap,
+) -> Result<Response, ApiError> {
+    s.caller(&headers)?;
+    let missing = ApiError::new(
+        404,
+        format!(
+            "task type {} has no module {}",
+            repr_str(&name),
+            repr_str(&file)
+        ),
+    );
+    let Some(path) = s.types.module(&name, &file) else {
+        return Err(missing);
+    };
+    let bytes = blocking(move || std::fs::read(&path).map_err(|_| missing)).await?;
+    let mut response = Response::new(Body::from(bytes));
+    response.headers_mut().insert(
+        header::CONTENT_TYPE,
+        HeaderValue::from_static("application/wasm"),
+    );
+    Ok(response)
+}
+
+/// `GET /backends`: the backends which run the runs of the service.
+pub(super) async fn backends(State(s): Shared, headers: HeaderMap) -> Result<Response, ApiError> {
+    s.caller(&headers)?;
+    Ok(ok(&[s.engine.backend().view()]))
+}
+
 pub(super) async fn workflow_yaml(
     State(s): Shared,
     headers: HeaderMap,
@@ -1160,6 +1195,16 @@ pub(super) async fn get_run(
 ) -> Result<Response, ApiError> {
     s.caller(&headers)?;
     blocking(move || Ok(ok(&s.read(&run_id)?))).await
+}
+
+/// `GET /runs/import`, the record of the run `import`, as `GET /runs/{run}`.
+pub(super) async fn get_import(state: Shared, headers: HeaderMap) -> Result<Response, ApiError> {
+    get_run(state, Path("import".to_owned()), headers).await
+}
+
+/// `DELETE /runs/import`, the removal of the run `import`, as `DELETE /runs/{run}`.
+pub(super) async fn delete_import(state: Shared, headers: HeaderMap) -> Result<Response, ApiError> {
+    delete(state, Path("import".to_owned()), headers).await
 }
 
 pub(super) async fn wait(

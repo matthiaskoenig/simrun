@@ -48,6 +48,7 @@ from simrun.service import local_env
 from simrun.service.app import CONFIG_ENV, load_settings
 from simrun.service.backend import (
     RETRYING_PHASE,
+    BackendKind,
     BackendStatus,
     FailedAttempt,
     Placement,
@@ -237,6 +238,8 @@ class LocalBackend:
         hostname: The name of the machine, its one node.
     """
 
+    name = "local"
+    kind: BackendKind = "local"
     runs_images = False
     # the machine is one node: a split task is its coordinator with all the cores
     extra_workers = False

@@ -1,7 +1,7 @@
 //! What the service needs of the backend which runs the workflows of its runs,
 //! `simrun.service.backend`: the status of a workflow, its failed attempts, the
-//! logs and placements of its pods, and the trait [`Backend`] of the local and
-//! the cluster backend.
+//! logs and placements of its pods, its name and kind ([`BackendView`]), and the
+//! trait [`Backend`] of the local and the cluster backend.
 //!
 //! The trait has no I/O of its own; an implementation (the local backend of
 //! `simrun-backend-local`) runs the processes or talks to a cluster.
@@ -104,11 +104,45 @@ pub enum BackendError {
     Failed(String),
 }
 
+/// Where a backend runs the runs, `BackendKind` of `simrun.service.backend`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum BackendKind {
+    /// On this machine.
+    Local,
+    /// On the servers of a cluster.
+    Cluster,
+}
+
+/// A backend which runs the runs of a service, `BackendView` of `GET /backends`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct BackendView {
+    /// Its name, e.g. `local` or `argo`.
+    pub name: String,
+    /// Where it runs the runs.
+    pub kind: BackendKind,
+}
+
 /// A callback of the backend after a change of the status of a run.
 pub type Callback = Box<dyn Fn() + Send + Sync>;
 
 /// What the service needs of a cluster, `simrun.service.backend.Backend`.
 pub trait Backend: Send + Sync {
+    /// The name of the backend, e.g. `local` or `argo` (`GET /backends`).
+    fn name(&self) -> &str;
+
+    /// Where the backend runs the runs: on this machine or on a cluster; the
+    /// web app offers it beside its own, the browser.
+    fn kind(&self) -> BackendKind;
+
+    /// The view of the backend of `GET /backends`.
+    fn view(&self) -> BackendView {
+        BackendView {
+            name: self.name().to_owned(),
+            kind: self.kind(),
+        }
+    }
+
     /// Whether the runs of the backend are containers: the service resolves the
     /// environment of a run and builds its image.
     fn runs_images(&self) -> bool;

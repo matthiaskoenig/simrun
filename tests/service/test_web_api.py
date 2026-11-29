@@ -9,6 +9,7 @@ from simrun.planner import Node
 from simrun.service.app import TaskProgress, openapi_document, run_progress
 from simrun.service.backend import Placement
 from simrun.store import TaskState
+from simrun.testing import browser_run_files, run_archive
 from simrun.worker import WorkerReport, write_report
 
 GB = 1024**3
@@ -408,3 +409,208 @@ def test_run_list_survives_a_ledger_which_vanishes(service):
     items = {i.id: i for i in web.run_items(None, None, None, None, 200)}
     assert items[run_id].state == "running"
     assert items[run_id].progress == 0.0  # a task without a ledger counts nothing
+
+
+# the browser backend: the backends, the modules of the task types, the import
+
+
+RUN = "20261129-100000-abc123"
+
+
+def _import(service, archive: bytes, token: str = "t-mk", **headers: str):
+    return service.client.post(
+        "/runs/import",
+        content=archive,
+        headers={
+            **service.auth(token),
+            "Content-Type": "application/x-tar",
+            **headers,
+        },
+    )
+
+
+def test_backends(service):
+    assert service.get("/backends").json() == [{"name": "fake", "kind": "cluster"}]
+    service.backend.kind = "local"
+    assert service.get("/backends").json() == [{"name": "fake", "kind": "local"}]
+    assert service.client.get("/backends").status_code == 401
+
+
+def test_the_backends_of_the_service():
+    from simrun.service.argo_backend import ArgoBackend
+    from simrun.service.local_backend import LocalBackend
+
+    assert (LocalBackend.name, LocalBackend.kind) == ("local", "local")
+    assert (ArgoBackend.name, ArgoBackend.kind) == ("argo", "cluster")
+
+
+def test_the_python_task_types_have_no_modules(service):
+    for path, detail in (
+        (
+            "/task-types/demo.squares/modules/m.wasm",
+            "'demo.squares' has no module 'm.wasm'",
+        ),
+        ("/task-types/nope/modules/dir/m.wasm", "'nope' has no module 'dir/m.wasm'"),
+    ):
+        response = service.get(path)
+        assert response.status_code == 404
+        assert response.json() == {"detail": f"task type {detail}"}
+    assert service.client.get("/task-types/x/modules/m.wasm").status_code == 401
+
+
+def test_a_run_of_the_browser_is_imported(service):
+    response = _import(service, run_archive(browser_run_files(RUN)), "t-mk-bot")
+    assert response.status_code == 201, response.text
+    summary = response.json()
+    assert summary["id"] == RUN
+    assert summary["state"] == "succeeded"
+    assert (summary["submitted_by"], summary["agent"]) == ("mk-bot", "mk-bot")
+    assert summary["priority"] == "owner"
+    record = service.get(f"/runs/{RUN}").json()
+    # the identity of the caller, nothing pending and no workflow
+    assert record["owner"] == "mk"
+    assert record["backend_name"] is None
+    assert record["pending_logs"] is False
+    assert record["group"] == "browser"
+    assert record["finished"] == "2026-11-29T10:00:02Z"
+    run_dir = service.run_dir(RUN)
+    assert json.loads((run_dir / "run.json").read_text()) == record
+    assert not [p for p in run_dir.parent.iterdir() if p.name.startswith(".")]
+    assert [r["id"] for r in service.get("/runs").json()] == [RUN]
+    assert service.get("/runs?owner=mk&agent=mk-bot").json()[0]["id"] == RUN
+    outputs = service.get(f"/runs/{RUN}/outputs/squares").json()
+    assert [o["path"] for o in outputs] == [
+        f"runs/{RUN}/tasks/squares/out/squares/{i}.json" for i in range(3)
+    ] + [f"runs/{RUN}/tasks/squares/out/summary.json"]
+    summary_file = service.get(
+        f"/runs/{RUN}/outputs/squares/file", params={"path": "summary.json"}
+    )
+    assert summary_file.json() == {"sum": 5, "n": 3}
+    logs = service.get(f"/runs/{RUN}/logs/squares").text
+    assert logs == (
+        "==> squares-w0 (browser-squares-w0-0) <==\n"
+        "unit 0 done\nunit 1 done\nunit 2 done\n"
+    )
+    progress = service.get(f"/runs/{RUN}/progress").json()["squares"]
+    assert progress["counts"] == {"pending": 0, "claimed": 0, "done": 3, "total": 3}
+    assert progress["last"]["unit"] == 2
+    workers = service.get(f"/runs/{RUN}/tasks/squares/workers").json()
+    assert [(w["worker"], w["state"], w["units_done"]) for w in workers] == [
+        ("squares-w0", "done", 3)
+    ]
+    web = service.client.app.state.service
+    assert [i.id for i in web.run_items(None, None, None, None, 200)] == [RUN]
+    # the controller does not follow an ended run
+    service.controller.reconcile()
+    assert service.get(f"/runs/{RUN}").json() == record
+    assert service.backend.calls == []
+    assert service.store.index.live_ids() == []
+
+
+def test_the_events_list_an_imported_run(live):
+    server = live()
+    response = server.http.post(
+        "/runs/import",
+        content=run_archive(browser_run_files(RUN)),
+        headers={"Content-Type": "application/x-tar"},
+    )
+    assert response.status_code == 201
+    for name, data in server.stream("/events"):
+        if name == "runs":
+            assert [r["id"] for r in json.loads(data)] == [RUN]
+            break
+    for name, data in server.stream(f"/runs/{RUN}/events"):
+        if name == "run":
+            assert json.loads(data)["state"] == "succeeded"
+            break
+
+
+def test_an_imported_run_exists_once(service):
+    archive = run_archive(browser_run_files(RUN))
+    assert _import(service, archive).status_code == 201
+    response = _import(service, archive)
+    assert response.status_code == 409
+    assert response.json() == {"detail": f"run {RUN} exists"}
+
+
+def _refusal(service, archive: bytes, **headers: str) -> str:
+    response = _import(service, archive, **headers)
+    assert response.status_code == 422, response.text
+    assert not service.run_dir(RUN).exists()
+    runs = service.settings.store / "runs"
+    assert not runs.exists() or list(runs.iterdir()) == []
+    return response.json()["detail"]
+
+
+def _record(**change) -> dict[str, bytes]:
+    files = browser_run_files(RUN)
+    record = json.loads(files["run.json"])
+    files["run.json"] = json.dumps({**record, **change}).encode()
+    return files
+
+
+def test_the_refusals_of_an_import(service):
+    files = browser_run_files(RUN)
+    good = run_archive(files)
+    assert (
+        _refusal(service, good, **{"Content-Type": "application/json"})
+        == "the body is not application/x-tar"
+    )
+    assert _refusal(service, b"") == "the body is not a tar archive"
+    assert _refusal(service, b"no tar" * 200) == "the body is not a tar archive"
+    assert _refusal(service, good[:1500]) == "the body is not a tar archive"
+    without = {k: v for k, v in files.items() if k != "run.json"}
+    assert _refusal(service, run_archive(without)) == "the archive has no run.json"
+    link = run_archive(files, links={"tasks/squares/out/x": "/etc/passwd"})
+    assert (
+        _refusal(service, link)
+        == "member 'tasks/squares/out/x' is not a regular file or a directory"
+    )
+    for name in ("/run2.json", "tasks/../x", "tasks/squares/../../x"):
+        assert (
+            _refusal(service, run_archive({**files, name: b""}))
+            == f"member {name!r} is not a relative path"
+        )
+    clash = run_archive({**files, "tasks/squares/out/summary.json/x": b""})
+    assert (
+        _refusal(service, clash)
+        == "member 'tasks/squares/out/summary.json/x' clashes with another member"
+    )
+    for name in ("x.txt", "tasks/other/out/a", "tasks/x", "tasks/squares"):
+        archive = run_archive({"run.json": files["run.json"], name: b""}, dirs=())
+        assert _refusal(service, archive) == (
+            f"member {name!r} is neither run.json nor in the directory of a task "
+            "of the run"
+        )
+    pid = "tasks/squares/logs/squares-w0-0.pid"
+    assert (
+        _refusal(service, run_archive({**files, pid: b"{}"}))
+        == f"member {pid!r} is a pid file of a process"
+    )
+    not_json = {**files, "run.json": b"{"}
+    assert _refusal(service, run_archive(not_json)) == "run.json is not JSON"
+    assert _refusal(service, run_archive(_record(state="nope"))).startswith(
+        "run.json is not a valid run record: state: Input should be"
+    )
+    assert (
+        _refusal(service, run_archive(_record(id="r1")))
+        == "run id 'r1' is not of the form YYYYMMDD-HHMMSS-<6 hex>"
+    )
+    for state in ("submitting", "queued", "running"):
+        assert (
+            _refusal(service, run_archive(_record(state=state)))
+            == f"run {RUN} has not ended: it is {state}"
+        )
+    assert (
+        _refusal(service, run_archive(_record(tasks={})))
+        == f"the tasks of run {RUN} are not the tasks of its workflow"
+    )
+
+
+def test_an_import_is_bounded(service_factory):
+    with service_factory(max_upload_bytes=1000) as service:
+        response = _import(service, run_archive(browser_run_files(RUN)))
+        assert response.status_code == 413
+        assert response.json() == {"detail": "the body is larger than 1000 bytes"}
+        runs = service.settings.store / "runs"
+        assert not runs.exists() or list(runs.iterdir()) == []

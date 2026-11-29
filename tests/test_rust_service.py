@@ -29,6 +29,7 @@ import httpx
 import pytest
 
 from simrun import local
+from simrun.testing import browser_run_files, run_archive
 
 RUST_BIN = os.environ.get("SIMRUN_HARNESS_BIN")
 pytestmark = pytest.mark.skipif(
@@ -368,3 +369,77 @@ def test_an_edit_session(services: tuple[Running, Running]) -> None:
     save = {"workflow": _squares(3), "base": "s1"}
     _same(pair, "POST", "/edits/<edit-0>/save", json=save)
     _same(pair, "POST", "/edits/<edit-0>/run", json={"workflow": _squares(3)})
+
+
+def _detail_prefix(value: Any) -> Any:
+    return value["detail"].partition(":")[0]
+
+
+def test_the_browser_backend(services: tuple[Running, Running]) -> None:
+    pair = services
+    run_id = "20261129-100000-abc123"
+    files = browser_run_files(run_id)
+    tar = {"Content-Type": "application/x-tar"}
+    _same(pair, "GET", "/backends")
+    _same(pair, "GET", "/backends", token=False)
+    _same(pair, "GET", "/task-types/demo.squares/modules/m.wasm")
+    _same(pair, "GET", "/task-types/nope/modules/dir/m.wasm")
+    _same(pair, "GET", "/task-types/nope/modules/m.wasm", token=False)
+    # the refusals of an import leave nothing in the store
+    refused = [
+        (run_archive(files), {"Content-Type": "application/json"}),
+        (b"", tar),
+        (b"no tar" * 200, tar),
+        (run_archive(files)[:1500], tar),
+        (run_archive({k: v for k, v in files.items() if k != "run.json"}), tar),
+        (run_archive(files, links={"tasks/squares/out/x": "/etc/passwd"}), tar),
+        (run_archive({**files, "tasks/../x": b""}), tar),
+        (run_archive({**files, "tasks/squares/out/summary.json/x": b""}), tar),
+        (run_archive({"run.json": files["run.json"], "x.txt": b""}, dirs=()), tar),
+        (run_archive({**files, "tasks/squares/logs/w.pid": b"{}"}), tar),
+        (run_archive({**files, "run.json": b"{"}), tar),
+    ]
+    record = json.loads(files["run.json"])
+    for change in ({"id": "r1"}, {"state": "running"}, {"tasks": {}}):
+        changed = {**files, "run.json": json.dumps({**record, **change}).encode()}
+        refused.append((run_archive(changed), tar))
+    for archive, headers in refused:
+        _same(pair, "POST", "/runs/import", content=archive, headers=headers)
+    invalid = {**files, "run.json": json.dumps({**record, "state": "x"}).encode()}
+    _same(
+        pair,
+        "POST",
+        "/runs/import",
+        compare=_detail_prefix,
+        content=run_archive(invalid),
+        headers=tar,
+    )
+    _same(pair, "POST", "/runs/import", content=run_archive(files), token=False)
+    _same(pair, "GET", "/runs")
+    # the import, and the routes which serve the run
+    _same(pair, "POST", "/runs/import", content=run_archive(files), headers=tar)
+    _same(pair, "POST", "/runs/import", content=run_archive(files), headers=tar)
+    record = _same(pair, "GET", "/runs/<run-0>")[0]
+    assert record["backend_name"] is None
+    assert record["submitted_by"] == _same(pair, "GET", "/me")[0]["name"]
+    _same(pair, "GET", "/runs")
+    _same(pair, "GET", "/runs?state=succeeded&group=browser")
+    _same(pair, "GET", "/runs/<run-0>/wait?timeout=0")
+    _same(pair, "GET", "/runs/<run-0>/progress")
+    _same(pair, "GET", "/runs/<run-0>/outputs/squares")
+    _same(pair, "GET", "/runs/<run-0>/outputs/squares/file?path=summary.json")
+    _same(pair, "GET", "/runs/<run-0>/outputs/squares/file?path=squares/2.json")
+    _same(pair, "GET", "/runs/<run-0>/logs/squares")
+    _same(pair, "GET", "/runs/<run-0>/tasks/squares/workers")
+    _same(pair, "POST", "/compare", json={"runs": ["<run-0>"]})
+    _same(pair, "GET", "/runs/import")
+    _same(pair, "DELETE", "/runs/import")
+    _same(pair, "POST", "/runs/<run-0>/cancel")
+    for running in pair:
+        runs = running.root / local.LOCAL_DIR / "store" / "runs"
+        assert sorted(p.name for p in runs.iterdir()) == [run_id]
+    # the controllers leave an ended run as it is
+    time.sleep(1.5)
+    assert _same(pair, "GET", "/runs/<run-0>")[0] == record
+    _same(pair, "DELETE", "/runs/<run-0>", compare=lambda r: {**r, "bytes_freed": None})
+    _same(pair, "GET", "/runs")
