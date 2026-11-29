@@ -155,8 +155,8 @@ jobs:
   changes:
     # whether the Rust jobs have something to test: a pull request which changes
     # only files no Rust job reads (the documentation, the web app, which the job
-    # `frontend` builds with its module, the manifests of the cluster, the other
-    # workflows) skips them; a push and a run by hand test everything. And which
+    # `frontend` builds with its module, but for its `openapi.json`, the manifests
+    # of the cluster, the other workflows) skips them; a push and a run by hand test everything. And which
     # wheels of simrun-bin the job `wheels` builds: every platform on a push, a
     # tag (the release publishes them) and a run by hand, the one of x86_64
     # manylinux for a pull request which changes the Rust workspace or the
@@ -193,7 +193,9 @@ jobs:
         fi
         files=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR/files" --paginate --jq '.[].filename')
         no_rust='^(docs/|release-notes/|frontend/|deploy/|tests/cluster/|tests/smoke/|\.github/rulesets/|\.github/workflows/(docs|lint|cluster)\.yml$|[^/]*\.md$|zensical\.toml$|CITATION\.cff$|LICENSE$)'
-        if printf '%s\n' "$files" | grep -qvE "$no_rust"; then rust=true; else rust=false; fi
+        # the document of the API of the web app is read by the contract tests of the service
+        api='^frontend/src/api/openapi\.json$'
+        if printf '%s\n' "$files" | grep -qvE "$no_rust" || printf '%s\n' "$files" | grep -qE "$api"; then rust=true; else rust=false; fi
         echo "rust=$rust" | tee -a "$GITHUB_OUTPUT"
         packaging='^(crates/|Cargo\.(toml|lock)$|rust-toolchain\.toml$|pyproject\.toml$|\.github/workflows/ci-cd\.yml$)'
         if printf '%s\n' "$files" | grep -qE "$packaging"; then

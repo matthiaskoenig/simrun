@@ -88,18 +88,22 @@ pub fn decode(bytes: &[u8]) -> Result<Option<Json>, ApiError> {
     }
     serde_json::from_slice(bytes).map(Some).map_err(|e| {
         let text = String::from_utf8_lossy(bytes);
-        let position: usize = text
-            .split_inclusive('\n')
-            .take(e.line().saturating_sub(1))
-            .map(|l| l.chars().count())
-            .sum::<usize>()
-            + e.column().saturating_sub(1);
+        // the position python's decoder names: the end of a text which ended
+        // early, else the character where it failed
+        let position: usize = if e.is_eof() {
+            text.chars().count()
+        } else {
+            text.split_inclusive('\n')
+                .take(e.line().saturating_sub(1))
+                .map(|l| l.chars().count())
+                .sum::<usize>()
+                + e.column().saturating_sub(1)
+        };
         ApiError::validation(vec![serde_json::json!({
             "type": "json_invalid",
             "loc": ["body", position],
             "msg": "JSON decode error",
             "input": {},
-            "ctx": {"error": e.to_string()},
         })])
     })
 }
@@ -163,6 +167,15 @@ pub fn model<T: DeserializeOwned>(name: &str, body: Option<&Json>) -> Result<T, 
         }
     }
     if !errors.is_empty() {
+        // `FastAPI` validates a body from its attributes: a field of the body which
+        // should be a model is refused as no object to extract the fields from
+        for error in &mut errors {
+            if error.kind == "model_type" && error.loc.len() == 1 {
+                "model_attributes_type".clone_into(&mut error.kind);
+                "Input should be a valid dictionary or object to extract fields from"
+                    .clone_into(&mut error.msg);
+            }
+        }
         let position = |e: &FieldError| match e.loc.first() {
             Some(Loc::Key(k)) => model
                 .fields

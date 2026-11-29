@@ -114,9 +114,18 @@ pub fn validation_message(title: &str, errors: &[simrun_core::error::FieldError]
     );
     for error in errors {
         let loc: Vec<String> = error.loc.iter().map(ToString::to_string).collect();
-        text.push('\n');
-        text.push_str(&loc.join("."));
-        let _ = write!(text, "\n  {} [type={}]", error.msg, error.kind);
+        if !loc.is_empty() {
+            text.push('\n');
+            text.push_str(&loc.join("."));
+        }
+        // a JSON text is validated in the JSON mode of pydantic, which names a
+        // list an array and a dictionary an object
+        let msg = match error.kind.as_str() {
+            "list_type" => "Input should be a valid array",
+            "dict_type" => "Input should be an object",
+            _ => error.msg.as_str(),
+        };
+        let _ = write!(text, "\n  {msg} [type={}]", error.kind);
     }
     text
 }

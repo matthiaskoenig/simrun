@@ -496,7 +496,7 @@ fn shape() -> PodShape {
         per_worker_gb: 0.5,
         retry_memory_gb: 2,
         retry_per_worker_gb: 1.0,
-        scratch_gb: 0.0,
+        scratch_gb: simrun_core::planner::gib(0.0),
         gpus: 0,
     }
 }

@@ -182,8 +182,10 @@ pub(super) async fn result(
     blocking(move || {
         s.own_edit(&id, &caller, true)?;
         match s.edits.answer(&id, &request_id, &result) {
+            // without a body, and with the media type of JSON as `FastAPI` answers it
             Ok(()) => Ok(Response::builder()
                 .status(StatusCode::NO_CONTENT)
+                .header(axum::http::header::CONTENT_TYPE, "application/json")
                 .body(axum::body::Body::empty())
                 .expect("a response")),
             Err(EditError::Unknown(_)) => {
