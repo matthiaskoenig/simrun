@@ -22,6 +22,20 @@ A `--local` command starts the service in the background when none runs, waits f
 
 `simrun serve --local` runs the service in the foreground instead and prints its address; Ctrl-C, SIGTERM or SIGHUP cancels the runs and waits for their processes (up to 60 s, printing what it waits for), so no process of a run outlives a graceful stop. A service killed without its cleanup (SIGKILL, the out of memory killer) leaves the processes of its runs running; the next service of the directory kills them when it starts. One service runs per directory. See [serve](command-line.md#serve) for the file `service.json` and the check of the instance before the token is sent.
 
+## The Rust service
+
+The local service has a Rust implementation (`crates/simrun-service`, the binary `simrun-local`), which is opt-in while the python service stays the default. With `SIMRUN_LOCAL_SERVICE=rust` and `SIMRUN_HARNESS_BIN` naming the directory of the Rust binaries (`simrun-local`, `simrun-worker`, `simrun-exec`, `simrun-merge`), a `--local` command starts the Rust service in the background instead of `python -m simrun serve --local`, and `simrun serve --local` runs it in the foreground in its own process:
+
+```bash
+cargo build -p simrun-service -p simrun-exec
+export SIMRUN_LOCAL_SERVICE=rust SIMRUN_HARNESS_BIN=$PWD/target/debug
+simrun submit examples/squares.yaml --local
+```
+
+The Rust service keeps the same `.simrun/` (the store, the index, the tokens, `service.json`, `service.lock` and `start.lock`), answers the same API with the same bodies and refusals, and has the same idle exit, `/local/instance`, `/local/stop` and end, so either service uses the files of the other, and `simrun serve --local --stop` stops either. The command passes it its python (`--python`, the python of the python task types, of their units and of the tasks), the environment `service.json` records (`--environment`: the python, the simrun version and the hash of the task types of the command), so a command of another environment restarts it as it restarts the python service, and the built web app (`--web`). The Rust service runs every task through the Rust harness, a python task type through its bridge to the python harness. `SIMRUN_LOCAL_SERVICE=python` or no variable is the python service; another value, or `rust` without the binary, is refused.
+
+What differs from the python service: a validation error of a body or a parameter lists `type`, `loc`, `msg` and `input` of every error, without the `ctx` of pydantic; the settings of a python task type are validated against the JSON Schema of its manifest, so a validator of its settings model which the schema does not hold is checked by the harness when the task runs, not at the submission; and the logs and the reports of a run are those of the Rust harness.
+
 ## The web app
 
 The service serves the web app at `/ui/`: the Executions with live updates, and the Editor (`simrun edit --local`). The wheel ships the built app (`simrun/web`); a checkout serves `frontend/dist` once it is built, see [Development](development.md). The app asks for a token: the one in `.simrun/service.json`. The server strip shows this machine as the one server.

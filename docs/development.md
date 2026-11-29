@@ -116,6 +116,7 @@ simrun moves from python to Rust and WebAssembly command by command, see the des
 | `simrun-unit-example` | `demo.squares` as a unit implementation: native in the harness and a unit module, the template of a module and the example of the conformance kit |
 | `simrun-exec` | the Rust harness: the carriers (native, wasm in wasmtime, serve, command, the python bridge), the host services, the ledger on a filesystem, cgroup v2 and the memory of a worker, and the binaries `simrun-worker`, `simrun-merge`, `simrun-exec` (opt-in with `SIMRUN_HARNESS=rust`) and `simrun-abi` (the conformance kit) |
 | `simrun-backend-local` | the local backend (`simrun.service.local_backend`): the tasks of the runs as processes of the Rust harness on this machine, cores shared across runs, `docker run` for `command` tasks, retries of a stop, pid files and orphans, the venv of a run with snapshots; its tests build the harness binaries (`cargo build -p simrun-exec --bins`, or `SIMRUN_HARNESS_BIN`) and compare the outputs of a native and a wasm task with the ones of the python backend |
+| `simrun-service` | the service: the HTTP API of `simrun.service.app` in axum (`api`, every route with the bodies, status codes and refusals of the python service), tokens and identities, `ServiceSettings`, the registry of the task types of the service (the built-in types, the manifests of `SIMRUN_TASK_TYPES` and `share/simrun/task-types/`, the python plugins of its python, the units a python type counts through `python -m simrun.unit_serve`), the edit sessions, the snapshots of uploads, compare, the records with their index, the learned resources, the controller and the submission, and the local service of a project (`local`, `.simrun/`, the binary `simrun-local`, opt-in with `SIMRUN_LOCAL_SERVICE=rust`, see [Local mode](local.md#the-rust-service)) |
 
 ```bash
 cargo fmt --all                                         # format
@@ -128,6 +129,10 @@ cargo run -p simrun-exec --bin simrun-abi -- check target/wasm32-wasip1/unit/sim
 
 # the parity of the Rust harness with the python one (skipped without the binaries)
 cargo build -p simrun-exec && SIMRUN_HARNESS_BIN=target/debug uv run pytest tests/test_rust_harness.py
+
+# the Rust local service against the python one: the contract (the same requests to both) and the
+# tests of the local service and of --local parametrized over both services (skipped without the binaries)
+cargo build -p simrun-service -p simrun-exec && SIMRUN_HARNESS_BIN=target/debug uv run pytest tests/test_rust_service.py tests/test_local.py tests/test_cli_local.py
 
 # the module of the web app into frontend/src/wasm/pkg (cargo, then wasm-bindgen-cli of the version of
 # Cargo.lock: cargo install wasm-bindgen-cli --version <version> --locked) and its parity tests in node
