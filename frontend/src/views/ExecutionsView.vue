@@ -45,6 +45,12 @@ const notFound = computed(() => !inBrowser.value && serviceRun.notFound.value);
 const selectedTask = ref<string | null>(null);
 watch(selectedId, () => (selectedTask.value = null));
 
+// a run of the browser which was removed (here or in another tab) leaves the selection
+watch(browserIds, (ids, before) => {
+  const id = selectedId.value;
+  if (id !== null && before?.has(id) && !ids.has(id) && !live.runs.value.some((r) => r.id === id)) void router.push({ name: "executions" });
+});
+
 function select(id: string): void {
   void router.push({ name: "run", params: { id } });
 }
