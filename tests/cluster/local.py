@@ -63,6 +63,7 @@ def up() -> None:
         "default_image": image,
         "simrun_wheel": str(wheel),
         "simrun_bin_wheel": str(bin_wheel),
+        "harness_image": image,
         "backend": "simrun.service.argo_backend:backend",
     }
     if (WEB / "index.html").is_file():

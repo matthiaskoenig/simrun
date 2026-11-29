@@ -92,4 +92,9 @@ jobs:
         $kubectl get pods --all-namespaces -o wide || true
         $kubectl get workflows,workloads --namespace simrun || true
         $kubectl get events --all-namespaces --sort-by=.lastTimestamp | tail -n 200 || true
+        # the ends of the kept logs of the latest tasks, which name the cause of an exit
+        for log in $(ls -t .tools/k3d/store/runs/*/tasks/*/logs/*.log 2>/dev/null | head -n 20); do
+          echo "==> $log"
+          tail -n 20 "$log" || true
+        done
         df -h / || true

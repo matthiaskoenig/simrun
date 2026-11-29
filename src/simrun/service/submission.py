@@ -19,7 +19,6 @@ cancelled as an orphan.
 
 import hashlib
 import logging
-import shutil
 import tempfile
 import threading
 from collections.abc import Generator
@@ -88,6 +87,7 @@ class Submitter:
         simrun_wheel: Path | None,
         build_constraints: Path | None = None,
         simrun_bin_wheel: Path | None = None,
+        harness_image: str | None = None,
     ) -> None:
         """Create the submitter.
 
@@ -103,6 +103,8 @@ class Submitter:
                 of simrun by default.
             simrun_bin_wheel: The wheel `simrun-bin` of the same simrun, the Rust
                 binaries of the harness, which the images install with it.
+            harness_image: The image of the registry with both wheels in
+                `/opt/simrun`, which the builds copy them from.
         """
         self.store = store
         self.backend = backend
@@ -112,6 +114,7 @@ class Submitter:
         self.python = python
         self.simrun_wheel = simrun_wheel
         self.simrun_bin_wheel = simrun_bin_wheel
+        self.harness_image = harness_image
         self.build_constraints = build_constraints or BUILD_CONSTRAINTS
         self._reserve_lock = threading.Lock()
         self._builds_lock = threading.Lock()
@@ -133,7 +136,8 @@ class Submitter:
 
         Raises:
             SubmissionError: The environment cannot be resolved, the service has no
-                simrun wheel or no simrun-bin wheel to build with, or the build fails.
+                simrun wheel, no simrun-bin wheel or no harness image to build with,
+                or the build fails.
         """
         if not self.backend.runs_images or not has_model_project(
             self.store.root, record.sources
@@ -158,12 +162,15 @@ class Submitter:
             raise SubmissionError("the service has no simrun_wheel to build with")
         if bin_wheel is None:
             raise SubmissionError("the service has no simrun_bin_wheel to build with")
+        if self.harness_image is None:
+            raise SubmissionError("the service has no harness_image to build with")
         text = dockerfile(
             env,
             self.cluster.base_image_ref(),
             wheel.name,
             self.cluster.system_packages,
             bin_wheel=bin_wheel.name,
+            harness_image=self.harness_image,
         )
         ref = image_ref(env, self.cluster.registry, text)
         with self._building(ref):
@@ -174,7 +181,7 @@ class Submitter:
                     f"the registry cannot tell whether it has {ref}: {error}"
                 ) from error
             if missing:
-                self._build(text, [wheel, bin_wheel], ref)
+                self._build(text, ref)
         return ref, env.lock
 
     def _harness(self) -> str:
@@ -190,13 +197,11 @@ class Submitter:
         digest = hashlib.sha256(b"".join(w.read_bytes() for w in wheels)).hexdigest()
         return f"{simrun.__version__}+{digest[:16]}"
 
-    def _build(self, text: str, wheels: list[Path], ref: str) -> None:
-        """Build the image `ref` of the Dockerfile `text` with the simrun `wheels`."""
+    def _build(self, text: str, ref: str) -> None:
+        """Build the image `ref` of the Dockerfile `text`, the whole context."""
         with tempfile.TemporaryDirectory(prefix="simrun-build-") as tmp:
             context = Path(tmp)
             (context / "Dockerfile").write_text(text)
-            for wheel in wheels:
-                shutil.copy2(wheel, context / wheel.name)
             logger.info("building the image %s", ref)
             try:
                 self.backend.build_image(context, ref)

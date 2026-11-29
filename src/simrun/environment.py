@@ -360,6 +360,9 @@ UV_CACHE = "/root/.cache/uv"
 _UV_RUN = (
     f"RUN --mount=type=cache,id=simrun-uv,target={UV_CACHE} UV_CACHE_DIR={UV_CACHE}"
 )
+# the directory of the wheels of simrun and simrun-bin in the harness image, the image
+# of the service (deploy/service/Dockerfile)
+HARNESS_DIR = "/opt/simrun"
 # a requirement locked from a git repository, e.g. `pkpdsim @ git+https://...`
 GIT_REQUIREMENT = re.compile(r"@ git\+", re.MULTILINE)
 
@@ -371,6 +374,7 @@ def dockerfile(
     system_packages: Sequence[str] = (),
     *,
     bin_wheel: str,
+    harness_image: str,
 ) -> str:
     """Dockerfile of the image: the dependencies, build backends and `simrun`, no source.
 
@@ -380,22 +384,27 @@ def dockerfile(
     what changed. `simrun` and its binaries `simrun-bin` are the last layer: a new
     harness rebuilds only it.
 
-    The pinned requirements are written with a heredoc, so no source is copied from the
-    build context. The model and the libraries are installed at pod start.
+    The pinned requirements are written with a heredoc, and the wheels are copied from
+    the harness image (`HARNESS_DIR` of the image of the service), so the build
+    context is the Dockerfile alone: a build of the cluster sends its context as a
+    ConfigMap, at most 1 MB, which the wheel of the binaries exceeds. The model and the
+    libraries are installed at pod start.
 
     Args:
         env: The environment.
         base_image: The base image, with uv and the python of the environment, in
             the registry of the cluster (`ClusterConfig.base_image_ref`).
-        wheel: File name of the simrun wheel in the build context; the harness of
-            the service, never installed by name.
+        wheel: File name of the simrun wheel in `HARNESS_DIR` of the harness image;
+            the harness of the service, never installed by name.
         system_packages: Debian packages installed before the requirements, the
             shared libraries their wheels link (`ClusterConfig.system_packages`);
             `git` as well when a requirement is locked from a git repository.
-        bin_wheel: File name of the wheel `simrun-bin` of the same simrun in the
-            build context, its Rust binaries (`simrun-worker`, `simrun-merge`,
-            `simrun-exec`, the commands of the pods); with `wheel` the only files
-            copied.
+        bin_wheel: File name of the wheel `simrun-bin` of the same simrun in
+            `HARNESS_DIR` of the harness image, its Rust binaries (`simrun-worker`,
+            `simrun-merge`, `simrun-exec`, the commands of the pods).
+        harness_image: The image of the registry with the two wheels in
+            `HARNESS_DIR`, the image of the service
+            (`ServiceSettings.harness_image`).
     """
     packages = list(system_packages)
     if GIT_REQUIREMENT.search(env.requirements) and "git" not in packages:
@@ -417,7 +426,8 @@ def dockerfile(
         "SIMRUN_REQUIREMENTS\n"
         f"{_UV_RUN} uv pip install --no-deps --compile-bytecode "
         "-r /tmp/requirements.txt && rm /tmp/requirements.txt\n"
-        f"COPY {wheel} {bin_wheel} /tmp/\n"
+        f"COPY --from={harness_image} {HARNESS_DIR}/{wheel} {HARNESS_DIR}/{bin_wheel} "
+        "/tmp/\n"
         f"{_UV_RUN} uv pip install --no-deps --compile-bytecode /tmp/{wheel} "
         f"/tmp/{bin_wheel} && rm /tmp/{wheel} /tmp/{bin_wheel}\n"
     )

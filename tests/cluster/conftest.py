@@ -98,6 +98,8 @@ def service_factory(
             "default_image": cluster.image,
             "simrun_wheel": cluster.wheel,
             "simrun_bin_wheel": cluster.bin_wheel,
+            # the image of the runs has the wheels in /opt/simrun
+            "harness_image": cluster.image,
         }
         settings = ServiceSettings(**{**values, **kw})
         backend = ArgoBackend(cluster.config, cluster.api)

@@ -43,14 +43,14 @@ The manifests carry the values of the cluster of the design. A setup replaces th
 | `registry.cluster.internal:5000` | `zot.yaml`, `buildkit.yaml`, `simrun.yaml`, `deploy/service/Dockerfile` | the address of the registry as the nodes and BuildKit name it |
 | `owner: mk` | `simrun.yaml`, ConfigMap `simrun-config` | the person who owns the cluster |
 | `{}` | `simrun.yaml`, Secret `simrun-tokens` | the tokens of the people and agents, see [Authentication](service.md#authentication) |
-| `simrun-service:0.3.2`, `simrun-0.3.2-py3-none-any.whl`, `simrun_bin-0.3.2-py3-none-manylinux_2_28_x86_64.whl` | `simrun.yaml` | the image of the service and the wheels of simrun and of its Rust binaries it carries (the wheel of the platform of the nodes, `aarch64` for arm nodes), see below |
+| `simrun-service:0.3.2`, `simrun-0.3.2-py3-none-any.whl`, `simrun_bin-0.3.2-py3-none-manylinux_2_28_x86_64.whl` | `simrun.yaml` | the image of the service (also the `harness_image` of the settings) and the wheels of simrun and of its Rust binaries it carries (the wheel of the platform of the nodes, `aarch64` for arm nodes), see below |
 | `nominalQuota` of cpu, memory, GPUs and ephemeral storage | `kueue/queues.yaml` | the allocatable resources of the worker nodes |
 
 The Service `simrun` (port 80) is reached by the clients, e.g. through an ingress or a DNS name of the network; the examples of this documentation use `http://simrun.cluster.internal`. The development server of the agents mounts the run store, e.g. at `/mnt/cluster`, which is `SIMRUN_STORE` of the clients.
 
 ## The service image
 
-`deploy/service/Dockerfile` is the image `simrun-service` of `deploy/cluster/simrun.yaml`: uv (the service resolves the environments of the runs), simrun with the dependencies of its lock, its wheel and the wheel `simrun-bin` of its Rust binaries at `/opt/simrun/` (the `simrun_wheel` and `simrun_bin_wheel` of the settings, which every image of an environment installs: the harness of the pods is the Rust one, `SIMRUN_HARNESS=python` in the environment of a task runs the python one), the plugins and the [web app](web-app.md) at `/opt/simrun/web` (the `web` of the settings, served at `/ui/`). Build it from a context of the requirements of the lock, the two wheels, the wheels of the plugins and the built web app (node 24, and for its WebAssembly module the Rust toolchain and the wasm-bindgen of `Cargo.lock`, see [the web app](web-app.md#development)). The wheel `simrun-bin` of a release comes from PyPI, the one of a working tree is built with maturin and zig against glibc 2.28, as the release builds it (the Rust toolchain of `rust-toolchain.toml`):
+`deploy/service/Dockerfile` is the image `simrun-service` of `deploy/cluster/simrun.yaml`: uv (the service resolves the environments of the runs), simrun with the dependencies of its lock, its wheel and the wheel `simrun-bin` of its Rust binaries at `/opt/simrun/` (the `simrun_wheel` and `simrun_bin_wheel` of the settings, which every image of an environment installs: the harness of the pods is the Rust one, `harness: python` of the cluster configuration runs the python one; a build copies the wheels from this image, the `harness_image` of the settings, since its context, a ConfigMap, holds at most 1 MB), the plugins and the [web app](web-app.md) at `/opt/simrun/web` (the `web` of the settings, served at `/ui/`). Build it from a context of the requirements of the lock, the two wheels, the wheels of the plugins and the built web app (node 24, and for its WebAssembly module the Rust toolchain and the wasm-bindgen of `Cargo.lock`, see [the web app](web-app.md#development)). The wheel `simrun-bin` of a release comes from PyPI, the one of a working tree is built with maturin and zig against glibc 2.28, as the release builds it (the Rust toolchain of `rust-toolchain.toml`):
 
 ```bash
 mkdir -p build/service/plugins
@@ -81,7 +81,7 @@ A client without the store mounted (`SIMRUN_STORE`) uploads its snapshots throug
 
 ## Builds of the images of the environments
 
-An image is built by a Job of `buildctl`, which sends the build context (a ConfigMap of its files, owned by the Job) to the BuildKit daemon of the cluster and pushes the image to the registry with the credentials of the optional Secret `simrun-registry-auth`; whether the registry has an image is asked its API.
+An image is built by a Job of `buildctl`, which sends the build context (a ConfigMap of its files, owned by the Job; the Dockerfile alone, which copies the wheels of simrun from the `harness_image`) to the BuildKit daemon of the cluster and pushes the image to the registry with the credentials of the optional Secret `simrun-registry-auth`; whether the registry has an image is asked its API.
 
 ## The k3d overlay
 

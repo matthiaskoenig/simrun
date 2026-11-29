@@ -264,10 +264,7 @@ def build_image() -> tuple[str, Path, Path]:
         dockerfile = Path(__file__).with_name("Dockerfile")
         shutil.copy2(dockerfile, context / "Dockerfile")
         digest = hashlib.sha256(
-            wheel.read_bytes()
-            + bin_wheel.read_bytes()
-            + dockerfile.read_bytes()
-            + str(os.getuid()).encode()
+            wheel.read_bytes() + bin_wheel.read_bytes() + dockerfile.read_bytes()
         ).hexdigest()[:12]
         tag = f"simrun-test:{digest}"
         _run(
@@ -278,10 +275,6 @@ def build_image() -> tuple[str, Path, Path]:
             f"WHEEL={wheel.name}",
             "--build-arg",
             f"BIN_WHEEL={bin_wheel.name}",
-            "--build-arg",
-            f"UID={os.getuid()}",
-            "--build-arg",
-            f"GID={os.getgid()}",
             "-t",
             f"{REGISTRY_HOST}/{tag}",
             context,
@@ -385,8 +378,9 @@ def mirror_uv_image() -> None:
 def delete_cluster() -> None:
     """Delete the cluster, the registry, the store and the images of the runs.
 
-    The pods of an image of an environment run as root and leave files of root in
-    the store, which the server node gives back to the user first.
+    The pods run as root (the image of the runs and the images of the environments)
+    and leave files of root in the store, which the server node gives back to the
+    user first.
     """
     _run(
         "docker",

@@ -91,6 +91,7 @@ def container(service_image: str, cluster: Cluster, tmp_path: Path) -> Iterator[
         "owner": "mk",
         "simrun_wheel": f"/opt/simrun/{cluster.wheel.name}",
         "simrun_bin_wheel": f"/opt/simrun/{cluster.bin_wheel.name}",
+        "harness_image": cluster.image,
         # a backend in memory: the image is tested, not the cluster
         "backend": "simrun.testing:FakeBackend",
         "default_image": cluster.image,
