@@ -130,9 +130,9 @@ pub enum Ended {
 }
 
 /// A split task: its carrier, its services, its settings and its paths.
-pub struct Task<'a> {
+pub struct Task {
     /// The carrier of the implementation.
-    pub carrier: &'a dyn Carrier,
+    pub carrier: Arc<dyn Carrier>,
     /// The host services.
     pub services: Arc<Services>,
     /// The settings, validated.
@@ -310,7 +310,7 @@ pub struct Outcome {
 /// releases the rest. The report is written in every case once the ledger
 /// exists.
 pub fn run_worker(
-    task: &Task<'_>,
+    task: &Task,
     opts: &Options,
     stop: &Arc<AtomicBool>,
     interrupter: &Arc<Interrupter>,
@@ -323,16 +323,15 @@ pub fn run_worker(
         opts.base_gb,
         opts.per_worker_gb,
     )?;
-    let mut instances = Vec::new();
-    for slot in 0..n_processes as usize {
-        instances.push(task.carrier.instance(slot).map_err(|e| {
-            ConfigurationError(format!("the {} implementation: {e}", task.carrier.kind()))
-        })?);
-    }
+    // the first instance counts the units; the others start with their
+    // first unit, as the processes of a pool do
+    let mut first = task.carrier.instance(0).map_err(|e| {
+        ConfigurationError(format!("the {} implementation: {e}", task.carrier.kind()))
+    })?;
     let count = Request::CountUnits {
         settings: task.settings.clone(),
     };
-    let n_units = carrier::call(&mut *instances[0], &count, &task.services)
+    let n_units = carrier::call(&mut *first, &count, &task.services)
         .and_then(|v| carrier::count(&v))
         .map_err(|e| ConfigurationError(format!("count_units: {e}")))?;
     let root = task.paths.task_dir.join(UNITS_DIR);
@@ -375,7 +374,10 @@ pub fn run_worker(
         &opts.worker,
         opts.heartbeat_s,
         &sampler,
-        || compute_units(task, opts, &mut units, instances, stop, interrupter),
+        || {
+            let threads = n_processes.min(n_units.max(1)) as usize;
+            compute_units(task, opts, &mut units, first, threads, stop, interrupter)
+        },
     );
     let report = WorkerReport {
         worker: opts.worker.clone(),
@@ -420,34 +422,58 @@ pub fn run_worker(
 
 #[allow(clippy::needless_pass_by_value)]
 fn compute_units(
-    task: &Task<'_>,
+    task: &Task,
     opts: &Options,
     units: &mut Units,
-    instances: Vec<Box<dyn HostInstance>>,
+    first: Box<dyn HostInstance>,
+    threads_n: usize,
     stop: &Arc<AtomicBool>,
     interrupter: &Arc<Interrupter>,
 ) -> Vec<Box<dyn HostInstance>> {
     let (results_tx, results) = mpsc::channel::<Finished>();
     let mut jobs = Vec::new();
     let mut threads = Vec::new();
-    for (slot, mut instance) in instances.into_iter().enumerate() {
+    let mut first = Some(first);
+    for slot in 0..threads_n {
         let (job_tx, job_rx) = mpsc::channel::<u64>();
         jobs.push(job_tx);
         let results_tx = results_tx.clone();
         let settings = task.settings.clone();
         let services = Arc::clone(&task.services);
+        let carrier = Arc::clone(&task.carrier);
+        let mut instance: Option<Box<dyn HostInstance>> = first.take();
         threads.push(std::thread::spawn(move || {
-            let paths = instance.paths();
             let mut setup = false;
             while let Ok(index) = job_rx.recv() {
                 let begun = Instant::now();
+                if instance.is_none() {
+                    match carrier.instance(slot) {
+                        Ok(made) => instance = Some(made),
+                        Err(error) => {
+                            let finished = Finished {
+                                slot,
+                                index,
+                                result: Err(error),
+                                seconds: begun.elapsed().as_secs_f64(),
+                            };
+                            if results_tx.send(finished).is_err() {
+                                break;
+                            }
+                            continue;
+                        }
+                    }
+                }
+                let Some(instance) = instance.as_mut() else {
+                    continue;
+                };
+                let paths = instance.paths();
                 let mut result = Ok(());
                 if !setup {
                     let request = Request::Setup {
                         settings: settings.clone(),
                         paths: paths.clone(),
                     };
-                    result = carrier::call(&mut *instance, &request, &services).map(|_| ());
+                    result = carrier::call(&mut **instance, &request, &services).map(|_| ());
                     setup = result.is_ok();
                 }
                 if result.is_ok() {
@@ -456,7 +482,7 @@ fn compute_units(
                         index,
                         paths: paths.clone(),
                     };
-                    result = carrier::call(&mut *instance, &request, &services).map(|_| ());
+                    result = carrier::call(&mut **instance, &request, &services).map(|_| ());
                 }
                 let seconds = begun.elapsed().as_secs_f64();
                 if results_tx
@@ -590,7 +616,10 @@ fn compute_units(
         return Vec::new();
     }
     drop(jobs);
-    threads.into_iter().filter_map(|t| t.join().ok()).collect()
+    threads
+        .into_iter()
+        .filter_map(|t| t.join().ok().flatten())
+        .collect()
 }
 
 fn missing_text(missing: &[u64], limit: usize) -> String {

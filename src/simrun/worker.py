@@ -1212,8 +1212,8 @@ def main() -> None:
     error, 137 a process of the pool died (retried with more memory), 143 stopped on
     SIGTERM (retried).
     """
-    hand_over("simrun-worker")
     harness_started()
+    hand_over("simrun-worker")
     stop = threading.Event()
     with _stop_on_sigterm(stop):
         sys.exit(_worker(stop))
@@ -1352,8 +1352,8 @@ def exec_main() -> None:
     (retried). With `SIMRUN_HARNESS=rust` the Rust harness runs instead
     (`hand_over`).
     """
-    hand_over("simrun-exec")
     harness_started()
+    hand_over("simrun-exec")
     stop = threading.Event()
     with _stop_on_sigterm(stop):
         sys.exit(_exec(sys.argv[1:], stop))

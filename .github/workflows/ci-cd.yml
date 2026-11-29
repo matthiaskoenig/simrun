@@ -175,7 +175,8 @@ jobs:
     - name: Test
       run: cargo test --workspace --locked
     - name: The conformance kit on the example module
-      run: cargo run --locked -q -p simrun-exec --bin simrun-abi -- check target/wasm32-wasip1/unit/simrun_unit_example.wasm --settings '{"n": 12, "echo": true}'
+      run: |
+        cargo run --locked -q -p simrun-exec --bin simrun-abi -- check target/wasm32-wasip1/unit/simrun_unit_example.wasm --settings '{"n": 12, "echo": true}'
     - name: Set up the python environment of the parity of the harness
       uses: ./.github/actions/setup
       with:

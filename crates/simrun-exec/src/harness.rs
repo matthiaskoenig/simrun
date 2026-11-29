@@ -351,20 +351,20 @@ pub fn worker_main(mut env: Env, stop: &Arc<AtomicBool>) -> i32 {
         env: child_env(&env),
         memory_limit: Some((opts.per_worker_gb * env::GIB) as usize),
     };
-    let carrier = match carrier(
+    let carrier: Arc<dyn Carrier> = match carrier(
         &prepared.manifest,
         &prepared.implementation,
         prepared.manifest_dir.as_deref(),
         host,
     ) {
-        Ok(c) => c,
+        Ok(c) => Arc::from(c),
         Err(error) => {
             log::error(&format!("configuration error: {error}"));
             return EXIT_CONFIGURATION;
         }
     };
     let task = Task {
-        carrier: &*carrier,
+        carrier: Arc::clone(&carrier),
         services: Arc::clone(&prepared.services),
         settings: settings.clone(),
         paths: prepared.paths.clone(),
