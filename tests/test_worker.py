@@ -865,8 +865,10 @@ def test_coordinator_waits_for_a_live_worker(tmp_path: Path) -> None:
     assert Ledger(task_dir / "units", 4).complete_ledger()
     w1 = read_report(task_dir, "w1")
     assert sorted(w1["units_done"]) == [0, 1, 2, 3]
-    # four units of 1.5 s side by side: 6 s of units in about 1.5 s
-    assert 6.0 <= w1["unit_seconds"] < 7.0
+    # four units of 1.5 s side by side: 6 s of units in about 1.5 s; a unit may take
+    # longer than its sleep on a loaded runner (7.2 s for the four in CI), but not
+    # twice as long, which the seconds of the task would be
+    assert 6.0 <= w1["unit_seconds"] < 9.0
     assert w1["seconds"] < 4.0
 
 

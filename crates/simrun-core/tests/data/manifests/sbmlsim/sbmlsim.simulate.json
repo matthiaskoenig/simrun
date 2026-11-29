@@ -115,7 +115,7 @@
   },
   "checkpoints": true,
   "uses_cores": true,
-  "cost_setting": null,
+  "cost_setting": "uncertainty",
   "image": null,
   "pod": "harness",
   "splittable": false,
