@@ -8,6 +8,8 @@ members = [
   "crates/simrun-unit",
   "crates/simrun-unit-example",
   "crates/simrun-exec",
+  "crates/simrun-backend-local",
+  "crates/simrun-service",
 ]
 
 [workspace.package]
@@ -26,6 +28,8 @@ indexmap = { version = "2", features = ["serde"] }
 regex = { version = "1", default-features = false, features = ["std", "unicode"] }
 saphyr-parser = "0.4"
 thiserror = "2"
+# the logs of the libraries, which the binaries write where they choose
+log = "0.4"
 toml = "1"
 wasm-bindgen = "=0.2.130"
 simrun-unit = { path = "crates/simrun-unit" }
@@ -38,6 +42,21 @@ signal-hook = "0.3"
 clap = { version = "4", features = ["derive"] }
 tempfile = "3"
 sha2 = "0.10"
+simrun-exec = { path = "crates/simrun-exec" }
+simrun-backend-local = { path = "crates/simrun-backend-local" }
+# the local service: the HTTP API, the index and the learned resources
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "signal", "sync", "time", "fs", "io-util", "process"] }
+tokio-stream = { version = "0.1", features = ["sync"] }
+axum = { version = "0.8", default-features = false, features = ["http1", "json", "query", "tokio", "matched-path", "multipart"] }
+rusqlite = { version = "0.37", features = ["bundled"] }
+# the HTTP API: uploads of snapshots (tar), tokens and ids (getrandom), streamed bodies
+tar = { version = "0.4", default-features = false }
+getrandom = "0.4"
+base64 = "0.22"
+futures-util = { version = "0.3", default-features = false, features = ["std"] }
+bytes = "1"
+tokio-util = { version = "0.7", features = ["io"] }
+tower = { version = "0.5", features = ["util"] }
 
 [workspace.lints.rust]
 unsafe_code = "forbid"

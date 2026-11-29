@@ -1,0 +1,21 @@
+{
+  "settings": {
+    "n": 12
+  },
+  "files": {
+    ".simrun-merged": "",
+    "squares/0.json": "{\"i\": 0, \"square\": 0}",
+    "squares/1.json": "{\"i\": 1, \"square\": 1}",
+    "squares/10.json": "{\"i\": 10, \"square\": 100}",
+    "squares/11.json": "{\"i\": 11, \"square\": 121}",
+    "squares/2.json": "{\"i\": 2, \"square\": 4}",
+    "squares/3.json": "{\"i\": 3, \"square\": 9}",
+    "squares/4.json": "{\"i\": 4, \"square\": 16}",
+    "squares/5.json": "{\"i\": 5, \"square\": 25}",
+    "squares/6.json": "{\"i\": 6, \"square\": 36}",
+    "squares/7.json": "{\"i\": 7, \"square\": 49}",
+    "squares/8.json": "{\"i\": 8, \"square\": 64}",
+    "squares/9.json": "{\"i\": 9, \"square\": 81}",
+    "summary.json": "{\"sum\": 506, \"n\": 12}"
+  }
+}

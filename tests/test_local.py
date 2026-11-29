@@ -34,6 +34,8 @@ from simrun.local import (
 from simrun.service.app import ServiceSettings
 
 DEADLINE_S = 30.0
+# every test against the python and, when built, the Rust local service
+pytestmark = pytest.mark.usefixtures("local_service_impl")
 USER = getpass.getuser()
 
 

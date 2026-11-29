@@ -373,3 +373,31 @@ def live(tmp_path: Path) -> Iterator[Callable[..., Live]]:
         item.http.close()
         server.should_exit = True
         thread.join(30)
+
+
+RUST_BIN = os.environ.get("SIMRUN_HARNESS_BIN")
+"""The directory of the Rust binaries, e.g. `target/debug` after `cargo build`."""
+
+
+def rust_service_built() -> bool:
+    """Whether the Rust local service is built in `SIMRUN_HARNESS_BIN`."""
+    return bool(RUST_BIN) and (Path(RUST_BIN or "") / "simrun-local").is_file()
+
+
+@pytest.fixture(params=["python", "rust"])
+def local_service_impl(
+    request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch
+) -> str:
+    """The local service of a test: the python one, and the Rust one when built.
+
+    The Rust variant is skipped without `SIMRUN_HARNESS_BIN` naming the directory
+    of the binaries (`simrun-local`, `simrun-worker`, `simrun-exec`).
+    """
+    if request.param == "rust":
+        if not rust_service_built():
+            pytest.skip("the Rust local service is not built: SIMRUN_HARNESS_BIN")
+        monkeypatch.setenv("SIMRUN_LOCAL_SERVICE", "rust")
+        monkeypatch.setenv("SIMRUN_HARNESS_BIN", str(Path(RUST_BIN or "").resolve()))
+    else:
+        monkeypatch.delenv("SIMRUN_LOCAL_SERVICE", raising=False)
+    return request.param

@@ -231,8 +231,11 @@ jobs:
       run: cargo test --workspace --locked --doc
 
   rust-harness:
-    # the parity of the Rust harness with the python one: tests/test_rust_harness.py
-    # with the binaries of simrun-exec built here
+    # the parity of the Rust harness and of the Rust local service with the
+    # python ones: tests/test_rust_harness.py, the tests of the local service
+    # and of `simrun --local` against both services and the contract of the
+    # two services (tests/test_rust_service.py), with the binaries of
+    # simrun-exec and simrun-service built here
     name: rust harness
     needs: changes
     if: ${{ needs.changes.outputs.rust == 'true' }}
@@ -248,17 +251,19 @@ jobs:
       with:
         shared-key: harness
         save-if: ${{ github.ref == 'refs/heads/develop' }}
-    - name: Build the harness
-      run: cargo build --locked -p simrun-exec --bins
+    - name: Build the harness and the local service
+      run: cargo build --locked -p simrun-exec -p simrun-service --bins
     - name: Set up the python environment
       uses: ./.github/actions/setup
       with:
         python-version: "3.14"
         sync: --extra dev --no-editable
-    - name: The parity of the Rust harness with the python one
+    - name: The parity of the Rust harness and the Rust local service with the python ones
       env:
         SIMRUN_HARNESS_BIN: ${{ github.workspace }}/target/debug
-      run: uv run --no-sync pytest tests/test_rust_harness.py
+      run: >-
+        uv run --no-sync pytest tests/test_rust_harness.py tests/test_rust_service.py
+        tests/test_local.py tests/test_cli_local.py
 
   tests:
     # the one check the branch protection requires; the names of the matrix

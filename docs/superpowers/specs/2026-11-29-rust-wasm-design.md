@@ -1,6 +1,6 @@
 # simrun in Rust and WebAssembly: design
 
-Status: phases 1 and 2 implemented (`crates/simrun-core`, `crates/simrun-wasm`, the Editor of the web app on the module); phase 3 implemented (`crates/simrun-unit`, `crates/simrun-unit-example`, `crates/simrun-exec`) with the unit ABI `simrun.unit/1` **frozen** (see [The unit ABI](#the-unit-abi-simrununit1), the changes against the draft of phase 1 in [Changes of the ABI in phase 3](#changes-of-the-abi-in-phase-3)); the other phases are planned in `docs/superpowers/plans/2026-11-29-rust-wasm.md`. Date: 2026-11-29.
+Status: phases 1 and 2 implemented (`crates/simrun-core`, `crates/simrun-wasm`, the Editor of the web app on the module); phase 3 implemented (`crates/simrun-unit`, `crates/simrun-unit-example`, `crates/simrun-exec`) with the unit ABI `simrun.unit/1` **frozen** (see [The unit ABI](#the-unit-abi-simrununit1), the changes against the draft of phase 1 in [Changes of the ABI in phase 3](#changes-of-the-abi-in-phase-3)); phase 4 implemented (`crates/simrun-backend-local`, `crates/simrun-service`: the local backend and the local service in Rust, opt-in with `SIMRUN_LOCAL_SERVICE=rust` until the switch of 4.7, see [Decisions made in phase 4](#decisions-made-in-phase-4-for-confirmation)); the other phases are planned in `docs/superpowers/plans/2026-11-29-rust-wasm.md`. Date: 2026-11-29.
 
 ## Decisions of the maintainer
 
@@ -282,6 +282,16 @@ New routes for the browser: `GET /task-types/manifests` (the manifests of the re
 | 6 service and cluster | `simrun-service` (all routes, auth, controller, index, edits, events, logs, compare, cleanup), `simrun-backend-argo` (kube-rs: Argo workflows, Kueue, reservations, BuildKit), snapshots and environments | the contract tests of the API, the k3d tests and the smoke workflows on the Rust service; the web app unchanged against it |
 | 7 client, CLI, MCP | `simrun-client`, `simrun-cli` (every command, `--json`, exit codes 0/1/2), `simrun-mcp`, `simrun edit` | the tests of `test_cli.py`, `test_client.py`, `test_mcp.py`, `test_edit.py` ported and green; agents use the Rust MCP server |
 | 8 packaging and retirement | `simrun` is the maturin wheel, npm `simrun-core`, the release workflow, sbmlsim ships manifests and drops `sbmlsim/simrun.py`, the python implementation and the python bridge are removed, the goldens become fixtures of the Rust tests | `pip install simrun` installs the Rust binaries; a release published; no python in simrun |
+
+## Decisions made in phase 4 (for confirmation)
+
+1. **The local service is opt-in** (`SIMRUN_LOCAL_SERVICE=rust`, the binary `simrun-local` in `SIMRUN_HARNESS_BIN`): `ensure_local` starts it in the background and `simrun serve --local` replaces itself with it; the python service stays the default until `simrun-bin` (8.1) ships the binary with simrun (4.7).
+2. **One crate for the service** (`simrun-service`: the API, the controller, the index, the resources, the edit sessions, the local service) and one for the local backend (`simrun-backend-local`); the trait `Backend` and its types are in `simrun-core::backend`, so the backend crate does not depend on the service.
+3. **Every task runs through the Rust harness** on the Rust service (threads for native and wasm units, a process per instance for `serve`, per operation for `command`), a python type through the bridge of the harness to the python harness with the python of the service or of the venv of the run; `SIMRUN_HARNESS` does not apply to it.
+4. **Unknown fields of a record are kept** on a rewrite (the python service drops them); the records are written as pydantic writes them, the floats with pydantic's notation.
+5. **Settings are validated against the JSON Schema of the manifest** on the Rust service; a validator of a python type beyond its schema runs when its task runs (the harness), as the design of phase 1 decided.
+6. **The submission of the Rust service has no environments and images** (a backend which runs images is refused): the Argo backend, the environment lock and the builds come with phase 6.
+7. **The units of a type** are counted by its setting, its `serve` or python process (`python -m simrun.unit_serve`, one process per type kept by the service), its command, or in an instance of its native or wasm carrier.
 
 ## Decisions made in phase 3 (for confirmation)
 

@@ -9,14 +9,19 @@
 //! writes (`scripts/rust_parity.py`). The design is
 //! `docs/superpowers/specs/2026-11-29-rust-wasm-design.md`.
 
+pub mod backend;
+pub mod config;
 pub mod error;
 pub mod estimate;
 pub mod ledger;
 pub mod manifest;
 pub mod planner;
+pub mod podspec;
 pub mod pyfmt;
 pub mod resources;
 pub mod schema;
+pub mod store;
+pub mod time;
 pub mod validate;
 pub mod value;
 pub mod workflow;
