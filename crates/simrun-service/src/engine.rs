@@ -15,36 +15,10 @@ use simrun_core::estimate::KeyObservations;
 use simrun_core::manifest::Hint;
 use simrun_core::planner::ResolvedResources;
 use simrun_core::resources::ResourceKey;
-use simrun_core::store::{RunRecord, RunState, RunSummary};
+use simrun_core::store::RunRecord;
 use simrun_core::workflow::ResourceOverride;
 
-/// A run as the index has it.
-#[derive(Debug, Clone, PartialEq)]
-pub struct IndexedRun {
-    /// Its summary.
-    pub summary: RunSummary,
-    /// Its owner.
-    pub owner: String,
-    /// The name of its workflow.
-    pub workflow: String,
-    /// Whether a release of its node or a cancellation of its workflow is pending.
-    pub pending: bool,
-    /// The snapshots of its sources, relative to the store.
-    pub snapshots: Vec<String>,
-}
-
-/// The filters of a listing of the runs.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct RunFilter {
-    /// Only the runs of this group.
-    pub group: Option<String>,
-    /// Only the runs of this owner.
-    pub owner: Option<String>,
-    /// Only the runs of this agent.
-    pub agent: Option<String>,
-    /// Only the runs in this state.
-    pub state: Option<RunState>,
-}
+pub use crate::index::{IndexedRun, RunFilter};
 
 /// Why a record is not read.
 #[derive(Debug, thiserror::Error)]

@@ -10,6 +10,12 @@ simrun, task types) is restarted when it is idle. The service listens on
 `127.0.0.1` only, and its end cancels the runs of the local backend, so no process
 of a run outlives a graceful stop; a service which starts kills the processes one
 which died left behind (`LocalBackend.kill_orphans`).
+
+With `SIMRUN_LOCAL_SERVICE=rust` the service is the Rust implementation, the
+binary `simrun-local` in the directory `SIMRUN_HARNESS_BIN` of the Rust binaries
+(`crates/simrun-service`): `ensure_local` starts it instead of `python -m simrun
+serve --local` and `simrun serve --local` runs it, with the python and the
+environment of this process, so the files of `.simrun/` and the API are the same.
 """
 
 import asyncio
@@ -76,6 +82,11 @@ processes of its runs."""
 EXIT_RUNNING = 3
 """The exit code of `simrun serve --local` when the service of the directory runs."""
 _CHECK_S = 0.25
+LOCAL_SERVICE_ENV = "SIMRUN_LOCAL_SERVICE"
+"""Which local service runs: `python` (the default, this module) or `rust` (the
+binary `RUST_SERVICE` in the directory `SIMRUN_HARNESS_BIN`)."""
+RUST_SERVICE = "simrun-local"
+"""The binary of the Rust local service."""
 
 
 class ServiceRunning(RuntimeError):
@@ -587,19 +598,80 @@ def _running(root: Path) -> LocalService | None:
     return found if found is not None and _answers(found) else None
 
 
+def rust_service() -> Path | None:
+    """The binary of the Rust local service when `SIMRUN_LOCAL_SERVICE=rust`.
+
+    Returns:
+        The binary, None for the python service (`python` or the variable unset).
+
+    Raises:
+        RuntimeError: The variable is neither `python` nor `rust`, or the directory
+            `SIMRUN_HARNESS_BIN` has no executable `simrun-local`.
+    """
+    which = os.environ.get(LOCAL_SERVICE_ENV) or "python"
+    if which == "python":
+        return None
+    if which != "rust":
+        raise RuntimeError(f"{LOCAL_SERVICE_ENV} is neither python nor rust: {which!r}")
+    directory = os.environ.get(worker.HARNESS_BIN_ENV)
+    binary = Path(directory) / RUST_SERVICE if directory else None
+    if binary is None or not os.access(binary, os.X_OK):
+        raise RuntimeError(
+            f"{LOCAL_SERVICE_ENV}=rust needs the Rust binaries: "
+            f"{worker.HARNESS_BIN_ENV}={directory} has no {RUST_SERVICE}"
+        )
+    return binary
+
+
+def rust_service_argv(
+    binary: Path, root: Path, port: int = 0, idle_exit_s: float | None = None
+) -> list[str]:
+    """The command line of the Rust local service of a project directory.
+
+    The service gets the python of this process (its python task types and the
+    python of its tasks), the environment `service.json` records (`environment`)
+    and the built web app (`web_dir`).
+
+    Args:
+        binary: The binary, see `rust_service`.
+        root: The project directory.
+        port: The port on `127.0.0.1`, 0 for a free one.
+        idle_exit_s: The idle exit of a service in the background.
+
+    Returns:
+        The arguments, the binary first.
+    """
+    argv = [
+        str(binary),
+        "serve",
+        "--root",
+        str(root.absolute()),
+        "--port",
+        str(port),
+        "--python",
+        sys.executable,
+        "--environment",
+        json.dumps(environment()),
+    ]
+    if idle_exit_s is not None:
+        argv += ["--idle-exit", str(idle_exit_s)]
+    web = web_dir()
+    if web is not None:
+        argv += ["--web", str(web)]
+    return argv
+
+
 def _spawn(directory: Path) -> subprocess.Popen[bytes]:
     """Start the service of `directory.parent` detached, its output to the log."""
+    binary = rust_service()
+    if binary is None:
+        argv = [sys.executable, "-m", "simrun", "serve", "--local"]
+        argv += ["--idle-exit", str(IDLE_EXIT_S)]
+    else:
+        argv = rust_service_argv(binary, directory.parent, idle_exit_s=IDLE_EXIT_S)
     with open(directory / LOG_FILE, "ab") as log:
         process = subprocess.Popen(
-            [
-                sys.executable,
-                "-m",
-                "simrun",
-                "serve",
-                "--local",
-                "--idle-exit",
-                str(IDLE_EXIT_S),
-            ],
+            argv,
             cwd=directory.parent,
             stdin=subprocess.DEVNULL,
             stdout=log,

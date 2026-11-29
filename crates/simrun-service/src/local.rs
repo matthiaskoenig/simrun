@@ -511,7 +511,8 @@ fn control(engine: &Arc<dyn Engine>, poll_s: f64, running: &std::sync::atomic::A
 ///
 /// Writes `.simrun/service.json` once the service listens and removes it at the
 /// end; the end cancels every run of the backend and waits for its processes.
-/// `make` makes the engine once the service holds the lock of the directory;
+/// `make` makes the engine of the task types once the service holds the lock
+/// of the directory;
 /// `ready` is called once the service listens, `notify` with what the end of the
 /// service waits for.
 ///
@@ -521,7 +522,7 @@ fn control(engine: &Arc<dyn Engine>, poll_s: f64, running: &std::sync::atomic::A
 /// a failure of the start.
 pub async fn serve_local(
     options: LocalOptions,
-    make: impl FnOnce(&ServiceSettings, &Path) -> Result<Started, String>,
+    make: impl FnOnce(&ServiceSettings, &Path, &TaskTypes) -> Result<Started, String>,
     ready: impl FnOnce(&LocalService),
     notify: impl Fn(&str) + Send + Sync + 'static,
 ) -> Result<(), LocalError> {
@@ -530,7 +531,9 @@ pub async fn serve_local(
     let mut settings = local_settings(&options.root)?;
     settings.web.clone_from(&options.web);
     let token = user_token(&settings)?;
-    let started = make(&settings, &directory).map_err(LocalError::Failed)?;
+    let types =
+        discover_types(options.python.as_deref(), &options.root).map_err(LocalError::Failed)?;
+    let started = make(&settings, &directory, &types).map_err(LocalError::Failed)?;
     if started.killed > 0 {
         crate::service_log::warning(&format!(
             "killed {} processes of runs of a service before",
@@ -538,8 +541,6 @@ pub async fn serve_local(
         ));
     }
     let engine = started.engine;
-    let types =
-        discover_types(options.python.as_deref(), &options.root).map_err(LocalError::Failed)?;
     let service = Arc::new(
         Service::new(settings.clone(), Arc::clone(&engine), Arc::new(types))
             .map_err(LocalError::Failed)?,

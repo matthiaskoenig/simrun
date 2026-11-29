@@ -17,6 +17,7 @@ clap.workspace = true
 futures-util.workspace = true
 getrandom.workspace = true
 indexmap.workspace = true
+log.workspace = true
 nix.workspace = true
 rusqlite.workspace = true
 serde.workspace = true
