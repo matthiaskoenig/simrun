@@ -45,7 +45,8 @@ pub struct WorkerReport {
     pub started: Option<f64>,
     /// The seconds from the start of the harness to the start of its work.
     pub prepare_seconds: f64,
-    /// The user and system seconds of the harness and its children.
+    /// The user and system seconds of the harness and its children: the ones it
+    /// reaped and the ones its samples saw, or the usage of its cgroup.
     pub cpu_seconds: f64,
     /// The seconds the cgroup waited for its CPU quota during the work.
     pub throttled_seconds: Option<f64>,

@@ -11,6 +11,9 @@ use std::time::{Duration, Instant};
 use nix::sys::signal::{Signal, killpg};
 use nix::unistd::{AccessFlags, Pid, access};
 
+/// The CPUs in sysfs.
+pub const SYS_CPU: &str = "/sys/devices/system/cpu";
+
 /// Seconds a `docker kill` may take.
 pub const DOCKER_KILL_S: f64 = 60.0;
 const DOCKER_POLL: Duration = Duration::from_millis(20);
@@ -174,15 +177,124 @@ pub fn machine_memory_gb() -> f64 {
 
 /// The CPUs this process may run on, `os.process_cpu_count()`.
 pub fn process_cpu_count() -> i64 {
+    (cpus().len() as i64).max(1)
+}
+
+/// The CPUs this process may run on (its affinity), by their numbers.
+pub fn cpus() -> Vec<usize> {
     nix::sched::sched_getaffinity(Pid::from_raw(0))
         .map(|set| {
             (0..nix::sched::CpuSet::count())
                 .filter(|&cpu| set.is_set(cpu).unwrap_or(false))
-                .count() as i64
+                .collect()
         })
-        .ok()
-        .filter(|&n| n > 0)
-        .unwrap_or(1)
+        .unwrap_or_default()
+}
+
+/// The CPUs in the order the cores of the machine take them: one thread of
+/// every physical core before the second threads of a core (its hyperthreads),
+/// the fastest cores (`cpuinfo_max_freq`) first among them, so that a task of
+/// a few cores gets whole fast cores; as given without the topology of sysfs.
+pub fn cpu_order(cpus: &[usize], sys: &Path) -> Vec<usize> {
+    let read = |cpu: usize, file: &str| {
+        std::fs::read_to_string(sys.join(format!("cpu{cpu}")).join(file)).ok()
+    };
+    let mut keyed: Vec<(usize, i64, usize)> = cpus
+        .iter()
+        .map(|&cpu| {
+            let siblings = read(cpu, "topology/thread_siblings_list")
+                .map(|list| cpu_list_of(&list))
+                .unwrap_or_default();
+            let thread = siblings.iter().position(|&c| c == cpu).unwrap_or(0);
+            let frequency = read(cpu, "cpufreq/cpuinfo_max_freq")
+                .and_then(|f| f.trim().parse::<i64>().ok())
+                .unwrap_or(0);
+            (thread, -frequency, cpu)
+        })
+        .collect();
+    keyed.sort_unstable();
+    keyed.into_iter().map(|(_, _, cpu)| cpu).collect()
+}
+
+/// The CPUs of a list as the kernel writes it (`0-3,8,10-11`).
+pub fn cpu_list_of(text: &str) -> Vec<usize> {
+    let mut cpus = Vec::new();
+    for part in text.trim().split(',').filter(|p| !p.is_empty()) {
+        match part.split_once('-') {
+            Some((a, b)) => {
+                if let (Ok(a), Ok(b)) = (a.parse::<usize>(), b.parse::<usize>()) {
+                    cpus.extend(a..=b);
+                }
+            }
+            None => cpus.extend(part.parse::<usize>().ok()),
+        }
+    }
+    cpus
+}
+
+/// Run `f` with the calling thread on the CPUs `cpus`, so that the processes
+/// it starts, and theirs, run on them: a child inherits the affinity of the
+/// thread which started it. The affinity of the thread is restored after;
+/// the processes run on every CPU when it cannot be set.
+pub fn on_cpus<T>(cpus: Option<&[usize]>, f: impl FnOnce() -> T) -> T {
+    let Some(cpus) = cpus else { return f() };
+    let thread = Pid::from_raw(0);
+    let before = nix::sched::sched_getaffinity(thread);
+    let mut set = nix::sched::CpuSet::new();
+    let pinned = cpus.iter().all(|&cpu| set.set(cpu).is_ok())
+        && nix::sched::sched_setaffinity(thread, &set).is_ok();
+    if !pinned {
+        log::warn!("the CPUs {cpus:?} cannot be set: the process runs on every CPU");
+    }
+    let result = f();
+    if pinned && let Ok(before) = before {
+        let _ = nix::sched::sched_setaffinity(thread, &before);
+    }
+    result
+}
+
+/// The CPUs as `docker run --cpuset-cpus` takes them.
+pub fn cpu_list(cpus: &[usize]) -> String {
+    cpus.iter()
+        .map(ToString::to_string)
+        .collect::<Vec<_>>()
+        .join(",")
+}
+
+#[cfg(test)]
+mod cpu_tests {
+    use super::*;
+
+    #[test]
+    fn whole_fast_cores_come_first() {
+        let sys = tempfile::tempdir().unwrap();
+        // two cores of two threads at 4.8 GHz, one core of one thread at 3.6 GHz
+        for (cpu, siblings, frequency) in [
+            (0, "0-1", 4_800_000),
+            (1, "0-1", 4_800_000),
+            (2, "2,3", 4_800_000),
+            (3, "2,3", 4_800_000),
+            (4, "4", 3_600_000),
+        ] {
+            let dir = sys.path().join(format!("cpu{cpu}"));
+            std::fs::create_dir_all(dir.join("topology")).unwrap();
+            std::fs::create_dir_all(dir.join("cpufreq")).unwrap();
+            std::fs::write(
+                dir.join("topology/thread_siblings_list"),
+                format!("{siblings}\n"),
+            )
+            .unwrap();
+            std::fs::write(
+                dir.join("cpufreq/cpuinfo_max_freq"),
+                format!("{frequency}\n"),
+            )
+            .unwrap();
+        }
+        assert_eq!(cpu_order(&[0, 1, 2, 3, 4], sys.path()), [0, 2, 4, 1, 3]);
+        // without sysfs as given
+        assert_eq!(cpu_order(&[3, 1, 2], Path::new("/nonexistent")), [1, 2, 3]);
+        assert_eq!(cpu_list_of("0-2,5,7-8\n"), [0, 1, 2, 5, 7, 8]);
+    }
 }
 
 #[cfg(test)]

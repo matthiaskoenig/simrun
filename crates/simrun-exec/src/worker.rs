@@ -19,7 +19,7 @@ use simrun_unit::Request;
 use crate::carrier::{self, CallError, Carrier, HostInstance, Interrupter, ProgressSink};
 use crate::env::{ConfigurationError, MemorySource, TaskPaths};
 use crate::ledger_fs::{self, FsLedger};
-use crate::memory::{MemorySampler, OomKills, Throttled, cpu_seconds};
+use crate::memory::{MemorySampler, OomKills, Throttled};
 use crate::report::{PROGRESS_FILE, WorkerReport, append_progress, write_atomic, write_report};
 use crate::services::Services;
 use crate::{clock, log, pyjson};
@@ -397,7 +397,7 @@ pub fn run_worker(
         failed: units.failed.is_some(),
         started: Some(opts.started.map_or(work_started, |s| s.min(work_started))),
         prepare_seconds: work_started - opts.started.map_or(work_started, |s| s.min(work_started)),
-        cpu_seconds: cpu_seconds(),
+        cpu_seconds: sampler.cpu_seconds(),
         throttled_seconds: throttled.since(),
     };
     if let Err(e) = write_report(&report, &task.paths.task_dir, opts.attempt) {

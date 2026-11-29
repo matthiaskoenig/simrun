@@ -69,6 +69,12 @@ pub fn cpu_throttled_seconds(root: &Path) -> Option<f64> {
     field(root, "cpu.stat", "throttled_usec").map(|v| v as f64 / 1e6)
 }
 
+/// The CPU the processes of the cgroup used (`cpu.stat` `usage_usec`) in
+/// microseconds; `None` without the counter.
+pub fn cpu_usage_usec(root: &Path) -> Option<u64> {
+    field(root, "cpu.stat", "usage_usec").and_then(|v| u64::try_from(v).ok())
+}
+
 #[cfg(test)]
 mod tests {
     //! The tests of `tests/test_cgroup.py`.

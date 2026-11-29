@@ -22,13 +22,13 @@ from simrun.argo import RETRY_LIMIT
 from simrun.config import ClusterConfig
 from simrun.planner import TaskPlan, plan_task
 from simrun.plugins import TaskType, load_task_types
-from simrun.resources import ResolvedResources
+from simrun.resources import ResolvedResources, ResourceKey, ResourceStore
 from simrun.service import local_backend
 from simrun.service.backend import FailedAttempt
 from simrun.service.local_backend import LocalBackend
 from simrun.snapshot import SourceProvenance
 from simrun.store import RunRecord, RunState, RunStore, TaskState
-from simrun.worker import MERGED_MARKER, PROVENANCE_FILE, SETTINGS_FILE
+from simrun.worker import MERGED_MARKER, PROVENANCE_FILE, SETTINGS_FILE, WorkerReport
 from simrun.workflow import Priority, SplitMode, Workflow
 
 PYTHON = sys.executable
@@ -528,7 +528,7 @@ def test_the_run_chooses_docker(backends, tmp_path, docker_calls):
     assert _wait(backend, name).phase == "Succeeded"
     [call] = _calls(docker_calls)
     store, scratch = tmp_path / "store", tmp_path / "scratch"
-    assert call[:12] == [
+    assert call[:13] == [
         "run",
         "--rm",
         "--init",
@@ -540,10 +540,12 @@ def test_the_run_chooses_docker(backends, tmp_path, docker_calls):
         f"{scratch}:{scratch}",
         "--user",
         f"{os.getuid()}:{os.getgid()}",
+        # the container on the CPU of its core
+        f"--cpuset-cpus={backend.cpus[0]}",
         "-e",
     ]
     assert call[-4:] == ["localhost:5000/tools:1", PYTHON, "-c", "print('boxed')"]
-    options = call[11:-4]
+    options = call[12:-4]
     assert options[::2] == ["-e"] * (len(options) // 2)
     env = dict(value.split("=", 1) for value in options[1::2])
     task_dir = store / "runs" / run.id / "tasks" / "boxed"
@@ -621,6 +623,8 @@ def test_placements_of_the_running_processes(backends):
     code = "print('ready', flush=True); import time; time.sleep(30)"
     run, name = _submit(backend, [_command("slow", code, cores=2)])
     _wait(backend, name, lambda s: "ready" in _log(backend, name, "slow"))
+    # the process may print before the backend recorded it
+    _wait(backend, name, lambda s: bool(backend.placements()))
     [placement] = backend.placements()
     assert placement.workflow == name
     assert placement.dag_task == "slow"
@@ -823,3 +827,84 @@ def test_an_unsplit_task_of_a_plugin_runs_without_an_image(
     assert status.phase == "Succeeded", (status, _log(backend, name, "echo"))
     out = RunStore(backend.store).run_dir(run.id) / "tasks" / "echo" / "out"
     assert (out / "echo.txt").read_text() == "hi"
+
+
+def _report(backend: LocalBackend, run_id: str, task_id: str) -> dict[str, Any]:
+    """The report of the coordinator of a split task."""
+    path = backend._task_dir(run_id, task_id) / "workers" / f"{task_id}-w0-0.json"
+    return json.loads(path.read_text())
+
+
+def _squares(task_id: str, sleep_s: float = 0.05) -> dict[str, Any]:
+    return {
+        "id": task_id,
+        "type": "demo.squares",
+        "settings": {"n": 40, "sleep_s": sleep_s},
+    }
+
+
+def test_independent_tasks_run_side_by_side_with_a_share_of_the_cores(backends):
+    backend = backends(cores=4)
+    run, name = _submit(backend, [_squares("a"), _squares("b")])
+    assert _wait(backend, name).phase == "Succeeded"
+    # each planned with the 4 cores of the machine, admitted with half of them
+    assert run.plans["a"]["shape"]["processes"] == 4
+    a, b = _report(backend, run.id, "a"), _report(backend, run.id, "b")
+    assert (a["processes"], b["processes"]) == (2, 2)
+
+    def span(report: dict[str, Any]) -> tuple[float, float]:
+        start = report["started"]
+        return start, start + report["prepare_seconds"] + report["seconds"]
+
+    (a0, a1), (b0, b1) = span(a), span(b)
+    assert a0 < b1 and b0 < a1, "the tasks overlap"
+
+
+def test_the_longest_learned_work_gets_the_most_cores(backends, tmp_path):
+    resources = ResourceStore(tmp_path / "simrun.sqlite")
+    # the key of demo.squares is its `sleep_s`: 0.02 is the long one
+    for sleep_s, seconds in ((0.0, 0.01), (0.02, 1.0)):
+        key = ResourceKey("demo.squares", "", json.dumps(sleep_s))
+        report = WorkerReport(
+            worker="w", node="n", processes=1, units_done=[0], unit_seconds=seconds
+        )
+        resources.record(key, report, base_gb=0.5)
+    backend = backends(cores=8, resources=resources)
+    run, name = _submit(backend, [_squares("short", 0.0), _squares("long", 0.02)])
+    assert _wait(backend, name).phase == "Succeeded"
+    assert _report(backend, run.id, "short")["processes"] == 1
+    assert _report(backend, run.id, "long")["processes"] == 7
+
+
+def test_a_process_runs_on_the_cpus_of_its_cores(backends):
+    if len(os.sched_getaffinity(0)) < 2:
+        pytest.skip("one CPU")
+    backend = backends(cores=2)
+    cpus = backend.cpus
+    code = "import os, time; print('cpus', sorted(os.sched_getaffinity(0))); time.sleep(0.5)"
+    _, name = _submit(backend, [_command("one", code), _command("two", code)])
+    assert _wait(backend, name).phase == "Succeeded"
+    seen = sorted(
+        line
+        for task in ("one", "two")
+        for line in _log(backend, name, task).splitlines()
+        if line.startswith("cpus")
+    )
+    assert seen == sorted([f"cpus [{cpus[0]}]", f"cpus [{cpus[1]}]"])
+
+
+def test_whole_fast_cores_come_first(tmp_path):
+    # two cores of two threads at 4.8 GHz, one core of one thread at 3.6 GHz
+    for cpu, siblings, frequency in [
+        (0, "0-1", 4_800_000),
+        (1, "0-1", 4_800_000),
+        (2, "2,3", 4_800_000),
+        (3, "2,3", 4_800_000),
+        (4, "4", 3_600_000),
+    ]:
+        (tmp_path / f"cpu{cpu}" / "topology").mkdir(parents=True)
+        (tmp_path / f"cpu{cpu}" / "cpufreq").mkdir()
+        (tmp_path / f"cpu{cpu}/topology/thread_siblings_list").write_text(siblings)
+        (tmp_path / f"cpu{cpu}/cpufreq/cpuinfo_max_freq").write_text(f"{frequency}\n")
+    assert local_backend.cpu_order([0, 1, 2, 3, 4], tmp_path) == [0, 2, 4, 1, 3]
+    assert local_backend.cpu_order([3, 1, 2], tmp_path / "none") == [1, 2, 3]

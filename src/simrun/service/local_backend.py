@@ -4,9 +4,13 @@
 coordinator (`simrun-worker` with `SIMRUN_ROLE=base`, which merges itself), a plugin
 command through `simrun-exec` and a `command` task with its args directly or in its
 image with `docker run` (a container named after the run, the node and the
-attempt, killed with `docker kill` on a cancel). A task starts when the tasks it reads from succeeded and its
-cores fit into the free cores of the machine; the tasks of several runs take them in
-the order of their submission. The nodes and phases of its status are the ones of
+attempt, killed with `docker kill` on a cancel). A task starts when the tasks it
+reads from succeeded and its share of the cores and memory of the machine is free
+(`simrun.admission`): its plan is the most it can use, the waiting tasks of all runs
+are admitted in the order of their submission, and the cores are shared by the work
+their keys took before (`ResourceStore.work`), so independent tasks run side by side.
+A process runs on the CPUs of its cores (its affinity, `--cpuset-cpus` in a
+container), so the processes of a task which sizes its pool by its CPUs fit them. The nodes and phases of its status are the ones of
 the Argo workflow of the run, so the controller decides the states of the tasks as
 on the cluster. Every process runs in its own process group with its stdout and
 stderr in `<task dir>/logs/<node>-<attempt>.log`; while it runs,
@@ -23,6 +27,7 @@ called outside of it after every start and end of a process.
 """
 
 import contextlib
+import dataclasses
 import json
 import logging
 import os
@@ -33,17 +38,19 @@ import socket
 import subprocess
 import sys
 import threading
-from collections.abc import Callable
+from collections.abc import Callable, Generator
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import BinaryIO, Literal
 
 from simrun import podspec, worker
+from simrun.admission import Candidate, Grant, admit
 from simrun.argo import RETRY_LIMIT, workflow_name
 from simrun.config import ClusterConfig
 from simrun.planner import Node, PodShape, TaskPlan
 from simrun.plugins import TaskType
-from simrun.plugins_builtin import CommandSettings
+from simrun.plugins_builtin import COMMAND, CommandSettings
+from simrun.resources import ResourceStore, resource_key, settings_digest
 from simrun.service import local_env
 from simrun.service.app import CONFIG_ENV, load_settings
 from simrun.service.backend import (
@@ -82,6 +89,19 @@ unknown (KeyError), which the controller resolves from its record."""
 Commands = Literal["direct", "docker"]
 
 
+@dataclass(frozen=True)
+class _Taken:
+    """What an admitted node holds of the machine.
+
+    Attributes:
+        slots: Its cores, by their slots.
+        grant: Its cores and memory.
+    """
+
+    slots: tuple[int, ...]
+    grant: Grant
+
+
 @dataclass(eq=False)
 class _Node:
     """A node of the DAG of a run: one process per attempt.
@@ -95,13 +115,21 @@ class _Node:
         env: The `SIMRUN_*` variables of its process besides the ones of the
             attempt.
         shape: The pod shape of its plan.
-        cores: The cores it takes of the machine.
+        min_cores: The fewest cores it runs with, its cores for a task of fixed
+            cores.
+        max_cores: The most cores it can use: the processes of its plan.
+        fixed: Whether its cores and memory are those of its plan, not a share.
+        memory_base_gb: Its memory besides its processes in GiB, the hint of its
+            type.
+        work_s: The CPU seconds of its work as learned.
         scratch: Its scratch directory.
         worker: Its `SIMRUN_WORKER`, None for an unsplit task.
         image: The image its command runs in with `docker run`, None to run it
             directly.
         phase: Its phase, None while it waits for its dependencies.
         admitted: Whether its cores are taken and its process is to be started.
+        grant: The cores (slots of the machine) and the memory of its admission,
+            until its attempt ended.
         attempt: The attempt of its current or next process.
         retry_memory: Whether the attempt has the retry memory: the one before
             was killed (exit 137).
@@ -116,17 +144,70 @@ class _Node:
     command: list[str]
     env: dict[str, str]
     shape: PodShape
-    cores: int
+    min_cores: int
+    max_cores: int
+    fixed: bool
+    memory_base_gb: float
+    work_s: float | None
     scratch: Path
     worker: str | None
     image: str | None
     phase: str | None = None
     admitted: bool = False
+    grant: _Taken | None = None
     attempt: int = 0
     retry_memory: bool = False
     process: subprocess.Popen[bytes] | None = None
     container: str | None = None
     failed: list[FailedAttempt] = field(default_factory=list)
+
+    def candidate(self) -> Candidate:
+        """What it waits for in its admission, with the retry memory after a kill."""
+        shape = self.shape
+        if self.fixed:
+            memory = shape.retry_memory_gb if self.retry_memory else shape.memory_gb
+            return Candidate(self.min_cores, self.max_cores, memory, 0.0, self.work_s)
+        candidate = Candidate(
+            self.min_cores,
+            self.max_cores,
+            self.memory_base_gb,
+            shape.per_worker_gb,
+            self.work_s,
+        )
+        if self.retry_memory:
+            # the processes the retry memory of the plan holds
+            most = self.max_cores
+            retry = dataclasses.replace(
+                candidate, per_worker_gb=shape.retry_per_worker_gb
+            )
+            while most > 1 and retry.memory_gb(most) > shape.retry_memory_gb:
+                most -= 1
+            candidate = dataclasses.replace(retry, max_cores=most)
+        return candidate
+
+
+@contextlib.contextmanager
+def _on_cpus(cpus: tuple[int, ...] | None) -> Generator[None]:
+    """The calling thread on the CPUs `cpus`, so the processes it starts run there.
+
+    A child inherits the affinity of the thread which started it; the affinity of
+    the thread is restored after, and without one which can be set the processes
+    run on every CPU.
+    """
+    if cpus is None:
+        yield
+        return
+    before = os.sched_getaffinity(0)
+    try:
+        os.sched_setaffinity(0, cpus)
+    except OSError as e:
+        logger.warning("the CPUs %s cannot be set: %s", cpus, e)
+        yield
+        return
+    try:
+        yield
+    finally:
+        os.sched_setaffinity(0, before)
 
 
 @dataclass(eq=False)
@@ -215,6 +296,52 @@ def _activate(env: dict[str, str], python: Path, venv: Path | None) -> None:
     )
 
 
+SYS_CPU = Path("/sys/devices/system/cpu")
+
+
+def _cpus_of(text: str) -> list[int]:
+    """The CPUs of a list as the kernel writes it (`0-3,8,10-11`)."""
+    cpus: list[int] = []
+    for part in filter(None, text.strip().split(",")):
+        first, _, last = part.partition("-")
+        try:
+            cpus.extend(range(int(first), int(last or first) + 1))
+        except ValueError:
+            continue
+    return cpus
+
+
+def cpu_order(cpus: list[int], sys_cpu: Path = SYS_CPU) -> list[int]:
+    """The CPUs in the order the cores of the machine take them.
+
+    One thread of every physical core before the second threads of a core (its
+    hyperthreads), the fastest cores (`cpuinfo_max_freq`) first among them, so a task
+    of a few cores gets whole fast cores; as given without the topology of sysfs.
+    """
+
+    def key(cpu: int) -> tuple[int, int, int]:
+        def read(name: str) -> str | None:
+            try:
+                return (sys_cpu / f"cpu{cpu}" / name).read_text()
+            except OSError:
+                return None
+
+        siblings = _cpus_of(read("topology/thread_siblings_list") or "")
+        thread = siblings.index(cpu) if cpu in siblings else 0
+        try:
+            frequency = int((read("cpufreq/cpuinfo_max_freq") or "0").strip())
+        except ValueError:
+            frequency = 0
+        return thread, -frequency, cpu
+
+    return sorted(cpus, key=key)
+
+
+def _cpu_list(cpus: tuple[int, ...]) -> str:
+    """The CPUs as `docker run --cpuset-cpus` takes them."""
+    return ",".join(str(cpu) for cpu in cpus)
+
+
 def _container(run_id: str, node: str, attempt: int) -> str:
     """The name of the container of an attempt, valid for docker."""
     return re.sub(r"[^a-zA-Z0-9_.-]", "-", f"simrun-{run_id}-{node}-{attempt}")
@@ -236,6 +363,11 @@ class LocalBackend:
         cores: The cores of the machine the tasks share.
         memory_gb: The memory of the machine in GiB.
         hostname: The name of the machine, its one node.
+        cpus: The CPU of every core of the machine, which a process of its cores
+            runs on; None when the processes are not pinned.
+        resources: The store of the resources the work of the tasks is learned
+            from, by which the waiting tasks share the cores; equal shares
+            without.
     """
 
     name = "local"
@@ -252,6 +384,7 @@ class LocalBackend:
         cores: int | None = None,
         memory_gb: float | None = None,
         envs: Path | None = None,
+        resources: ResourceStore | None = None,
     ) -> None:
         """Create the backend.
 
@@ -264,21 +397,31 @@ class LocalBackend:
                 default.
             envs: The root of the venvs of the runs, `envs` beside `scratch` by
                 default.
+            resources: The store of the learned resources, the work of the tasks.
         """
         self.store = store.absolute()
         self.scratch = scratch.absolute()
         self.envs = (envs or scratch.parent / "envs").absolute()
         self.commands = commands
-        self.cores = cores or os.process_cpu_count() or 1
+        available = cpu_order(sorted(os.sched_getaffinity(0)))
+        self.cores = cores or len(available) or 1
+        # the CPU of every core (slot), which a process of its cores is pinned to,
+        # in `cpu_order`; None with more cores than the CPUs of the service
+        self.cpus = (
+            tuple(available[: self.cores]) if len(available) >= self.cores else None
+        )
         self.memory_gb = memory_gb if memory_gb is not None else _machine_memory_gb()
         self.hostname = socket.gethostname()
+        self.resources = resources
         self._cond = threading.Condition()
         self._runs: dict[str, _Run] = {}
         # the runs with a node which has not ended, in the order of submission
         self._active: dict[str, _Run] = {}
         # the ended runs in the order of their end, the latest `ENDED_KEPT`
         self._ended: list[str] = []
-        self._used = 0
+        # whether a core (slot) of the machine is held, and the memory held in GiB
+        self._taken = [False] * self.cores
+        self._memory_used = 0
         self._callbacks: list[Callable[[], None]] = []
         self._closed = False
 
@@ -364,7 +507,7 @@ class LocalBackend:
             for node in run.nodes.values():
                 if node.admitted:
                     node.admitted = False
-                    self._used -= node.cores
+                    self._release(node)
                 if node.phase == RUNNING:
                     if node.process is not None:
                         targets.append((node.process, node.container))
@@ -427,12 +570,8 @@ class LocalBackend:
                     pod=f"{run.name}-{node.name}-{node.attempt}",
                     node=self.hostname,
                     phase=RUNNING,
-                    cores=node.cores,
-                    memory_gb=float(
-                        node.shape.retry_memory_gb
-                        if node.retry_memory
-                        else node.shape.memory_gb
-                    ),
+                    cores=node.grant.grant.cores if node.grant else 0,
+                    memory_gb=float(node.grant.grant.memory_gb if node.grant else 0),
                     worker=node.worker,
                     attempt=node.attempt,
                 )
@@ -489,9 +628,20 @@ class LocalBackend:
         nodes: dict[str, _Node] = {}
         for task in record.workflow.order():
             task_type = types[task.type]
-            shape = plans[task.id].shape
+            plan = plans[task.id]
+            shape = plan.shape
             name = names[task.id]
-            cores = max(1, min(shape.cores, self.cores))
+            max_cores = max(1, min(shape.cores, self.cores))
+            # a command of its cores, or one process: its plan; else a share
+            fixed = not task_type.splittable and (
+                task_type.name == COMMAND.name or not task_type.uses_cores
+            )
+            work_s = None
+            if self.resources is not None:
+                model = record.sources[0].name if record.sources else ""
+                key = resource_key(task_type, task.settings, model)
+                learned = self.resources.work(key, settings_digest(task.settings))
+                work_s = learned.of(plan.units)
             scratch = self.scratch / record.id / task.id
             if task_type.splittable:
                 scratch = scratch / name
@@ -506,7 +656,6 @@ class LocalBackend:
                     if os.environ.get(name)
                 },
                 "SIMRUN_NODE": self.hostname,
-                "SIMRUN_CORES": str(cores),
                 # the cgroup is the one of the machine or the session, not the task's
                 worker.MEMORY_SOURCE_ENV: "process",
             }
@@ -542,7 +691,11 @@ class LocalBackend:
                 command=argv,
                 env=env,
                 shape=shape,
-                cores=cores,
+                min_cores=max_cores if fixed else 1,
+                max_cores=max_cores,
+                fixed=fixed,
+                memory_base_gb=task_type.hint.memory_base_gb,
+                work_s=work_s,
                 scratch=scratch,
                 worker=worker_id,
                 image=image,
@@ -554,9 +707,10 @@ class LocalBackend:
 
         Called with the condition held. A node whose dependencies succeeded waits
         for its cores (`Pending`), one whose dependency failed or was omitted is
-        omitted. The waiting nodes take the free cores in the order of their runs
-        and of the DAG; the first which does not fit stops the admission, so a
-        large task is not passed by smaller ones forever.
+        omitted. The waiting nodes are admitted in the order of their runs and of
+        the DAG with a share of the free cores and memory (`simrun.admission`): the
+        first which does not fit stops the admission, so a large task is not passed
+        by smaller ones forever.
         """
         for run in list(self._active.values()):
             for node in run.nodes.values():
@@ -572,18 +726,37 @@ class LocalBackend:
                 self._ended.append(run.name)
         while len(self._ended) > ENDED_KEPT:
             del self._runs[self._ended.pop(0)]
-        for run in self._active.values():
-            if run.cancelled:
-                continue
-            for node in run.nodes.values():
-                if node.phase not in WAITING or node.admitted:
-                    continue
-                if node.cores > self.cores - self._used:
-                    self._cond.notify_all()
-                    return
+        waiting = [
+            node
+            for run in self._active.values()
+            if not run.cancelled
+            for node in run.nodes.values()
+            if node.phase in WAITING and not node.admitted and node.grant is None
+        ]
+        if waiting:
+            free = self._taken.count(False)
+            grants = admit(
+                free,
+                self.memory_gb - self._memory_used,
+                free == len(self._taken) and self._memory_used == 0,
+                [n.candidate() for n in waiting],
+            )
+            for node, grant in zip(waiting, grants, strict=False):
+                slots = [i for i, t in enumerate(self._taken) if not t][: grant.cores]
+                for slot in slots:
+                    self._taken[slot] = True
+                self._memory_used += grant.memory_gb
+                node.grant = _Taken(tuple(slots), grant)
                 node.admitted = True
-                self._used += node.cores
         self._cond.notify_all()
+
+    def _release(self, node: _Node) -> None:
+        """Give back what a node holds of the machine; with the condition held."""
+        if node.grant is not None:
+            for slot in node.grant.slots:
+                self._taken[slot] = False
+            self._memory_used -= node.grant.grant.memory_gb
+            node.grant = None
 
     def _drive(self, run: _Run) -> None:
         """Start the admitted nodes of a run until every node of it ended."""
@@ -615,7 +788,7 @@ class LocalBackend:
         with self._cond:
             if run.cancelled:
                 node.phase = OMITTED if node.attempt == 0 else FAILED
-                self._used -= node.cores
+                self._release(node)
                 self._advance()
                 return
         try:
@@ -652,16 +825,23 @@ class LocalBackend:
         log.mkdir(parents=True, exist_ok=True)
         node.scratch.mkdir(parents=True, exist_ok=True)
         shape = node.shape
+        held = node.grant
+        assert held is not None, "a started node was admitted"
+        cpus = (
+            None if self.cpus is None else tuple(self.cpus[slot] for slot in held.slots)
+        )
         values = node.env | {
             "SIMRUN_ATTEMPT": str(node.attempt),
-            "SIMRUN_MEMORY_LIMIT_GB": podspec.number(shape.memory_gb),
+            # the cores and the memory of its admission, by which the harness sizes
+            # its pool
+            "SIMRUN_CORES": str(held.grant.cores),
+            "SIMRUN_MEMORY_LIMIT_GB": podspec.number(held.grant.memory_gb),
         }
         if node.retry_memory:
             values |= {
                 "SIMRUN_MEMORY_PER_WORKER_GB": podspec.number(
                     shape.retry_per_worker_gb
                 ),
-                "SIMRUN_MEMORY_LIMIT_GB": podspec.number(shape.retry_memory_gb),
             }
         # the variables of the service, e.g. of a shell, are no business of a task
         env = {k: v for k, v in os.environ.items() if not k.startswith("SIMRUN_")}
@@ -683,6 +863,7 @@ class LocalBackend:
                     *("-v", f"{self.store}:{self.store}"),
                     *("-v", f"{self.scratch}:{self.scratch}"),
                     *("--user", f"{os.getuid()}:{os.getgid()}"),
+                    *(() if cpus is None else (f"--cpuset-cpus={_cpu_list(cpus)}",)),
                     *(o for k, v in values.items() for o in ("-e", f"{k}={v}")),
                     node.image,
                     *node.command,
@@ -704,14 +885,15 @@ class LocalBackend:
                 _activate(env, Path(sys.executable), venv)
             if error is None:
                 try:
-                    process = subprocess.Popen(
-                        argv,
-                        stdin=subprocess.DEVNULL,
-                        stdout=out,
-                        stderr=subprocess.STDOUT,
-                        env=env,
-                        start_new_session=True,
-                    )
+                    with _on_cpus(cpus):
+                        process = subprocess.Popen(
+                            argv,
+                            stdin=subprocess.DEVNULL,
+                            stdout=out,
+                            stderr=subprocess.STDOUT,
+                            env=env,
+                            start_new_session=True,
+                        )
                 except OSError as e:
                     error = f"the command of task {node.task_id} cannot start: {e}"
                 else:
@@ -830,7 +1012,7 @@ class LocalBackend:
         with self._cond:
             node.process = None
             node.container = None
-            self._used -= node.cores
+            self._release(node)
             if code == 0:
                 node.phase = SUCCEEDED
             else:

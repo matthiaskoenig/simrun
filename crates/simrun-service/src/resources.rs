@@ -13,8 +13,10 @@ use indexmap::IndexMap;
 use rusqlite::Connection;
 use simrun_core::manifest::Hint;
 use simrun_core::planner::ResolvedResources;
-use simrun_core::resources::{Observation, ResourceKey, WINDOW, resolve};
+use simrun_core::pyfmt::json_dumps;
+use simrun_core::resources::{LearnedWork, Observation, ResourceKey, WINDOW, resolve};
 use simrun_core::time::Timestamp;
+use simrun_core::value::{Map, Value};
 use simrun_core::workflow::ResourceOverride;
 use simrun_exec::report::WorkerReport;
 
@@ -23,6 +25,26 @@ use crate::service_log;
 
 /// Bytes of a GiB.
 pub const GIB: f64 = 1_073_741_824.0;
+
+/// The core seconds and the seconds of a unit of observations.
+type WorkRows = Vec<(Option<f64>, Option<f64>)>;
+
+/// The digest of the settings of a task, `simrun.resources.settings_digest`:
+/// SHA-256 of their JSON with sorted keys, by which the work of the same task is
+/// learned.
+pub fn settings_digest(settings: &IndexMap<String, Value>) -> String {
+    use sha2::Digest;
+    let map: Map = settings
+        .iter()
+        .map(|(k, v)| (Value::Str(k.clone()), v.clone()))
+        .collect();
+    let digest = sha2::Sha256::digest(json_dumps(&Value::Map(map), true).as_bytes());
+    digest.iter().fold(String::new(), |mut out, b| {
+        use std::fmt::Write;
+        let _ = write!(out, "{b:02x}");
+        out
+    })
+}
 
 /// The key of a text of the store; the parts it lacks are empty.
 pub fn key_of_text(text: &str) -> ResourceKey {
@@ -75,6 +97,22 @@ impl ResourceStore {
                 [],
             )?;
         }
+        if !table_columns(&con, "observations")?
+            .iter()
+            .any(|c| c == "core_seconds")
+        {
+            // a store of simrun 0.4 and before
+            con.execute("ALTER TABLE observations ADD COLUMN core_seconds REAL", [])?;
+        }
+        if !table_columns(&con, "observations")?
+            .iter()
+            .any(|c| c == "settings")
+        {
+            con.execute(
+                "ALTER TABLE observations ADD COLUMN settings TEXT NOT NULL DEFAULT ''",
+                [],
+            )?;
+        }
         con.execute(
             "CREATE INDEX IF NOT EXISTS observations_key ON observations (key)",
             [],
@@ -106,6 +144,7 @@ impl ResourceStore {
         base_gb: f64,
         oom: bool,
         run: &str,
+        settings: &str,
     ) -> Result<(), rusqlite::Error> {
         let measured = if oom {
             report.memory_limit_bytes
@@ -129,20 +168,25 @@ impl ResourceStore {
         // rounds of the units over the processes of the pods
         let seconds = (!report.units_done.is_empty())
             .then(|| report.unit_seconds / report.units_done.len() as f64);
-        if per_worker.is_none() && seconds.is_none() {
+        // the cores the worker held, by which the local backend shares the cores
+        let held = report.seconds * report.processes as f64;
+        let cores = (held != 0.0).then_some(held);
+        if per_worker.is_none() && seconds.is_none() && cores.is_none() {
             return Ok(());
         }
         self.connect()?.execute(
             "INSERT INTO observations \
-             (key, per_worker_gb, seconds_per_unit, oom, created, run) \
-             VALUES (?, ?, ?, ?, ?, ?)",
+             (key, per_worker_gb, seconds_per_unit, oom, created, run, core_seconds, settings) \
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
             rusqlite::params![
                 key.text(),
                 per_worker,
                 seconds,
                 i64::from(oom),
                 Timestamp::now().secs_f64(),
-                run
+                run,
+                cores,
+                settings
             ],
         )?;
         Ok(())
@@ -167,6 +211,47 @@ impl ResourceStore {
             .collect::<Result<Vec<_>, _>>()?;
         rows.reverse();
         Ok(rows)
+    }
+
+    /// What the work of a task of a key took: the medians of the core seconds
+    /// of a worker (its seconds times its processes) and of the seconds of a unit over the last [`WINDOW`]
+    /// observations which have them, without the ones of a worker killed for
+    /// memory, `ResourceStore.work`. The observations of the same settings (their
+    /// [`settings_digest`]) when there are any, else the ones of the key: two
+    /// tasks of one key (a type without a `cost_setting`) may do very different
+    /// work.
+    pub fn work(&self, key: &ResourceKey, settings: &str) -> Result<LearnedWork, rusqlite::Error> {
+        let con = self.connect()?;
+        let select = |exact: bool| -> Result<WorkRows, rusqlite::Error> {
+            let filter = if exact { " AND settings = ?3" } else { "" };
+            let mut query = con.prepare(&format!(
+                "SELECT core_seconds, seconds_per_unit FROM observations \
+                 WHERE key = ?1 AND oom = 0{filter} ORDER BY rowid DESC LIMIT ?2"
+            ))?;
+            let row = |row: &rusqlite::Row<'_>| {
+                Ok((row.get::<_, Option<f64>>(0)?, row.get::<_, Option<f64>>(1)?))
+            };
+            if exact {
+                query
+                    .query_map(rusqlite::params![key.text(), WINDOW as i64, settings], row)?
+                    .collect()
+            } else {
+                query
+                    .query_map(rusqlite::params![key.text(), WINDOW as i64], row)?
+                    .collect()
+            }
+        };
+        let mut rows = if settings.is_empty() {
+            Vec::new()
+        } else {
+            select(true)?
+        };
+        if rows.is_empty() {
+            rows = select(false)?;
+        }
+        let cores: Vec<f64> = rows.iter().filter_map(|r| r.0).collect();
+        let seconds: Vec<f64> = rows.iter().filter_map(|r| r.1).collect();
+        Ok(LearnedWork::of_values(&cores, &seconds))
     }
 
     /// The observations of every key of a model, what the web app estimates with:

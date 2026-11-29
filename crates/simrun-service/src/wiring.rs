@@ -8,11 +8,12 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
-use simrun_backend_local::{LocalBackend, Options};
+use simrun_backend_local::{Learned, LocalBackend, Options};
 use simrun_core::backend::{Backend, PodLog};
 use simrun_core::estimate::KeyObservations;
 use simrun_core::manifest::Hint;
 use simrun_core::planner::ResolvedResources;
+use simrun_core::resources::LearnedWork;
 use simrun_core::resources::ResourceKey;
 use simrun_core::store::RunRecord;
 use simrun_core::workflow::ResourceOverride;
@@ -241,6 +242,15 @@ pub fn local_engine(
     if let Some(python) = python {
         options.python = Some(PathBuf::from(python));
     }
+    // the waiting tasks share the cores by the work their keys took before
+    let resources = ResourceStore::open(&settings.db).map_err(|e| e.to_string())?;
+    options.learned = Some(Learned(Arc::new(move |key, settings| {
+        let digest = crate::resources::settings_digest(settings);
+        resources.work(key, &digest).unwrap_or_else(|error| {
+            crate::service_log::warning(&format!("the work of {key:?}: {error}"));
+            LearnedWork::default()
+        })
+    })));
     let backend = Arc::new(LocalBackend::new(options));
     let killed = backend.kill_orphans();
     let engine = ControllerEngine::new(settings, backend, types)?;

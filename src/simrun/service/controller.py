@@ -65,7 +65,7 @@ from simrun import podspec
 from simrun.planner import PodShape, TaskPlan
 from simrun.plugins import TaskType
 from simrun.plugins_builtin import COMMAND
-from simrun.resources import GIB, ResourceStore, resource_key
+from simrun.resources import GIB, ResourceStore, resource_key, settings_digest
 from simrun.service import logs
 from simrun.service.backend import (
     FINAL_PHASES,
@@ -1002,6 +1002,7 @@ class Controller:
         task_type = self.types[task.type]
         model = record.sources[0].name if record.sources else ""
         key = resource_key(task_type, task.settings, model)
+        digest = settings_digest(task.settings)
         base = task_type.hint.memory_base_gb
         marks.mkdir(exist_ok=True)
         for name in reports:
@@ -1014,7 +1015,9 @@ class Controller:
                 (marks / name).touch()
                 continue
             oom = is_oom(report, attempt_of(name), record.oom_kills)
-            self.resources.record(key, report, base, oom=oom, run=record.id)
+            self.resources.record(
+                key, report, base, oom=oom, run=record.id, settings=digest
+            )
             (marks / name).touch()
         shape = record.plans.get(task_id, {}).get("shape")
         for w, attempt in sorted(kills):
@@ -1027,5 +1030,7 @@ class Controller:
                 processes=shape["processes"],
                 memory_limit_bytes=int(shape["memory_gb"] * GIB),
             )
-            self.resources.record(key, report, base, oom=True, run=record.id)
+            self.resources.record(
+                key, report, base, oom=True, run=record.id, settings=digest
+            )
             mark.touch()

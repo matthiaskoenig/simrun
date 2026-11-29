@@ -50,6 +50,7 @@ import simrun
 from simrun import worker
 from simrun.config import ClusterConfig
 from simrun.plugins import ENTRY_POINT_GROUP
+from simrun.resources import ResourceStore
 from simrun.service.app import ServiceSettings, create_app
 from simrun.service.auth import load_tokens
 from simrun.service.local_backend import LocalBackend
@@ -433,7 +434,10 @@ def serve_local(
     with _service_lock(directory):
         settings = local_settings(root)
         token = _user_token(settings)
-        backend = LocalBackend(settings.store, directory / "scratch")
+        # the waiting tasks share the cores by the work their keys took before
+        backend = LocalBackend(
+            settings.store, directory / "scratch", resources=ResourceStore(settings.db)
+        )
         killed = backend.kill_orphans()
         if killed:
             logger.warning("killed %d processes of runs of a service before", killed)

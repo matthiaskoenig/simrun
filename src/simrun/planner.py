@@ -138,7 +138,7 @@ class TaskPlan:
     coordinator_merges: bool = False
 
 
-def _whole_gib(gib: float) -> int:
+def whole_gib(gib: float) -> int:
     """GiB rounded up to whole GiB, ignoring floating point noise.
 
     `0.5 + 15 * 0.30000000000000004` is 5.000000000000001, which `math.ceil` makes 6:
@@ -216,7 +216,7 @@ def shape(
         retry_n = _fit(retry_node, base, retry_per_worker)
     if retry_n is not None:
         retry_n = min(retry_n, n)
-        retry_memory = _whole_gib(base + retry_per_worker * retry_n)
+        retry_memory = whole_gib(base + retry_per_worker * retry_n)
     else:
         logger.warning(
             "a retry with %s GiB per worker fits on no node, "
@@ -228,7 +228,7 @@ def shape(
         retry_per_worker = max(0.0, retry_memory - base)
     return PodShape(
         cores=n,
-        memory_gb=_whole_gib(base + per_worker * n),
+        memory_gb=whole_gib(base + per_worker * n),
         processes=n,
         per_worker_gb=per_worker,
         retry_memory_gb=retry_memory,
@@ -239,7 +239,7 @@ def shape(
 
 
 def _command_shape(settings: CommandSettings, nodes: list[Node]) -> PodShape:
-    memory = _whole_gib(settings.memory_gb)
+    memory = whole_gib(settings.memory_gb)
     fitting = [
         n
         for n in _usable(nodes, settings.gpus)
@@ -254,7 +254,7 @@ def _command_shape(settings: CommandSettings, nodes: list[Node]) -> PodShape:
         )
     node_memory = max(n.memory_gb for n in fitting)
     retry = max(
-        memory, min(_whole_gib(settings.memory_gb * RETRY_FACTOR), int(node_memory))
+        memory, min(whole_gib(settings.memory_gb * RETRY_FACTOR), int(node_memory))
     )
     return PodShape(
         cores=settings.cores,

@@ -45,6 +45,7 @@ import yaml
 from pydantic import BaseModel, ValidationError
 
 from simrun import podspec
+from simrun.admission import Candidate, admit
 from simrun.config import ClusterConfig
 from simrun.demo import SQUARES
 from simrun.ledger import Ledger
@@ -1086,6 +1087,43 @@ def _observation(rng: random.Random, runs: list[str]) -> Observation:
     )
 
 
+def admission_cases(n: int = 400) -> list[dict[str, Any]]:
+    """The admissions of `simrun.admission.admit` over a seeded sweep of machines."""
+    rng = random.Random(20261129)
+    cases: list[dict[str, Any]] = []
+    for i in range(n):
+        candidates = []
+        for _ in range(rng.randint(0, 6)):
+            fixed = rng.random() < 0.3
+            low = rng.randint(1, 4)
+            high = low if fixed else rng.randint(low, 24)
+            work = rng.choice([None, 0.0, 0.4, rng.uniform(1, 300), rng.uniform(1, 30)])
+            candidates.append(
+                Candidate(
+                    min_cores=low,
+                    max_cores=high,
+                    memory_base_gb=rng.choice([0.0, 0.5, 1.0, rng.uniform(0, 3)]),
+                    per_worker_gb=rng.choice([0.0, 0.1, 0.5, rng.uniform(0, 4)]),
+                    work_s=work,
+                )
+            )
+        free_cores = rng.randint(0, 24)
+        free_memory = rng.choice([0.0, 4.0, 64.0, rng.uniform(-4, 64)])
+        idle = rng.random() < 0.5
+        grants = admit(free_cores, free_memory, idle, candidates)
+        cases.append(
+            {
+                "name": f"admission {i}",
+                "free_cores": free_cores,
+                "free_memory_gb": free_memory,
+                "idle": idle,
+                "candidates": [dataclasses.asdict(c) for c in candidates],
+                "grants": [dataclasses.asdict(g) for g in grants],
+            }
+        )
+    return cases
+
+
 def resources_cases() -> dict[str, Any]:
     """`resolve_observations` over seeded observations and `resource_key` of settings."""
     rng = random.Random(2911)
@@ -2118,6 +2156,7 @@ def outputs(sbmlsim: dict[str, TaskType] | None) -> dict[Path, str]:
     put(PARITY / "planner.json", planner_cases())
     put(PARITY / "workflow-yaml.json", workflow_yaml_cases())
     put(PARITY / "resources.json", resources_cases())
+    put(PARITY / "admission.json", admission_cases())
     put(PARITY / "estimate.json", estimate_cases())
     put(PARITY / "ledger.json", ledger_cases())
     put(PARITY / "records.json", records_cases())

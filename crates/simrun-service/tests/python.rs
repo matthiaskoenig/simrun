@@ -7,12 +7,14 @@
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
+use indexmap::IndexMap;
 use serde_json::{Value as Json, json};
 use simrun_core::resources::ResourceKey;
 use simrun_core::store::{RunRecord, RunState};
+use simrun_core::value::Value;
 use simrun_exec::report::WorkerReport;
 use simrun_service::index::{IndexedRunStore, RunFilter, RunIndex};
-use simrun_service::resources::ResourceStore;
+use simrun_service::resources::{ResourceStore, settings_digest};
 use simrun_service::testing::test_types;
 
 fn python() -> Option<PathBuf> {
@@ -153,7 +155,7 @@ fn the_index_and_the_records_are_shared() {
 const PYTHON_RESOURCES: &str = r#"
 import dataclasses, json, sys
 from pathlib import Path
-from simrun.resources import ResourceKey, ResourceStore
+from simrun.resources import ResourceKey, ResourceStore, settings_digest
 from simrun.plugins import ResourceHint
 from simrun.worker import WorkerReport
 
@@ -161,17 +163,21 @@ db, mode = Path(sys.argv[1]), sys.argv[2]
 store = ResourceStore(db)
 hint = ResourceHint(memory_base_gb=0.5, memory_per_worker_gb=0.5)
 keys = [ResourceKey("demo.squares", "", "0.0"), ResourceKey("demo.subset", "hctz", "a é"), ResourceKey("x", "hctz")]
+digests = [settings_digest({"n": 4, "sleep_s": 0.0}), settings_digest({"b": [1, 2.5, None], "a": "é"})]
 if mode == "write":
     for i in range(25):
         report = WorkerReport(worker=f"w{i}", node="n", processes=1 + i % 3, units_done=list(range(i % 4)),
-                              unit_seconds=1.5 * i, peak_memory_bytes=(1 + i) * 2**29, memory_limit_bytes=8 * 2**30)
-        store.record(keys[i % 3], report, 0.5, oom=i % 7 == 3, run=f"py{i % 5}")
+                              unit_seconds=1.5 * i, peak_memory_bytes=(1 + i) * 2**29, memory_limit_bytes=8 * 2**30,
+                              seconds=0.75 * (i % 6))
+        store.record(keys[i % 3], report, 0.5, oom=i % 7 == 3, run=f"py{i % 5}", settings=digests[i % 2])
     print(json.dumps({"ok": True}))
 else:
     print(json.dumps({
         "resolved": [dataclasses.asdict(store.resolve(k, hint, None)) for k in keys],
         "observations": [[dataclasses.asdict(o) for o in store.observations(k)] for k in keys],
         "model": sorted(k.text() for k in store.observations_of_model("hctz")),
+        "work": [dataclasses.asdict(store.work(k, d)) for k in keys for d in ["", *digests]],
+        "digests": digests,
     }))
 "#;
 
@@ -195,12 +201,37 @@ fn the_resources_are_shared() {
     });
     let types = test_types();
     let hint = types.get("demo.squares").unwrap().hint;
+    let settings = |json: Json| -> IndexMap<String, Value> {
+        json.as_object()
+            .unwrap()
+            .iter()
+            .map(|(k, v)| (k.clone(), Value::from_json(v)))
+            .collect()
+    };
+    // the digests of the settings are those of python
+    let digests = [
+        settings_digest(&settings(json!({"n": 4, "sleep_s": 0.0}))),
+        settings_digest(&settings(json!({"b": [1, 2.5, null], "a": "é"}))),
+    ];
     let compare = |answer: &Json| {
+        assert_eq!(answer["digests"], json!(digests));
         for (i, key) in keys.iter().enumerate() {
             let resolved = serde_json::to_value(store.resolve(key, &hint, None).unwrap()).unwrap();
             assert_eq!(answer["resolved"][i], resolved, "{key:?}");
             let observations = serde_json::to_value(store.observations(key).unwrap()).unwrap();
             assert_eq!(answer["observations"][i], observations, "{key:?}");
+            for (j, digest) in ["", &digests[0], &digests[1]].iter().enumerate() {
+                let work = store.work(key, digest).unwrap();
+                let expected = &answer["work"][i * 3 + j];
+                assert_eq!(
+                    (work.core_seconds, work.seconds_per_unit),
+                    (
+                        expected["core_seconds"].as_f64(),
+                        expected["seconds_per_unit"].as_f64()
+                    ),
+                    "{key:?} {digest}"
+                );
+            }
         }
         let model: Vec<String> = store
             .observations_of_model("hctz")
@@ -222,6 +253,7 @@ fn the_resources_are_shared() {
             unit_seconds: 0.25 * i as f64,
             peak_memory_bytes: Some((2 + i) << 28),
             memory_limit_bytes: (i % 5 != 0).then_some(6 << 30),
+            seconds: 0.5 * (i % 7) as f64,
             ..WorkerReport::default()
         };
         store
@@ -231,6 +263,7 @@ fn the_resources_are_shared() {
                 0.5,
                 i % 6 == 1,
                 &format!("rs{}", i % 4),
+                &digests[(i % 2) as usize],
             )
             .unwrap();
     }

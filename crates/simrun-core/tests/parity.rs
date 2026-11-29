@@ -10,6 +10,7 @@ use std::path::{Path, PathBuf};
 
 use indexmap::IndexMap;
 use serde_json::{Value as Json, json};
+use simrun_core::admission::{Candidate, admit};
 use simrun_core::estimate::{EstimateContext, EstimateError, estimate};
 use simrun_core::manifest::{Format, Hint, Manifest, Registry};
 use simrun_core::planner::{Node, ResolvedResources, plan_task};
@@ -501,6 +502,52 @@ fn workflows_are_estimated_as_the_service_estimates_them() {
         };
         let expected = json!({"status": case["status"], "answer": case["answer"]});
         failures.check(got == expected, || format!("{name}: {got} != {expected}"));
+    }
+    failures.finish(cases.len());
+}
+
+#[test]
+fn admissions_are_those_of_the_python_backend() {
+    let cases = read(&data().join("parity/admission.json"));
+    let cases = cases.as_array().unwrap();
+    let mut failures = Failures(Vec::new());
+    for case in cases {
+        let name = case["name"].as_str().unwrap();
+        let candidates: Vec<Candidate> = case["candidates"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|c| Candidate {
+                min_cores: c["min_cores"].as_i64().unwrap(),
+                max_cores: c["max_cores"].as_i64().unwrap(),
+                memory_base_gb: c["memory_base_gb"].as_f64().unwrap(),
+                per_worker_gb: c["per_worker_gb"].as_f64().unwrap(),
+                work_s: c["work_s"].as_f64(),
+            })
+            .collect();
+        let got: Vec<(i64, i64)> = admit(
+            case["free_cores"].as_i64().unwrap(),
+            case["free_memory_gb"].as_f64().unwrap(),
+            case["idle"].as_bool().unwrap(),
+            &candidates,
+        )
+        .iter()
+        .map(|g| (g.cores, g.memory_gb))
+        .collect();
+        let expected: Vec<(i64, i64)> = case["grants"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|g| {
+                (
+                    g["cores"].as_i64().unwrap(),
+                    g["memory_gb"].as_i64().unwrap(),
+                )
+            })
+            .collect();
+        failures.check(got == expected, || {
+            format!("{name}: {got:?} != {expected:?}")
+        });
     }
     failures.finish(cases.len());
 }
