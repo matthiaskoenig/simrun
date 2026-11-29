@@ -34,7 +34,7 @@ const visible = computed(() => filterRuns(props.runs, filter.value, props.identi
 </script>
 
 <template>
-  <aside class="flex w-64 shrink-0 flex-col border-r border-gray-200 bg-gray-50/60">
+  <aside class="flex w-64 shrink-0 flex-col border-r border-gray-200 bg-gray-50/60 max-md:w-full max-md:flex-1 max-md:border-r-0">
     <div class="border-b border-gray-200 p-3">
       <div class="mb-2 text-sm font-semibold">Executions</div>
       <div class="flex flex-wrap gap-1">

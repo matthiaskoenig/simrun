@@ -19,7 +19,7 @@ async function mountLogin(path = "/login"): Promise<{ wrapper: ReturnType<typeof
 }
 
 async function submit(wrapper: ReturnType<typeof mount>, token: string): Promise<void> {
-  await wrapper.get("input").setValue(token);
+  await wrapper.get("#token").setValue(token);
   await wrapper.get("form").trigger("submit");
   await flushPromises();
 }

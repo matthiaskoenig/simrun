@@ -29,15 +29,16 @@ const cluster = computed(() => ({
 </script>
 
 <template>
-  <header class="flex h-12 shrink-0 items-center gap-4 border-b border-gray-200 px-4">
+  <!-- on a phone the logo, the modes and the avatar: the breadcrumbs and the capacity need the width of a desktop -->
+  <header class="flex h-12 shrink-0 items-center gap-4 border-b border-gray-200 px-4 max-md:gap-2 max-md:px-3">
     <nav class="flex min-w-0 items-center gap-2" aria-label="Breadcrumbs">
       <LogoMark />
-      <span class="text-sm font-semibold">simrun</span>
-      <AppIcon name="chevron-right" class="size-3.5 text-gray-300" />
-      <span class="text-sm" :class="workflow === null ? 'font-medium' : 'text-gray-500'">{{ mode === "editor" ? "Editor" : "Executions" }}</span>
+      <span class="text-sm font-semibold max-md:hidden">simrun</span>
+      <AppIcon name="chevron-right" class="size-3.5 text-gray-300 max-md:hidden" />
+      <span class="text-sm max-md:hidden" :class="workflow === null ? 'font-medium' : 'text-gray-500'">{{ mode === "editor" ? "Editor" : "Executions" }}</span>
       <template v-if="workflow !== null">
-        <AppIcon name="chevron-right" class="size-3.5 text-gray-300" />
-        <span data-crumb class="truncate text-sm font-medium" :title="crumbTitle ?? undefined">{{ workflow }}</span>
+        <AppIcon name="chevron-right" class="size-3.5 text-gray-300 max-md:hidden" />
+        <span data-crumb class="truncate text-sm font-medium max-md:hidden" :title="crumbTitle ?? undefined">{{ workflow }}</span>
       </template>
     </nav>
     <nav class="mx-auto flex rounded-lg bg-gray-100 p-0.5 text-sm" aria-label="Mode">
@@ -66,7 +67,7 @@ const cluster = computed(() => ({
       >
       <div
         data-capacity
-        class="flex items-center gap-2 rounded-md border border-gray-200 px-2.5 py-1 text-xs text-gray-600"
+        class="flex items-center gap-2 rounded-md border max-md:hidden border-gray-200 px-2.5 py-1 text-xs text-gray-600"
         title="All servers of the cluster"
       >
         <AppIcon name="server" class="size-3.5" />

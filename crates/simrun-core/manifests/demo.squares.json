@@ -6,17 +6,20 @@
     "description": "Settings of the squares demo.\n\nAttributes:\n    n: Number of units.\n    sleep_s: Seconds each unit sleeps.\n    fail_at: Index of a unit which fails.\n    memory_mb: Megabytes each unit allocates.",
     "properties": {
       "n": {
+        "minimum": 1,
         "title": "Units",
         "type": "integer"
       },
       "sleep_s": {
         "default": 0.0,
+        "minimum": 0,
         "title": "Sleep per unit (s)",
         "type": "number"
       },
       "fail_at": {
         "anyOf": [
           {
+            "minimum": 0,
             "type": "integer"
           },
           {
@@ -28,6 +31,7 @@
       },
       "memory_mb": {
         "default": 0,
+        "minimum": 0,
         "title": "Memory per unit (MB)",
         "type": "integer"
       }

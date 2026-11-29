@@ -145,8 +145,9 @@ onBeforeUnmount(() => controller?.abort());
       mode="editor"
       :session="run ? null : id"
     />
-    <div class="flex min-h-0 flex-1">
-      <aside data-palette class="w-[260px] shrink-0 border-r border-gray-200 bg-white">
+    <!-- on a phone one column which scrolls: the canvas, the inspector, the palette -->
+    <div class="flex min-h-0 flex-1 max-md:flex-col max-md:overflow-y-auto">
+      <aside data-palette class="w-[260px] shrink-0 border-r border-gray-200 bg-white max-md:order-last max-md:w-full max-md:border-t max-md:border-r-0">
         <TaskPalette :types="edit.types.value" @add="add">
           <template v-if="run" #footer>The workflow of run <span class="font-mono text-gray-700">#{{ shortRun(id) }}</span></template>
           <template v-else-if="edit.session.value" #footer>
@@ -155,7 +156,7 @@ onBeforeUnmount(() => controller?.abort());
           </template>
         </TaskPalette>
       </aside>
-      <main data-canvas class="relative flex min-w-0 flex-1 flex-col bg-gray-50">
+      <main data-canvas class="relative flex min-w-0 flex-1 flex-col bg-gray-50 max-md:h-[70svh] max-md:flex-none">
         <EditBar
           v-if="edit.draft.value"
           :tree="tree"
@@ -208,7 +209,7 @@ onBeforeUnmount(() => controller?.abort());
           @refused="(message) => (refused = message)"
         />
       </main>
-      <aside data-inspector class="w-[352px] shrink-0 border-l border-gray-200 bg-white">
+      <aside data-inspector class="w-[352px] shrink-0 border-l border-gray-200 bg-white max-md:w-full max-md:border-t max-md:border-l-0">
         <EditInspector
           v-if="edit.draft.value"
           v-model:selected="selected"

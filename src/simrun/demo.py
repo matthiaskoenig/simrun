@@ -25,10 +25,10 @@ class SquaresSettings(BaseModel):
         memory_mb: Megabytes each unit allocates.
     """
 
-    n: int = Field(title="Units")
-    sleep_s: float = Field(0.0, title="Sleep per unit (s)")
-    fail_at: int | None = Field(None, title="Fail at unit")
-    memory_mb: int = Field(0, title="Memory per unit (MB)")
+    n: int = Field(title="Units", ge=1)
+    sleep_s: float = Field(0.0, title="Sleep per unit (s)", ge=0)
+    fail_at: int | None = Field(None, title="Fail at unit", ge=0)
+    memory_mb: int = Field(0, title="Memory per unit (MB)", ge=0)
 
 
 PORT = "squares"
