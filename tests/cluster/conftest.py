@@ -180,7 +180,8 @@ def _rust_service(
     if types is not None:
         site = tmp / "site"
         _entry_points(types, site)
-        env["PYTHONPATH"] = os.pathsep.join([str(site), *sys.path[1:]])
+        # the modules of the types where the tests import them from
+        env["PYTHONPATH"] = os.pathsep.join([str(site), *filter(None, sys.path)])
     with socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))
         port = sock.getsockname()[1]
