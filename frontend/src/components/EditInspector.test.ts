@@ -95,7 +95,7 @@ describe("EditInspector", () => {
     expect(note({ valid: true }).text()).toBe("No estimate yet.");
     const own = note({ valid: true, estimateError: "task 'a': one worker needs 2000.0 GiB" });
     expect(own.text()).toBe("No estimate: one worker needs 2000.0 GiB");
-    expect(own.classes()).toContain("text-amber-700");
+    expect(own.classes()).toContain("text-warning");
     expect(note({ valid: true, estimateError: "node 'n' is reserved by run r" }).text()).toBe("No estimate: node 'n' is reserved by run r");
   });
 

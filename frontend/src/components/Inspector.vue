@@ -45,14 +45,14 @@ const live = computed(
 </script>
 
 <template>
-  <aside data-inspector class="flex w-[352px] shrink-0 flex-col border-l border-gray-200 bg-white max-md:w-full max-md:border-t max-md:border-l-0">
+  <aside data-inspector class="flex w-[352px] shrink-0 flex-col border-l border-line bg-surface max-md:w-full max-md:border-t max-md:border-l-0">
     <template v-if="task === null">
-      <header class="flex items-center gap-3 border-b border-gray-200 px-4 py-3">
-        <span class="grid size-9 shrink-0 place-items-center rounded-lg bg-gray-900 text-white">
+      <header class="flex items-center gap-3 border-b border-line px-4 py-3">
+        <span class="grid size-9 shrink-0 place-items-center rounded-lg bg-inverse text-on-inverse">
           <AppIcon name="play" class="size-4.5" />
         </span>
         <div class="min-w-0 flex-1">
-          <div data-type class="text-[11px] font-semibold tracking-wide text-gray-400 uppercase">Run</div>
+          <div data-type class="text-[11px] font-semibold tracking-wide text-fg-subtle uppercase">Run</div>
           <div data-title class="truncate font-semibold" :title="record.workflow.name">{{ record.workflow.name }}</div>
         </div>
         <StatusPill :status="record.state" />
@@ -61,16 +61,16 @@ const live = computed(
     </template>
 
     <template v-else>
-      <header class="flex items-center gap-3 border-b border-gray-200 px-4 py-3">
+      <header class="flex items-center gap-3 border-b border-line px-4 py-3">
         <span
-          class="grid size-9 shrink-0 place-items-center rounded-lg text-white"
-          :class="kind ? '' : 'bg-gray-300'"
+          class="grid size-9 shrink-0 place-items-center rounded-lg text-on-solid"
+          :class="kind ? '' : 'bg-mark-neutral'"
           :style="kind ? { background: kind.color } : {}"
         >
           <AppIcon :name="kind?.icon ?? 'box'" class="size-4.5" />
         </span>
         <div class="min-w-0 flex-1">
-          <div data-type class="truncate text-[11px] font-semibold tracking-wide text-gray-400 uppercase" :title="spec?.type">
+          <div data-type class="truncate text-[11px] font-semibold tracking-wide text-fg-subtle uppercase" :title="spec?.type">
             {{ spec?.type ?? "task" }}
           </div>
           <div data-title class="truncate font-semibold" :title="task">{{ task }}</div>
@@ -78,7 +78,7 @@ const live = computed(
         <StatusPill v-if="spec && state" :status="state" />
       </header>
 
-      <div class="flex gap-4 border-b border-gray-200 px-4 text-sm" role="tablist">
+      <div class="flex gap-4 border-b border-line px-4 text-sm" role="tablist">
         <button
           v-for="t in TABS"
           :key="t.id"
@@ -87,14 +87,14 @@ const live = computed(
           :data-tab="t.id"
           :aria-selected="tab === t.id"
           class="-mb-px border-b-2 py-2"
-          :class="tab === t.id ? 'border-blue-600 font-medium text-gray-900' : 'border-transparent text-gray-500 hover:text-gray-800'"
+          :class="tab === t.id ? 'border-accent font-medium text-fg' : 'border-transparent text-fg-muted hover:text-fg'"
           @click="tab = t.id"
         >
           {{ t.label }}
         </button>
       </div>
 
-      <div v-if="!spec || !state" data-missing class="p-4 text-sm text-gray-500">
+      <div v-if="!spec || !state" data-missing class="p-4 text-sm text-fg-muted">
         This task is not part of run #{{ record.id }}.
       </div>
       <InspectorOverview

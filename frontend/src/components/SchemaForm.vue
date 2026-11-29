@@ -34,7 +34,7 @@ const INPUT = "w-full rounded-md border px-2 py-1.5 text-sm";
 
 // the errors of the service for a field, and the border of its input
 const said = (field: Field): string[] => errorsAt(props.errors, field);
-const border = (field: Field): string => (problems[field.key] || said(field).length ? "border-red-400" : "border-gray-300");
+const border = (field: Field): string => (problems[field.key] || said(field).length ? "border-danger-line-strong" : "border-line-strong");
 
 // the text of the list and JSON fields, kept while it does not parse
 const texts = reactive<Record<string, string>>({});
@@ -123,8 +123,8 @@ const rows = (field: Field): number =>
 <template>
   <div data-form class="grid grid-cols-2 gap-x-3 gap-y-3">
     <div v-for="field in list()" :key="field.key" :data-field="field.key" :class="wide(field) ? 'col-span-2' : ''">
-      <fieldset v-if="field.kind === 'object'" class="rounded-lg border border-gray-200 p-3">
-        <legend class="px-1 text-xs text-gray-600" :title="field.description">{{ label(field) }}</legend>
+      <fieldset v-if="field.kind === 'object'" class="rounded-lg border border-line p-3">
+        <legend class="px-1 text-xs text-fg-3" :title="field.description">{{ label(field) }}</legend>
         <SchemaForm
           :fields="field.fields"
           :value="(value[field.key] as Record<string, unknown> | undefined) ?? {}"
@@ -133,7 +133,7 @@ const rows = (field: Field): number =>
         />
       </fieldset>
       <label v-else-if="field.kind === 'boolean'" class="block">
-        <span class="mb-1 block text-xs text-gray-600" :title="field.description">{{ label(field) }}</span>
+        <span class="mb-1 block text-xs text-fg-3" :title="field.description">{{ label(field) }}</span>
         <select
           :name="field.key"
           :class="[INPUT, border(field)]"
@@ -146,7 +146,7 @@ const rows = (field: Field): number =>
         </select>
       </label>
       <label v-else-if="field.kind === 'enum'" class="block">
-        <span class="mb-1 block text-xs text-gray-600" :title="field.description">{{ label(field) }}</span>
+        <span class="mb-1 block text-xs text-fg-3" :title="field.description">{{ label(field) }}</span>
         <select
           :name="field.key"
           :class="[INPUT, border(field)]"
@@ -158,8 +158,8 @@ const rows = (field: Field): number =>
         </select>
       </label>
       <label v-else-if="field.kind === 'list' || field.kind === 'json'" class="block">
-        <span class="mb-1 block text-xs text-gray-600" :title="field.description">
-          {{ label(field) }}<span class="text-gray-400">{{ field.kind === "list" ? " (one per line)" : " (JSON)" }}</span>
+        <span class="mb-1 block text-xs text-fg-3" :title="field.description">
+          {{ label(field) }}<span class="text-fg-subtle">{{ field.kind === "list" ? " (one per line)" : " (JSON)" }}</span>
         </span>
         <!-- a list is one item per line: a long item scrolls instead of wrapping into what looks like two -->
         <textarea
@@ -171,10 +171,10 @@ const rows = (field: Field): number =>
           :placeholder="field.default === undefined || field.default === null ? '' : JSON.stringify(field.default)"
           @input="(e) => onText(field, (e.target as HTMLTextAreaElement).value)"
         ></textarea>
-        <span v-if="problems[field.key]" class="mt-0.5 block text-[11px] text-red-700">{{ problems[field.key] }}</span>
+        <span v-if="problems[field.key]" class="mt-0.5 block text-[11px] text-danger">{{ problems[field.key] }}</span>
       </label>
       <label v-else class="block">
-        <span class="mb-1 block text-xs text-gray-600" :title="field.description">{{ label(field) }}</span>
+        <span class="mb-1 block text-xs text-fg-3" :title="field.description">{{ label(field) }}</span>
         <input
           v-if="field.kind === 'string'"
           :name="field.key"
@@ -193,10 +193,10 @@ const rows = (field: Field): number =>
           :placeholder="placeholder(field)"
           @input="(e) => onNumber(field, (e.target as HTMLInputElement).value)"
         />
-        <span v-if="problems[field.key]" class="mt-0.5 block text-[11px] text-red-700">{{ problems[field.key] }}</span>
+        <span v-if="problems[field.key]" class="mt-0.5 block text-[11px] text-danger">{{ problems[field.key] }}</span>
       </label>
-      <span v-if="said(field).length" data-field-error class="mt-0.5 block text-[11px] text-red-700">{{ said(field).join("; ") }}</span>
-      <p v-if="field.description && field.kind !== 'object'" class="mt-0.5 text-[11px] text-gray-500">{{ field.description }}</p>
+      <span v-if="said(field).length" data-field-error class="mt-0.5 block text-[11px] text-danger">{{ said(field).join("; ") }}</span>
+      <p v-if="field.description && field.kind !== 'object'" class="mt-0.5 text-[11px] text-fg-muted">{{ field.description }}</p>
     </div>
   </div>
 </template>

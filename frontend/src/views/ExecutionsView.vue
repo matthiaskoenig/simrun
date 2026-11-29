@@ -59,7 +59,7 @@ function select(id: string): void {
 </script>
 
 <template>
-  <div class="flex h-full flex-col bg-white text-gray-900">
+  <div class="flex h-full flex-col bg-surface text-fg">
     <TopBar
       :identity="auth.identity.value"
       :runs="runs"
@@ -94,18 +94,18 @@ function select(id: string): void {
             :browser="inBrowser ? { interrupted: browserRun.interrupted.value, uploaded: live.runs.value.some((r) => r.id === selectedId) } : null"
           />
         </RunCanvas>
-        <div v-else data-canvas class="relative grid min-h-0 flex-1 place-items-center bg-gray-50" :class="selectedId === null ? 'max-md:hidden' : ''">
+        <div v-else data-canvas class="relative grid min-h-0 flex-1 place-items-center bg-surface-soft" :class="selectedId === null ? 'max-md:hidden' : ''">
           <div v-if="selectedId === null" class="text-center">
-            <div class="text-sm font-medium text-gray-700">Select a run</div>
-            <div class="mt-1 text-xs text-gray-500">Its tasks and their progress show here.</div>
+            <div class="text-sm font-medium text-fg-2">Select a run</div>
+            <div class="mt-1 text-xs text-fg-muted">Its tasks and their progress show here.</div>
           </div>
           <div v-else-if="notFound" data-not-found class="text-center">
-            <div class="text-sm font-medium text-gray-700">Run not found</div>
-            <div class="mt-1 text-xs text-gray-500">
+            <div class="text-sm font-medium text-fg-2">Run not found</div>
+            <div class="mt-1 text-xs text-fg-muted">
               The service knows no run <span class="font-mono">#{{ selectedId }}</span>; it may have been deleted.
             </div>
           </div>
-          <div v-else class="inline-flex items-center gap-2 text-xs text-gray-500">
+          <div v-else class="inline-flex items-center gap-2 text-xs text-fg-muted">
             <AppIcon name="loader-circle" class="size-3.5 animate-spin" />Loading run
             <span class="font-mono">#{{ selectedId }}</span>
           </div>
@@ -128,7 +128,7 @@ function select(id: string): void {
       <!-- the column of the inspector while the run loads, so that the canvas keeps its width -->
       <aside
         v-else-if="selectedId !== null && !notFound"
-        class="w-[352px] shrink-0 border-l border-gray-200 bg-white max-md:hidden"
+        class="w-[352px] shrink-0 border-l border-line bg-surface max-md:hidden"
         aria-hidden="true"
       ></aside>
     </div>

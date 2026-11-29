@@ -34,17 +34,17 @@ describe("ServerStrip", () => {
     const tile = mountStrip().get('[data-server="node-a"]');
     const segments = tile.findAll("[data-pod]");
     expect(segments.map((s) => s.attributes("data-pod"))).toEqual(["r6-fit-w0", "r5-squares-w0"]);
-    expect(segments[0]?.classes()).toContain("bg-blue-500");
+    expect(segments[0]?.classes()).toContain("bg-accent-mark");
     expect(segments[0]?.attributes("style")).toContain("width: 25%");
-    expect(segments[1]?.classes()).toContain("bg-slate-300");
+    expect(segments[1]?.classes()).toContain("bg-mark-neutral");
     expect(segments[1]?.attributes("style")).toContain("width: 12.5%");
-    expect(tile.classes()).toContain("border-blue-200");
-    expect(mountStrip().get('[data-server="node-b"]').classes()).not.toContain("border-blue-200");
+    expect(tile.classes()).toContain("border-accent-line");
+    expect(mountStrip().get('[data-server="node-b"]').classes()).not.toContain("border-accent-line");
   });
 
   it("shows every pod in gray without a selected run", () => {
     const wrapper = mountStrip(null);
-    expect(wrapper.findAll(".bg-blue-500").filter((e) => e.attributes("data-pod") !== undefined)).toEqual([]);
+    expect(wrapper.findAll(".bg-accent-mark").filter((e) => e.attributes("data-pod") !== undefined)).toEqual([]);
     expect(wrapper.text()).not.toContain("run #");
   });
 
@@ -84,19 +84,19 @@ describe("ServerStrip", () => {
     expect(tile.get("[data-capacity]").text()).toBe("16 c");
     expect(tile.get("[data-used-cores]").text()).toBe("8/16 cores");
     expect(tile.text()).not.toMatch(/pod|GB/);
-    expect(tile.classes()).toContain("border-blue-200");
+    expect(tile.classes()).toContain("border-accent-line");
     const segments = tile.findAll("[data-use]");
     expect(segments.map((s) => s.attributes("style"))).toEqual(["width: 37.5%;", "width: 12.5%;"]);
-    expect(segments[0]?.classes()).toContain("bg-blue-500");
+    expect(segments[0]?.classes()).toContain("bg-accent-mark");
     expect(segments[0]?.attributes("title")).toBe("#20261129-221253-96947e squares: 6 web workers");
-    expect(segments[1]?.classes()).toContain("bg-slate-300");
+    expect(segments[1]?.classes()).toContain("bg-mark-neutral");
   });
 
   it("shows this browser idle once the run is over", () => {
     const tile = mount(ServerStrip, { props: { servers: [], selected: "r6", browser: { cores: 4, usage: [] } } }).get("[data-browser]");
     expect(tile.get("[data-used-cores]").text()).toBe("0/4 cores");
     expect(tile.findAll("[data-use]")).toEqual([]);
-    expect(tile.classes()).not.toContain("border-blue-200");
+    expect(tile.classes()).not.toContain("border-accent-line");
   });
 
   it("says when the cluster has no servers", () => {

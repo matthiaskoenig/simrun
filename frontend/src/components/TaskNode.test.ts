@@ -55,7 +55,7 @@ describe("TaskNode", () => {
     const bar = wrapper.get("[data-progress]");
     expect(bar.attributes("title")).toBe("750/3000");
     expect(bar.get("div").attributes("style")).toContain("width: 25%");
-    expect(bar.get("div").classes()).toContain("bg-blue-500");
+    expect(bar.get("div").classes()).toContain("bg-accent-mark");
   });
 
   it("shows no progress bar for a task without a ledger", () => {
@@ -78,7 +78,7 @@ describe("TaskNode", () => {
     const rows = wrapper.findAll("[data-worker]");
     expect(rows.map((r) => r.attributes("data-worker"))).toEqual(["w0", "w2", "w1"]);
     expect(rows.map((r) => r.get("[data-node]").text())).toEqual(["node-a", "pending", "node-b"]);
-    expect(rows[2]?.get("[data-bar]").classes()).toContain("bg-emerald-500");
+    expect(rows[2]?.get("[data-bar]").classes()).toContain("bg-success-mark");
     expect(wrapper.find("[data-stack]").exists()).toBe(true);
     expect(wrapper.find("[data-more]").exists()).toBe(false);
   });
@@ -128,9 +128,9 @@ describe("TaskNode", () => {
       workers: [worker({ worker: "w0", node: "node-a" }), worker({ worker: "w1", node: "node-b", state: "done" })],
     });
     const [running, done] = wrapper.findAll("[data-worker]");
-    expect(running?.get("[data-bar]").classes()).toContain("bg-gray-300");
+    expect(running?.get("[data-bar]").classes()).toContain("bg-mark-neutral");
     expect(running?.get("svg").classes()).not.toContain("animate-spin");
-    expect(done?.get("[data-bar]").classes()).toContain("bg-emerald-500");
+    expect(done?.get("[data-bar]").classes()).toContain("bg-success-mark");
   });
 
   it("names the server of a single worker without a mini bar", () => {
@@ -150,10 +150,10 @@ describe("TaskNode", () => {
 
   it("rings the selected task and colors the border by its state", () => {
     const card = (w: ReturnType<typeof mountNode>) => w.get("[data-card]").classes();
-    expect(card(mountNode({ selected: true }))).toContain("ring-blue-500");
-    expect(card(mountNode({ selected: false }))).not.toContain("ring-blue-500");
-    expect(card(mountNode({ state: "failed" }))).toContain("border-red-300");
-    expect(card(mountNode({ state: "done" }))).toContain("border-emerald-300");
+    expect(card(mountNode({ selected: true }))).toContain("ring-accent-mark");
+    expect(card(mountNode({ selected: false }))).not.toContain("ring-accent-mark");
+    expect(card(mountNode({ state: "failed" }))).toContain("border-danger-border");
+    expect(card(mountNode({ state: "done" }))).toContain("border-success-line");
   });
 
   it("summarizes the settings of the task", () => {

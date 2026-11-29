@@ -25,6 +25,7 @@ import "@vue-flow/core/dist/style.css";
 import "@vue-flow/core/dist/theme-default.css";
 import "@vue-flow/controls/dist/style.css";
 import "@vue-flow/minimap/dist/style.css";
+import "../flow.css";
 
 const props = defineProps<{
   workflow: Workflow;
@@ -73,7 +74,7 @@ const edges = computed<Edge[]>(() =>
       const sourcePort = dot === -1 ? "" : input.slice(dot + 1);
       if (!specs.value.has(source)) return [];
       const id = `${source}.${sourcePort}->${task.id}.${port}`;
-      const stroke = selectedEdge.value === id ? "#3b82f6" : "#94a3b8";
+      const stroke = selectedEdge.value === id ? "var(--color-accent-mark)" : "var(--color-edge)";
       return [
         {
           id,
@@ -84,8 +85,6 @@ const edges = computed<Edge[]>(() =>
           label: sourcePort,
           style: { stroke, strokeWidth: 2 },
           markerEnd: { type: MarkerType.ArrowClosed, color: stroke, width: 14, height: 14 },
-          labelStyle: { fill: "#6b7280", fontSize: "10px", fontFamily: "var(--font-mono)" },
-          labelBgStyle: { fill: "#f9fafb" },
           labelBgPadding: [4, 2] as [number, number],
           labelBgBorderRadius: 4,
         },
@@ -195,7 +194,7 @@ onBeforeUnmount(() => {
   window.removeEventListener("keydown", onKey);
 });
 
-const minimapColor = (node: GraphNode): string => kindOf(String(node.data?.type ?? "")).color;
+const minimapClass = (node: GraphNode): string => kindOf(String(node.data?.type ?? "")).tone;
 
 /** Moves the position of a node to the new id of a renamed task, so the node stays where it is. */
 function rename(from: string, to: string): void {
@@ -217,7 +216,7 @@ defineExpose({ onConnect, rename });
       :max-zoom="1.6"
       :nodes-connectable="true"
       :delete-key-code="null"
-      class="bg-gray-50"
+      class="bg-surface-soft"
       @connect="onConnect"
       @node-click="({ node }) => emit('update:selected', node.id)"
       @edge-click="({ edge }) => ((selectedEdge = edge.id), emit('update:selected', null))"
@@ -234,24 +233,18 @@ defineExpose({ onConnect, rename });
           :selected="selected === id"
         />
       </template>
-      <Background :gap="22" :size="1.3" pattern-color="#d1d5db" />
+      <Background :gap="22" :size="1.3" />
       <Controls position="bottom-left" :show-interactive="false" />
       <!-- no room for it on a phone -->
-      <MiniMap class="max-md:hidden" position="bottom-right" pannable zoomable :node-color="minimapColor" :width="160" :height="100" />
+      <MiniMap class="max-md:hidden" position="bottom-right" pannable zoomable :node-class-name="minimapClass" :width="160" :height="100" />
     </VueFlow>
     <slot />
   </div>
 </template>
 
 <style>
-.edit-canvas .vue-flow__handle {
-  width: 10px;
-  height: 10px;
-  background: #fff;
-  border: 2px solid #94a3b8;
-}
 .edit-canvas .vue-flow__handle:hover {
-  border-color: #3b82f6;
+  border-color: var(--color-accent-mark);
 }
 /* the handle which adds an input to a command (`NEW_INPUT`): a dashed plus */
 .edit-canvas .vue-flow__handle.new-input {
@@ -266,26 +259,7 @@ defineExpose({ onConnect, rename });
   font-size: 11px;
   font-weight: 600;
   line-height: 1;
-  color: #64748b;
+  color: var(--color-fg-muted);
   pointer-events: none;
-}
-.edit-canvas .vue-flow__node-task {
-  padding: 0;
-  border: 0;
-  background: transparent;
-}
-.edit-canvas .vue-flow__minimap {
-  border: 1px solid #e5e7eb;
-  border-radius: 8px;
-  overflow: hidden;
-}
-.edit-canvas .vue-flow__controls {
-  box-shadow: none;
-  border: 1px solid #e5e7eb;
-  border-radius: 8px;
-  overflow: hidden;
-}
-.edit-canvas .vue-flow__controls-button {
-  border-bottom: 1px solid #f1f5f9;
 }
 </style>

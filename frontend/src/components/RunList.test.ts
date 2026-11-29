@@ -46,13 +46,13 @@ describe("RunList", () => {
   it("shows the message of a failed run in red", () => {
     const note = mountList().get('[data-run="r1"] [data-note]');
     expect(note.text()).toBe("task squares: out of memory, 8 of 8 GiB");
-    expect(note.classes()).toContain("text-red-700");
+    expect(note.classes()).toContain("text-danger");
   });
 
   it("shows how long a finished run took", () => {
     const note = mountList().get('[data-run="r4"] [data-note]');
     expect(note.text()).toBe("done in 38 min");
-    expect(note.classes()).toContain("text-gray-500");
+    expect(note.classes()).toContain("text-fg-muted");
   });
 
   it("marks the runs of agents with the bot and the runs of people with their initials", () => {
@@ -65,7 +65,7 @@ describe("RunList", () => {
     const wrapper = mountList();
     await wrapper.get('[data-filter="agents"]').trigger("click");
     expect(cardIds(wrapper)).toEqual(["r6", "r5", "r4"]);
-    expect(wrapper.get('[data-filter="agents"]').classes()).toContain("bg-gray-900");
+    expect(wrapper.get('[data-filter="agents"]').classes()).toContain("bg-inverse");
     await wrapper.get('[data-filter="mine"]').trigger("click");
     expect(cardIds(wrapper)).toEqual(["r6", "r5", "r3", "r1"]);
     await wrapper.get('[data-filter="active"]').trigger("click");
@@ -92,7 +92,7 @@ describe("RunList", () => {
 
   it("emits select with the id of a card and marks the selected card", async () => {
     const wrapper = mountList("r5");
-    expect(wrapper.get('[data-run="r5"]').classes()).toContain("bg-blue-50/70");
+    expect(wrapper.get('[data-run="r5"]').classes()).toContain("bg-accent-soft/70");
     await wrapper.get('[data-run="r4"]').trigger("click");
     expect(wrapper.emitted("select")).toEqual([["r4"]]);
   });

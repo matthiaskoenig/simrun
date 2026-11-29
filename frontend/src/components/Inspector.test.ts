@@ -309,7 +309,7 @@ describe("Inspector of a task", () => {
     await wrapper.get('[data-tab="logs"]').trigger("click");
     await flushPromises();
     expect(wrapper.get("[data-logs]").text()).not.toContain("waiting for signals");
-    const red = wrapper.findAll("[data-logs-text] span.text-red-300").map((s) => s.text());
+    const red = wrapper.findAll("[data-logs-text] span.text-log-error").map((s) => s.text());
     expect(red).toEqual(["Traceback (most recent call last):", "ModuleNotFoundError: No module named 'simrun.plugins_builtin'"]);
     await wrapper.get("[data-executor]").setValue(true);
     expect(wrapper.get("[data-logs]").text()).toContain("waiting for signals");
@@ -449,7 +449,7 @@ describe("Inspector of a run", () => {
     expect(wrapper.find("[data-tab]").exists()).toBe(false);
     const message = wrapper.get("[data-message]");
     expect(message.text()).toBe("task squares: out of memory, 8 of 8 GiB");
-    expect(message.classes()).toContain("text-red-700");
+    expect(message.classes()).toContain("text-danger");
     expect(wrapper.get('[data-detail="Priority"]').text()).toContain("owner");
     expect(wrapper.get('[data-detail="Run"]').text()).toContain("#r7");
     const sources = wrapper.findAll("[data-source]");

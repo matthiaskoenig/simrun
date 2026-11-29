@@ -1,5 +1,7 @@
 /* the classes are those of the sources of the app, not of the mockup next to them */
 @import "tailwindcss" source(".");
+/* the colour tokens, in light and dark: every colour of the app */
+@import "./theme.css";
 
 /* the theme of the approved mockup, frontend/mockup/workflow-studio.html */
 @theme {
@@ -15,14 +17,26 @@ body,
 }
 
 body {
-  background: #ffffff;
-  color: #111827;
+  background: var(--color-surface);
+  color: var(--color-fg);
   -webkit-font-smoothing: antialiased;
+}
+
+/*
+ * The focus ring of the keyboard, the same on every control in both schemes;
+ * a control which draws its own (a field: its border and ring) sets
+ * `outline-none` or its own outline.
+ */
+@layer base {
+  :focus-visible {
+    outline: 2px solid var(--color-focus);
+    outline-offset: 2px;
+  }
 }
 
 /* a reserved server in the servers strip, `.stripes` of the mockup */
 .stripes {
-  background-image: repeating-linear-gradient(135deg, #fde68a 0 6px, #fef3c7 6px 12px);
+  background-image: repeating-linear-gradient(135deg, var(--color-stripe-1) 0 6px, var(--color-stripe-2) 6px 12px);
 }
 
 /* a text cut at its start, so that its end stays visible: `…test-agent-0` */

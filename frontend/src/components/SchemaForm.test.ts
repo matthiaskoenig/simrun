@@ -92,7 +92,7 @@ describe("SchemaForm", () => {
       props: { schema: nested, value: {}, errors: { n: ["Field required"], "opt.tol": ["Input should be a valid number"] } },
     });
     expect(wrapper.get("[data-field='n'] [data-field-error]").text()).toBe("Field required");
-    expect(wrapper.get("[data-field='n'] input").classes()).toContain("border-red-400");
+    expect(wrapper.get("[data-field='n'] input").classes()).toContain("border-danger-line-strong");
     expect(wrapper.get("[data-field='tol'] [data-field-error]").text()).toBe("Input should be a valid number");
   });
 

@@ -134,7 +134,7 @@ onBeforeUnmount(() => controller?.abort());
 </script>
 
 <template>
-  <div class="flex h-full flex-col bg-white text-gray-900">
+  <div class="flex h-full flex-col bg-surface text-fg">
     <TopBar
       :identity="auth.identity.value"
       :runs="live.runs.value"
@@ -147,16 +147,16 @@ onBeforeUnmount(() => controller?.abort());
     />
     <!-- on a phone one column which scrolls: the canvas, the inspector, the palette -->
     <div class="flex min-h-0 flex-1 max-md:flex-col max-md:overflow-y-auto">
-      <aside data-palette class="w-[260px] shrink-0 border-r border-gray-200 bg-white max-md:order-last max-md:w-full max-md:border-t max-md:border-r-0">
+      <aside data-palette class="w-[260px] shrink-0 border-r border-line bg-surface max-md:order-last max-md:w-full max-md:border-t max-md:border-r-0">
         <TaskPalette :types="edit.types.value" @add="add">
-          <template v-if="run" #footer>The workflow of run <span class="font-mono text-gray-700">#{{ shortRun(id) }}</span></template>
+          <template v-if="run" #footer>The workflow of run <span class="font-mono text-fg-2">#{{ shortRun(id) }}</span></template>
           <template v-else-if="edit.session.value" #footer>
-            Saves to <span class="font-mono text-gray-700" :title="edit.session.value.path">{{ fileOf(edit.session.value.path).name }}</span> on
+            Saves to <span class="font-mono text-fg-2" :title="edit.session.value.path">{{ fileOf(edit.session.value.path).name }}</span> on
             {{ edit.session.value.host }}
           </template>
         </TaskPalette>
       </aside>
-      <main data-canvas class="relative flex min-w-0 flex-1 flex-col bg-gray-50 max-md:h-[70svh] max-md:flex-none">
+      <main data-canvas class="relative flex min-w-0 flex-1 flex-col bg-surface-soft max-md:h-[70svh] max-md:flex-none">
         <EditBar
           v-if="edit.draft.value"
           :tree="tree"
@@ -181,19 +181,19 @@ onBeforeUnmount(() => controller?.abort());
           <p
             v-if="runTargets.target.value?.unavailable && edit.valid.value !== false"
             data-not-in-browser
-            class="pointer-events-auto max-w-xl self-end rounded-md bg-amber-50 px-3 py-2 text-xs whitespace-pre-line text-amber-800 shadow-sm ring-1 ring-amber-200"
+            class="pointer-events-auto max-w-xl self-end rounded-md bg-warning-soft px-3 py-2 text-xs whitespace-pre-line text-warning shadow-sm ring-1 ring-warning-line"
           >
             {{ runTargets.target.value.unavailable }}
           </p>
           <p
             v-if="refused"
             data-refused
-            class="pointer-events-auto self-center rounded-md bg-amber-50 px-3 py-2 text-xs text-amber-800 shadow-sm ring-1 ring-amber-200"
+            class="pointer-events-auto self-center rounded-md bg-warning-soft px-3 py-2 text-xs text-warning shadow-sm ring-1 ring-warning-line"
           >
             {{ refused }}
           </p>
         </EditBar>
-        <p v-if="edit.loadError.value" data-load-error class="m-4 rounded-md bg-red-50 px-3 py-2 text-xs text-red-800 ring-1 ring-red-200">
+        <p v-if="edit.loadError.value" data-load-error class="m-4 rounded-md bg-danger-soft px-3 py-2 text-xs text-danger ring-1 ring-danger-line">
           {{ edit.loadError.value }}
         </p>
         <EditCanvas
@@ -209,7 +209,7 @@ onBeforeUnmount(() => controller?.abort());
           @refused="(message) => (refused = message)"
         />
       </main>
-      <aside data-inspector class="w-[352px] shrink-0 border-l border-gray-200 bg-white max-md:w-full max-md:border-t max-md:border-l-0">
+      <aside data-inspector class="w-[352px] shrink-0 border-l border-line bg-surface max-md:w-full max-md:border-t max-md:border-l-0">
         <EditInspector
           v-if="edit.draft.value"
           v-model:selected="selected"

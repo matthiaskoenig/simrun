@@ -46,8 +46,8 @@ describe("EditSessions", () => {
     expect(rows).toHaveLength(2);
     expect(rows[0]!.get("[data-file]").text()).toBe("squares.yaml");
     expect(rows[0]!.text()).toContain("laptop");
-    expect(rows[0]!.get("[data-connected]").classes()).toContain("bg-emerald-500");
-    expect(rows[1]!.get("[data-connected]").classes()).not.toContain("bg-emerald-500");
+    expect(rows[0]!.get("[data-connected]").classes()).toContain("bg-success-mark");
+    expect(rows[1]!.get("[data-connected]").classes()).not.toContain("bg-success-mark");
     vi.useRealTimers();
   });
 

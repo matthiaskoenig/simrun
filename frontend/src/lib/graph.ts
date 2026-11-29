@@ -98,9 +98,9 @@ const FLOWING: ReadonlySet<TaskState> = new Set<TaskState>(["queued", "running",
  */
 export function edgeLook(source: TaskState | undefined, target: TaskState | undefined): EdgeLook {
   if (source === "done" && target !== undefined && FLOWING.has(target)) {
-    return { stroke: "#3b82f6", dash: undefined, animated: true };
+    return { stroke: "var(--color-accent-mark)", dash: undefined, animated: true };
   }
-  if (source === "done" && target === "done") return { stroke: "#10b981", dash: undefined, animated: false };
-  if (source === "failed") return { stroke: "#fca5a5", dash: "6 5", animated: false };
-  return { stroke: "#cbd5e1", dash: "6 5", animated: false };
+  if (source === "done" && target === "done") return { stroke: "var(--color-success-mark)", dash: undefined, animated: false };
+  if (source === "failed") return { stroke: "var(--color-danger-mark)", dash: "6 5", animated: false };
+  return { stroke: "var(--color-edge)", dash: "6 5", animated: false };
 }

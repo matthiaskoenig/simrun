@@ -4,7 +4,17 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <meta name="color-scheme" content="light dark" />
     <title>simrun</title>
+    <script>
+      // the theme chosen in the app (src/theme.ts), set before the first paint
+      try {
+        const choice = localStorage.getItem("simrun.theme");
+        if (choice === "light" || choice === "dark") document.documentElement.dataset.theme = choice;
+      } catch {
+        // storage disabled: the system decides
+      }
+    </script>
   </head>
   <body>
     <div id="app"></div>

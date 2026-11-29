@@ -47,7 +47,7 @@ const detail = computed(() => {
 // a run of the browser whose page was closed is stopped here as well
 const stoppable = computed(() => ACTIVE_STATES.has(props.record.state));
 const iconAction =
-  "inline-flex items-center gap-1.5 rounded-md px-2 py-1.5 text-xs font-medium whitespace-nowrap text-gray-700 hover:bg-gray-100 disabled:opacity-50 disabled:hover:bg-transparent";
+  "inline-flex items-center gap-1.5 rounded-md px-2 py-1.5 text-xs font-medium whitespace-nowrap text-fg-2 hover:bg-surface-muted disabled:opacity-50 disabled:hover:bg-transparent";
 const confirming = ref(false);
 const stopping = ref(false);
 const error = ref<string | null>(null);
@@ -106,24 +106,24 @@ watch(stoppable, (value) => {
   <div class="pointer-events-none absolute inset-x-3 top-3 z-10 flex flex-wrap items-start justify-between gap-2">
     <div
       data-run-bar
-      class="pointer-events-auto flex min-w-0 items-center gap-3 rounded-lg border border-gray-200 bg-white/95 px-3 py-2 text-xs whitespace-nowrap shadow-sm max-md:flex-wrap max-md:gap-x-2 max-md:gap-y-1"
+      class="pointer-events-auto flex min-w-0 items-center gap-3 rounded-lg border border-line bg-surface/95 px-3 py-2 text-xs whitespace-nowrap shadow-sm max-md:flex-wrap max-md:gap-x-2 max-md:gap-y-1"
     >
       <!-- the short id, as the breadcrumb of a rerun: the full one, in the list and the tooltip, would leave no room for who submitted it -->
-      <span data-run-id class="shrink-0 font-semibold text-gray-900" :title="`Run #${record.id}`">Run #{{ shortRun(record.id) }}</span>
+      <span data-run-id class="shrink-0 font-semibold text-fg" :title="`Run #${record.id}`">Run #{{ shortRun(record.id) }}</span>
       <span
         data-who
-        class="inline-flex min-w-0 items-center gap-1 text-gray-600"
+        class="inline-flex min-w-0 items-center gap-1 text-fg-3"
         :title="agent ? `${who}, an agent of ${record.owner}` : who"
       >
         <AppIcon :name="agent ? 'bot' : 'user'" class="size-3.5 shrink-0" />
-        <span class="truncate">{{ who }}<span v-if="agent" class="text-gray-400"> for {{ record.owner }}</span></span>
+        <span class="truncate">{{ who }}<span v-if="agent" class="text-fg-subtle"> for {{ record.owner }}</span></span>
       </span>
-      <span data-started class="shrink-0 text-gray-500" :title="`submitted ${formatTime(record.created)}`">started {{ formatTime(started) }}</span>
+      <span data-started class="shrink-0 text-fg-muted" :title="`submitted ${formatTime(record.created)}`">started {{ formatTime(started) }}</span>
       <StatusPill :status="record.state" small />
       <span
         v-if="browser"
         data-browser-run
-        class="inline-flex shrink-0 items-center gap-1 rounded bg-sky-50 px-1 py-0.5 font-medium text-sky-700"
+        class="inline-flex shrink-0 items-center gap-1 rounded bg-browser-soft px-1 py-0.5 font-medium text-browser"
         :aria-label="browser.interrupted ? 'interrupted' : 'in this browser'"
         :title="browser.interrupted ? 'Its page was closed while it ran: resume it here' : 'Runs in this browser, its files in the store of the browser'"
         ><AppIcon name="app-window" class="size-3.5" /><span v-if="browser.interrupted" class="pr-0.5">interrupted</span></span
@@ -131,14 +131,14 @@ watch(stoppable, (value) => {
       <span
         v-if="record.state === 'running'"
         data-percent
-        class="shrink-0 text-gray-600 tabular-nums"
+        class="shrink-0 text-fg-3 tabular-nums"
         :title="detail"
         >{{ percent }} %</span
       >
     </div>
 
     <div class="pointer-events-auto relative ml-auto flex shrink-0 items-center gap-2">
-      <div v-if="browser" data-browser-actions class="flex items-center gap-1 rounded-lg border border-gray-200 bg-white p-0.5 shadow-sm">
+      <div v-if="browser" data-browser-actions class="flex items-center gap-1 rounded-lg border border-line bg-surface p-0.5 shadow-sm">
         <button v-if="browser.interrupted" type="button" data-resume :class="iconAction" :disabled="busy !== null" title="Resume the run in this page, from the units it has done" @click="act('resume')">
           <AppIcon name="play" class="size-3.5" /><span>Resume</span>
         </button>
@@ -164,7 +164,7 @@ watch(stoppable, (value) => {
       <a
         data-rerun
         :href="`#/runs/${encodeURIComponent(record.id)}/edit`"
-        class="inline-flex items-center gap-1.5 rounded-lg border border-gray-200 bg-white px-2.5 py-1.5 text-xs font-medium whitespace-nowrap text-gray-700 shadow-sm hover:bg-gray-50"
+        class="inline-flex items-center gap-1.5 rounded-lg border border-line bg-surface px-2.5 py-1.5 text-xs font-medium whitespace-nowrap text-fg-2 shadow-sm hover:bg-surface-soft"
       >
         <AppIcon name="settings-2" class="size-3.5" />Rerun with changes
       </a>
@@ -172,14 +172,14 @@ watch(stoppable, (value) => {
         v-if="stoppable"
         type="button"
         data-stop
-        class="inline-flex items-center gap-1.5 rounded-lg border border-red-200 bg-white px-2.5 py-1.5 text-xs font-medium whitespace-nowrap text-red-700 shadow-sm hover:bg-red-50"
+        class="inline-flex items-center gap-1.5 rounded-lg border border-danger-line bg-surface px-2.5 py-1.5 text-xs font-medium whitespace-nowrap text-danger shadow-sm hover:bg-danger-soft"
         :aria-expanded="confirming"
         @click="confirming ? dismiss() : ask()"
       >
         <AppIcon name="square" class="size-3.5" />Stop
       </button>
 
-      <div v-if="actionError" data-action-error role="alert" class="absolute top-full right-0 z-20 mt-2 w-72 rounded-lg border border-red-200 bg-white p-3 text-xs leading-snug text-red-700 shadow-lg">
+      <div v-if="actionError" data-action-error role="alert" class="absolute top-full right-0 z-20 mt-2 w-72 rounded-lg border border-danger-line bg-surface p-3 text-xs leading-snug text-danger shadow-lg">
         {{ actionError }}
       </div>
       <template v-if="stoppable && confirming">
@@ -189,18 +189,18 @@ watch(stoppable, (value) => {
           data-stop-confirm
           role="alertdialog"
           aria-labelledby="stop-title"
-          class="absolute top-full right-0 z-20 mt-2 w-72 rounded-lg border border-gray-200 bg-white p-3 text-xs shadow-lg"
+          class="absolute top-full right-0 z-20 mt-2 w-72 rounded-lg border border-line bg-surface p-3 text-xs shadow-lg"
           @keydown.esc="dismiss"
         >
-          <div id="stop-title" class="font-semibold text-gray-900">Stop this run?</div>
-          <div class="mt-1 leading-snug text-gray-500">
+          <div id="stop-title" class="font-semibold text-fg">Stop this run?</div>
+          <div class="mt-1 leading-snug text-fg-muted">
             {{ browser ? "Its web workers stop" : "Its pods stop" }} and the run ends as cancelled.
           </div>
-          <div v-if="error" data-stop-error class="mt-2 leading-snug text-red-700">{{ error }}</div>
+          <div v-if="error" data-stop-error class="mt-2 leading-snug text-danger">{{ error }}</div>
           <div class="mt-3 flex justify-end gap-2">
             <button
               type="button"
-              class="rounded-md border border-gray-200 bg-white px-2.5 py-1 font-medium text-gray-700 hover:bg-gray-50"
+              class="rounded-md border border-line bg-surface px-2.5 py-1 font-medium text-fg-2 hover:bg-surface-soft"
               :disabled="stopping"
               @click="dismiss"
             >
@@ -210,7 +210,7 @@ watch(stoppable, (value) => {
               ref="confirmButton"
               type="button"
               data-stop-yes
-              class="rounded-md bg-red-600 px-2.5 py-1 font-medium text-white hover:bg-red-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-600 disabled:opacity-60"
+              class="rounded-md bg-danger-solid px-2.5 py-1 font-medium text-on-solid hover:bg-danger-solid-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-danger-solid disabled:opacity-60"
               :disabled="stopping"
               @click="stop"
             >

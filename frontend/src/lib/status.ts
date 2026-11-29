@@ -13,20 +13,20 @@ export interface StatusStyle {
   icon: IconName;
 }
 
-const DONE = "bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200";
+const DONE = "bg-success-soft text-success ring-1 ring-success-line";
 
 export const STATUS: Record<RunState | TaskState, StatusStyle> = {
-  submitting: { label: "submitting", pill: "bg-gray-100 text-gray-600", icon: "loader-circle" },
-  waiting: { label: "waiting", pill: "bg-gray-100 text-gray-500", icon: "circle-dashed" },
-  queued: { label: "queued", pill: "bg-slate-100 text-slate-700", icon: "hourglass" },
-  running: { label: "running", pill: "bg-blue-50 text-blue-700 ring-1 ring-blue-200", icon: "loader-circle" },
-  preempted: { label: "preempted", pill: "bg-amber-50 text-amber-800 ring-1 ring-amber-200", icon: "pause" },
-  retrying: { label: "retrying", pill: "bg-amber-50 text-amber-800 ring-1 ring-amber-200", icon: "rotate-ccw" },
+  submitting: { label: "submitting", pill: "bg-surface-muted text-fg-3", icon: "loader-circle" },
+  waiting: { label: "waiting", pill: "bg-surface-muted text-fg-muted", icon: "circle-dashed" },
+  queued: { label: "queued", pill: "bg-surface-muted text-fg-2", icon: "hourglass" },
+  running: { label: "running", pill: "bg-accent-soft text-accent ring-1 ring-accent-line", icon: "loader-circle" },
+  preempted: { label: "preempted", pill: "bg-warning-soft text-warning ring-1 ring-warning-line", icon: "pause" },
+  retrying: { label: "retrying", pill: "bg-warning-soft text-warning ring-1 ring-warning-line", icon: "rotate-ccw" },
   done: { label: "done", pill: DONE, icon: "check" },
   succeeded: { label: "succeeded", pill: DONE, icon: "check" },
-  failed: { label: "failed", pill: "bg-red-50 text-red-700 ring-1 ring-red-200", icon: "x" },
-  cancelled: { label: "cancelled", pill: "bg-gray-100 text-gray-600", icon: "square" },
-  skipped: { label: "skipped", pill: "bg-gray-100 text-gray-400", icon: "circle-dashed" },
+  failed: { label: "failed", pill: "bg-danger-soft text-danger ring-1 ring-danger-line", icon: "x" },
+  cancelled: { label: "cancelled", pill: "bg-surface-muted text-fg-3", icon: "square" },
+  skipped: { label: "skipped", pill: "bg-surface-muted text-fg-subtle", icon: "circle-dashed" },
 };
 
 /** Whether the icon of a state turns, as the loader of the mockup does. */
