@@ -16,6 +16,7 @@ The workflows, the plugins, the clients, the planning and the harness of the pod
 | [cli](cli.md) | the command line of simrun: submit, follow and compare runs |
 | [local](local.md) | the local service of a project in `.simrun/`, started on demand |
 | [mcp](mcp.md) | the MCP server of simrun, a local stdio process of an agent |
+| [manifest](manifest.md) | the manifests of the task types: a task type as data, `simrun.task-type/1` |
 | [planner](planner.md) | the planner: the shape of a worker pod and the number of pieces of a task |
 | [resources](resources.md) | resources learned from the reports of workers |
 | [ledger](ledger.md) | the unit ledger: workers of a split task claim units through atomic renames |

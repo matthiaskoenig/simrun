@@ -1,0 +1,165 @@
+{
+  "$defs": {
+    "ResourceOverride": {
+      "description": "Resources of a task which replace the learned or default ones.",
+      "properties": {
+        "workers": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Workers"
+        },
+        "memory_per_worker_gb": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Memory Per Worker Gb"
+        },
+        "scratch_gb": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Scratch Gb"
+        },
+        "gpus": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Gpus"
+        }
+      },
+      "title": "ResourceOverride",
+      "type": "object"
+    },
+    "SplitMode": {
+      "description": "How the pieces of a task are placed on the nodes.",
+      "enum": [
+        "fastest",
+        "single-server"
+      ],
+      "title": "SplitMode",
+      "type": "string"
+    },
+    "TaskSpec": {
+      "description": "A task of a workflow.\n\nAttributes:\n    id: Identifier of the task within the workflow.\n    type: Name of the task plugin.\n    settings: Settings handed to the plugin.\n    inputs: Input port to the output of another task, `<task>.<port>`.\n    split: Split mode of the task, the one of the workflow by default.\n    resources: Resources replacing the learned or default ones.\n    stage: Input ports copied to local scratch.",
+      "properties": {
+        "id": {
+          "pattern": "^[a-z][a-z0-9-]*$",
+          "title": "Id",
+          "type": "string"
+        },
+        "type": {
+          "title": "Type",
+          "type": "string"
+        },
+        "settings": {
+          "additionalProperties": true,
+          "title": "Settings",
+          "type": "object"
+        },
+        "inputs": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "title": "Inputs",
+          "type": "object"
+        },
+        "split": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SplitMode"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "resources": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ResourceOverride"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "stage": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Stage",
+          "type": "array"
+        }
+      },
+      "required": [
+        "id",
+        "type"
+      ],
+      "title": "TaskSpec",
+      "type": "object"
+    }
+  },
+  "description": "A workflow: tasks which read the outputs of each other.",
+  "properties": {
+    "name": {
+      "title": "Name",
+      "type": "string"
+    },
+    "tasks": {
+      "items": {
+        "$ref": "#/$defs/TaskSpec"
+      },
+      "title": "Tasks",
+      "type": "array"
+    },
+    "split": {
+      "$ref": "#/$defs/SplitMode",
+      "default": "fastest"
+    },
+    "reserve": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Reserve"
+    }
+  },
+  "required": [
+    "name",
+    "tasks"
+  ],
+  "title": "Workflow",
+  "type": "object"
+}

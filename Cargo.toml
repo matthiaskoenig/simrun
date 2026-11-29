@@ -1,0 +1,53 @@
+# The Rust workspace of simrun, see "Rust workspace" in docs/development.md and the
+# design in docs/superpowers/specs/2026-11-29-rust-wasm-design.md
+[workspace]
+resolver = "3"
+members = ["crates/simrun-core", "crates/simrun-wasm"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.100"
+license = "MIT"
+authors = ["Matthias König"]
+repository = "https://github.com/matthiaskoenig/simrun"
+
+[workspace.dependencies]
+simrun-core = { path = "crates/simrun-core" }
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order", "float_roundtrip"] }
+indexmap = { version = "2", features = ["serde"] }
+regex = { version = "1", default-features = false, features = ["std", "unicode"] }
+saphyr-parser = "0.4"
+thiserror = "2"
+toml = "1"
+wasm-bindgen = "=0.2.130"
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+missing_docs = "warn"
+
+[workspace.lints.clippy]
+pedantic = { level = "warn", priority = -1 }
+module_name_repetitions = "allow"
+must_use_candidate = "allow"
+missing_errors_doc = "allow"
+cast_precision_loss = "allow"
+cast_possible_truncation = "allow"
+cast_sign_loss = "allow"
+cast_possible_wrap = "allow"
+# the parity with python compares floats exactly, as python does
+float_cmp = "allow"
+single_match_else = "allow"
+map_unwrap_or = "allow"
+too_many_lines = "allow"
+
+# the module of the web app: as small as the page which fetches it needs
+[profile.wasm]
+inherits = "release"
+opt-level = "z"
+lto = true
+codegen-units = 1
+panic = "abort"
+# not `true`: wasm-bindgen reads the custom section of the target features
+strip = "debuginfo"

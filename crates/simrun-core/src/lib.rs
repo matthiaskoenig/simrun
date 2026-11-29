@@ -1,0 +1,30 @@
+//! The core of simrun: the model of a workflow and its validation, the manifests
+//! of the task types and the planner, the same code natively and in a browser
+//! (`simrun-wasm`).
+//!
+//! It behaves as the python implementation (`simrun.workflow`,
+//! `simrun.service.app.validate_workflow`, `simrun.planner`): the same
+//! refusals with the same messages and the same plans, which the parity tests
+//! (`tests/parity.rs`) check against the goldens the python implementation
+//! writes (`scripts/rust_parity.py`). The design is
+//! `docs/superpowers/specs/2026-11-29-rust-wasm-design.md`.
+
+pub mod error;
+pub mod manifest;
+pub mod planner;
+pub mod pyfmt;
+pub mod schema;
+pub mod validate;
+pub mod value;
+pub mod workflow;
+pub mod yaml;
+
+/// The ABI of the WebAssembly modules of task units, see the design.
+pub const UNIT_ABI: &str = "simrun.unit/1";
+
+pub use error::{FieldError, Loc};
+pub use manifest::{Manifest, Registry};
+pub use planner::{Node, PlanError, PodShape, ResolvedResources, TaskPlan, plan_task};
+pub use validate::{ValidationResult, validate, validate_workflow};
+pub use value::Value;
+pub use workflow::{Priority, SplitMode, TaskSpec, Workflow, WorkflowError, load_workflow};

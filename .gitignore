@@ -22,7 +22,8 @@ site/
 # k3d, kubectl, the kubeconfig and the store of the cluster tests
 .tools
 
-# working files of coding agents, their design documents and plans are not committed
+# working files of coding agents, their design documents and plans are not committed;
+# a design the maintainer keeps is added with `git add -f` (the Rust migration)
 .superpowers/
 docs/superpowers/
 .claude/plans/
@@ -43,3 +44,6 @@ src/simrun/web/
 
 # the local service of a project (`simrun serve --local`), in this checkout
 .simrun/
+
+# the build of the Rust workspace
+/target/
