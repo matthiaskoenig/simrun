@@ -1007,6 +1007,9 @@ fn multipart(
     )?;
     let mut tar = tar::Builder::new(file);
     tar.follow_symlinks(false);
+    // a file with holes as a regular member, which every service takes (a GNU
+    // sparse member is refused by the services before 0.5.0)
+    tar.sparse(false);
     for path in lacking {
         match tar.append_path_with_name(repo.join(path), path) {
             Ok(()) => {}
@@ -1049,4 +1052,37 @@ fn extract(archive: impl Read, to: &Path) -> std::io::Result<Vec<PathBuf>> {
         }
     }
     Ok(names)
+}
+
+#[cfg(test)]
+mod tests {
+    use std::io::Read;
+
+    #[test]
+    fn a_file_with_holes_is_a_regular_member_of_an_upload() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = std::fs::File::create(dir.path().join("holes.bin")).unwrap();
+        file.set_len(1 << 20).unwrap();
+        std::os::unix::fs::FileExt::write_at(&file, b"end", (1 << 20) - 3).unwrap();
+        drop(file);
+        let (mut body, _) = super::multipart(dir.path(), "{}", &["holes.bin".to_owned()]).unwrap();
+        let mut bytes = Vec::new();
+        body.read_to_end(&mut bytes).unwrap();
+        let start = bytes.windows(4).position(|w| w == b"\r\n\r\n").unwrap();
+        let start = start
+            + 4
+            + bytes[start + 4..]
+                .windows(4)
+                .position(|w| w == b"\r\n\r\n")
+                .unwrap()
+            + 4;
+        let mut archive = tar::Archive::new(&bytes[start..]);
+        let mut members = archive.entries().unwrap();
+        let mut member = members.next().unwrap().unwrap();
+        assert_eq!(member.header().entry_type(), tar::EntryType::Regular);
+        let mut data = Vec::new();
+        member.read_to_end(&mut data).unwrap();
+        assert_eq!(data.len(), 1 << 20);
+        assert!(data.ends_with(b"end"));
+    }
 }
