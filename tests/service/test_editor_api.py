@@ -47,7 +47,10 @@ def test_the_manifests_of_the_task_types(service):
     assert names == [t["name"] for t in service.get("/task-types").json()]
     squares = manifests[names.index("demo.squares")]
     assert squares["format"] == "simrun.task-type/1"
-    assert squares["implementations"][0]["count_units"] == {"setting": "n"}
+    kinds = [i["kind"] for i in squares["implementations"]]
+    assert kinds == ["native", "python"]
+    python = squares["implementations"][kinds.index("python")]
+    assert python["count_units"] == {"setting": "n"}
     assert service.client.get("/task-types/manifests").status_code == 401
 
 
