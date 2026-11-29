@@ -26,9 +26,10 @@ static SCHEMA: LazyLock<Schema> = LazyLock::new(|| {
 });
 
 /// How the pieces of a task are placed on the nodes.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub enum SplitMode {
     /// As many pods as help, on any nodes.
+    #[default]
     #[serde(rename = "fastest")]
     Fastest,
     /// One pod.
@@ -99,14 +100,17 @@ pub struct TaskSpec {
     #[serde(rename = "type")]
     pub task_type: String,
     /// Settings handed to the task type.
+    #[serde(default)]
     pub settings: IndexMap<String, Value>,
     /// Input port to the output of another task, `<task>.<port>`.
+    #[serde(default)]
     pub inputs: IndexMap<String, String>,
     /// Split mode of the task, the one of the workflow by default.
     pub split: Option<SplitMode>,
     /// Resources replacing the learned or default ones.
     pub resources: Option<ResourceOverride>,
     /// Input ports copied to local scratch.
+    #[serde(default)]
     pub stage: Vec<String>,
 }
 
@@ -186,6 +190,7 @@ pub struct Workflow {
     /// The tasks, in file order.
     pub tasks: Vec<TaskSpec>,
     /// The split mode of the tasks without one of their own.
+    #[serde(default)]
     pub split: SplitMode,
     /// A node reserved for the run.
     pub reserve: Option<String>,
