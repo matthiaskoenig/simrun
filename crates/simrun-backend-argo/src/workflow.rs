@@ -184,8 +184,8 @@ fn resources(shape: &PodShape) -> Json {
     if shape.gpus > 0 {
         amounts.insert(GPU_RESOURCE.to_owned(), json!(shape.gpus.to_string()));
     }
-    if shape.scratch_gb > 0.0 {
-        amounts.insert("ephemeral-storage".to_owned(), json!(gi(shape.scratch_gb)));
+    if shape.scratch() > 0.0 {
+        amounts.insert("ephemeral-storage".to_owned(), json!(gi(shape.scratch())));
     }
     json!({"limits": amounts.clone(), "requests": amounts})
 }

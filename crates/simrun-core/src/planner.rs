@@ -95,6 +95,13 @@ pub struct PodShape {
     pub gpus: i64,
 }
 
+impl PodShape {
+    /// The local scratch in GiB.
+    pub fn scratch(&self) -> f64 {
+        self.scratch_gb.as_f64().unwrap_or(0.0)
+    }
+}
+
 /// A number of GiB as a float of JSON.
 ///
 /// # Panics

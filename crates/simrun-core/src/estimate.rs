@@ -77,7 +77,7 @@ impl TaskEstimate {
     /// answer has it, whose scratch is a float (the record of a run keeps the
     /// number of the plan, the `0` of a command without the setting).
     pub fn new(resources: ResolvedResources, mut plan: TaskPlan) -> Self {
-        plan.shape.scratch_gb = crate::planner::gib(plan.shape.scratch_gb.as_f64().unwrap_or(0.0));
+        plan.shape.scratch_gb = crate::planner::gib(plan.shape.scratch());
         let seconds = match (resources.seconds_per_unit, plan.units) {
             (Some(seconds), Some(units)) => {
                 let slots = plan.pods * plan.shape.processes;
