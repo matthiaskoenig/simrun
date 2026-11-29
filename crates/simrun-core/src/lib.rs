@@ -9,6 +9,7 @@
 //! writes (`scripts/rust_parity.py`). The design is
 //! `docs/superpowers/specs/2026-11-29-rust-wasm-design.md`.
 
+pub mod admission;
 pub mod backend;
 pub mod config;
 pub mod error;

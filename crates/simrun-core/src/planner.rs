@@ -173,7 +173,7 @@ pub fn processes(
 
 /// GiB rounded up to whole GiB, ignoring floating point noise: python's
 /// `math.ceil(round(gib, 6))`.
-fn whole_gib(gib: f64) -> i64 {
+pub(crate) fn whole_gib(gib: f64) -> i64 {
     let rounded: f64 = format!("{gib:.6}")
         .parse()
         .expect("a formatted float reads back");

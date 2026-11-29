@@ -67,7 +67,7 @@ use simrun_exec::worker::MERGED_MARKER;
 
 use crate::index::{IndexError, IndexedRunStore};
 use crate::logs;
-use crate::resources::{GIB, ResourceStore};
+use crate::resources::{GIB, ResourceStore, settings_digest};
 use crate::service_log;
 use crate::store::StoreError;
 
@@ -1546,6 +1546,7 @@ impl Controller {
         let task_type = task_type(&self.types, task)?;
         let model = record.sources.first().map_or("", |s| s.name.as_str());
         let key = resource_key(task_type, &task.settings, model);
+        let digest = settings_digest(&task.settings);
         let base = task_type.hint.memory_base_gb;
         match std::fs::create_dir(&marks) {
             Err(error) if error.kind() != io::ErrorKind::AlreadyExists => return Err(error.into()),
@@ -1570,7 +1571,7 @@ impl Controller {
             };
             let oom = is_oom(&report, attempt_of(name), &record.oom_kills);
             self.resources
-                .record(&key, &report, base, oom, &record.id)?;
+                .record(&key, &report, base, oom, &record.id, &digest)?;
             touch(name)?;
         }
         let shape = Self::plan_of(record, task_id).and_then(|p| p.get("shape"));
@@ -1591,7 +1592,7 @@ impl Controller {
                 ..WorkerReport::default()
             };
             self.resources
-                .record(&key, &report, base, true, &record.id)?;
+                .record(&key, &report, base, true, &record.id, &digest)?;
             touch(&mark)?;
         }
         Ok(())

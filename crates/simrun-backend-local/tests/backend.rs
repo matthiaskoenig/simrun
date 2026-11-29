@@ -23,11 +23,12 @@ use std::time::{Duration, Instant};
 
 use indexmap::IndexMap;
 use serde_json::{Value as Json, json};
-use simrun_backend_local::{LocalBackend, Options, process};
+use simrun_backend_local::{Learned, LocalBackend, Options, process};
 use simrun_core::backend::{Backend, BackendError, BackendStatus, FailedAttempt, Placement};
 use simrun_core::config::ClusterConfig;
 use simrun_core::manifest::{Manifest, Registry};
 use simrun_core::planner::{ResolvedResources, TaskPlan, plan_task};
+use simrun_core::resources::{LearnedWork, ResourceKey};
 use simrun_core::store::{LocalCommands, RunRecord, RunState, SourceProvenance};
 use simrun_core::time::Timestamp;
 use simrun_core::workflow::{Priority, SplitMode, Workflow};
@@ -981,8 +982,14 @@ fn the_run_chooses_docker() {
         nix::unistd::getuid().as_raw(),
         nix::unistd::getgid().as_raw()
     );
+    // the container on the CPU of its core
     assert_eq!(
-        call[..12],
+        call[11],
+        format!("--cpuset-cpus={}", f.backend.cpus().unwrap()[0])
+    );
+    assert_eq!(call[12], "-e");
+    assert_eq!(
+        call[..11],
         [
             "run".to_owned(),
             "--rm".to_owned(),
@@ -995,14 +1002,13 @@ fn the_run_chooses_docker() {
             format!("{}:{}", scratch.display(), scratch.display()),
             "--user".to_owned(),
             ids,
-            "-e".to_owned(),
         ]
     );
     assert_eq!(
         call[call.len() - 4..],
         ["localhost:5000/tools:1", "sh", "-c", "echo boxed"]
     );
-    let options = &call[11..call.len() - 4];
+    let options = &call[12..call.len() - 4];
     assert!(options.iter().step_by(2).all(|o| o == "-e"));
     let env: IndexMap<&str, &str> = options
         .iter()
@@ -1142,6 +1148,8 @@ fn placements_of_the_running_processes() {
         Run::default(),
     );
     f.wait_until(&name, |_| f.log(&name, "slow").contains("ready"));
+    // the process may print before the backend recorded it
+    wait_for("the placement", || !f.backend.placements().is_empty());
     let placements = f.backend.placements();
     assert_eq!(placements.len(), 1);
     let placement = &placements[0];
@@ -1399,4 +1407,95 @@ fn an_unsplit_task_of_a_plugin_runs_without_an_image() {
     );
     let out = f.task_dir(&run.id, "echo").join("out");
     assert_eq!(std::fs::read_to_string(out.join("echo.txt")).unwrap(), "hi");
+}
+
+/// The report of the coordinator of a split task.
+fn report(f: &Fixture, run_id: &str, task_id: &str) -> Json {
+    let path = f
+        .task_dir(run_id, task_id)
+        .join(format!("workers/{task_id}-w0-0.json"));
+    serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap()
+}
+
+#[test]
+fn independent_tasks_run_side_by_side_with_a_share_of_the_cores() {
+    let f = fixture(4);
+    let squares = |id: &str| json!({"id": id, "type": "demo.squares", "settings": {"n": 40, "sleep_s": 0.05}});
+    let (run, name) = f.submit(&json!([squares("a"), squares("b")]), Run::default());
+    let status = f.wait(&name);
+    assert_eq!(status.phase, "Succeeded", "{status:?}");
+    // each planned with the 4 cores of the machine, admitted with half of them
+    assert_eq!(shape_field(&run, "a", "processes"), 4.0);
+    let (a, b) = (report(&f, &run.id, "a"), report(&f, &run.id, "b"));
+    // the harness runs no more processes than the CPUs of the machine
+    let two = json!(process::cpus().len().min(2));
+    assert_eq!(
+        (a["processes"].clone(), b["processes"].clone()),
+        (two.clone(), two)
+    );
+    let span = |r: &Json| {
+        let start = r["started"].as_f64().unwrap();
+        (
+            start,
+            start + r["prepare_seconds"].as_f64().unwrap() + r["seconds"].as_f64().unwrap(),
+        )
+    };
+    let ((a0, a1), (b0, b1)) = (span(&a), span(&b));
+    assert!(a0 < b1 && b0 < a1, "the tasks overlap: {a} {b}");
+}
+
+#[test]
+fn the_longest_learned_work_gets_the_most_cores() {
+    let f = fixture_with(|o, _| {
+        o.cores = Some(8);
+        // the key of demo.squares is its `sleep_s`: 0.02 is the long one
+        o.learned = Some(Learned(Arc::new(|key: &ResourceKey, _: &_| LearnedWork {
+            core_seconds: None,
+            seconds_per_unit: Some(if key.variant == "0.02" { 1.0 } else { 0.01 }),
+        })));
+    });
+    let squares = |id: &str, sleep: f64| json!({"id": id, "type": "demo.squares", "settings": {"n": 40, "sleep_s": sleep}});
+    let (run, name) = f.submit(
+        &json!([squares("short", 0.0), squares("long", 0.02)]),
+        Run::default(),
+    );
+    assert_eq!(f.wait(&name).phase, "Succeeded");
+    assert_eq!(report(&f, &run.id, "short")["processes"], 1);
+    // the harness runs no more processes than the CPUs of the machine
+    assert_eq!(
+        report(&f, &run.id, "long")["processes"],
+        json!(process::cpus().len().min(7))
+    );
+}
+
+#[test]
+fn a_process_runs_on_the_cpus_of_its_cores() {
+    if simrun_backend_local::process::cpus().len() < 2 {
+        eprintln!("one CPU: the test is skipped");
+        return;
+    }
+    let f = fixture(2);
+    let cpus = f.backend.cpus().unwrap().to_vec();
+    let script = "grep Cpus_allowed_list /proc/self/status; sleep 0.5";
+    let (_, name) = f.submit(
+        &json!([
+            command("one", script, &[], 1),
+            command("two", script, &[], 1)
+        ]),
+        Run::default(),
+    );
+    assert_eq!(f.wait(&name).phase, "Succeeded");
+    let allowed = |task: &str| {
+        f.log(&name, task)
+            .lines()
+            .find_map(|l| l.strip_prefix("Cpus_allowed_list:"))
+            .unwrap()
+            .trim()
+            .to_owned()
+    };
+    let mut seen = [allowed("one"), allowed("two")];
+    seen.sort();
+    let mut expected = [cpus[0].to_string(), cpus[1].to_string()];
+    expected.sort();
+    assert_eq!(seen, expected);
 }

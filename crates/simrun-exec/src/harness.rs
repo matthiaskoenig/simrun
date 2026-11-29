@@ -29,7 +29,7 @@ use crate::carrier::{Carrier, Dirs, Interrupter, ProgressSink};
 use crate::env::{
     self, ConfigurationError, Env, HARNESS_STARTED, SOURCES_INSTALLED, THREAD_VARIABLES, TaskPaths,
 };
-use crate::memory::{MemorySampler, OomKills, Throttled, cpu_seconds};
+use crate::memory::{MemorySampler, OomKills, Throttled};
 use crate::registry::{self, TaskTypes};
 use crate::report::{WorkerReport, write_report};
 use crate::services::Services;
@@ -632,7 +632,7 @@ pub fn exec_main(mut env: Env, argv: &[String], stop: &Arc<AtomicBool>) -> i32 {
         failed: !matches!(returncode, None | Some(0 | -9 | 137)) && !stopped,
         started: Some(started.min(work_started)),
         prepare_seconds: work_started - started.min(work_started),
-        cpu_seconds: cpu_seconds(),
+        cpu_seconds: sampler.cpu_seconds(),
         throttled_seconds: throttled.since(),
     };
     if let Err(e) = write_report(&report, &paths.task_dir, attempt) {

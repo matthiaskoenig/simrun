@@ -25,4 +25,4 @@ pub mod backend;
 pub mod env;
 pub mod process;
 
-pub use backend::{LocalBackend, Options, View};
+pub use backend::{Learned, LearnedFn, LocalBackend, Options, View};

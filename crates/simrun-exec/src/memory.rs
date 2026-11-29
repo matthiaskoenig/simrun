@@ -32,10 +32,33 @@ fn status_bytes(path: &Path) -> Option<u64> {
         .copied()
 }
 
-/// The anonymous memory of a process and all of its descendants in bytes, an
-/// upper bound (pages shared after a fork count once per process); `None`
-/// when the process is gone.
-pub fn process_tree_anon(pid: u32, proc: &Path) -> Option<u64> {
+/// A process of a tree as `/proc/<pid>/stat` names it.
+#[derive(Debug, Clone, Copy)]
+struct Stat {
+    ppid: u32,
+    /// Its own user and system time in clock ticks, without its children.
+    ticks: u64,
+    /// When it started in clock ticks since the boot, which tells a reused pid.
+    start: u64,
+}
+
+fn stat_of(text: &str) -> Option<Stat> {
+    // the command in parentheses may hold spaces and parentheses; the fields
+    // after it start with the state (field 3)
+    let (_, rest) = text.rsplit_once(')')?;
+    let fields: Vec<&str> = rest.split_whitespace().collect();
+    let number = |field: usize| fields.get(field - 3)?.parse::<u64>().ok();
+    Some(Stat {
+        ppid: u32::try_from(number(4)?).ok()?,
+        ticks: number(14)? + number(15)?,
+        start: number(22)?,
+    })
+}
+
+/// The descendants of a process (and it) with their stats, `None` when it is
+/// gone.
+fn process_tree(pid: u32, proc: &Path) -> Option<Vec<(u32, Stat)>> {
+    let mut stats: BTreeMap<u32, Stat> = BTreeMap::new();
     let mut children: BTreeMap<u32, Vec<u32>> = BTreeMap::new();
     if let Ok(entries) = std::fs::read_dir(proc) {
         for entry in entries.flatten() {
@@ -43,55 +66,99 @@ pub fn process_tree_anon(pid: u32, proc: &Path) -> Option<u64> {
             let Ok(child) = name.parse::<u32>() else {
                 continue;
             };
-            let Ok(stat) = std::fs::read_to_string(entry.path().join("stat")) else {
+            let Ok(text) = std::fs::read_to_string(entry.path().join("stat")) else {
                 continue; // ended meanwhile
             };
-            // the command in parentheses may hold spaces and parentheses
-            let Some((_, rest)) = stat.rsplit_once(')') else {
-                continue;
-            };
-            if let Some(ppid) = rest.split_whitespace().nth(1).and_then(|p| p.parse().ok()) {
-                children.entry(ppid).or_default().push(child);
+            if let Some(stat) = stat_of(&text) {
+                children.entry(stat.ppid).or_default().push(child);
+                stats.insert(child, stat);
             }
         }
     }
-    let mut total: Option<u64> = None;
-    let mut stack = vec![pid];
+    let root = *stats.get(&pid)?;
+    let mut tree = vec![(pid, root)];
+    let mut stack = children.get(&pid).cloned().unwrap_or_default();
     while let Some(current) = stack.pop() {
-        if let Some(value) = status_bytes(&proc.join(current.to_string()).join("status")) {
-            total = Some(total.unwrap_or(0) + value);
+        if let Some(stat) = stats.get(&current) {
+            tree.push((current, *stat));
         }
         if let Some(kids) = children.get(&current) {
             stack.extend(kids);
         }
     }
+    Some(tree)
+}
+
+/// The anonymous memory of a process and all of its descendants in bytes, an
+/// upper bound (pages shared after a fork count once per process); `None`
+/// when the process is gone.
+pub fn process_tree_anon(pid: u32, proc: &Path) -> Option<u64> {
+    tree_anon(&process_tree(pid, proc)?, proc)
+}
+
+fn tree_anon(tree: &[(u32, Stat)], proc: &Path) -> Option<u64> {
+    let mut total: Option<u64> = None;
+    for (pid, _) in tree {
+        if let Some(value) = status_bytes(&proc.join(pid.to_string()).join("status")) {
+            total = Some(total.unwrap_or(0) + value);
+        }
+    }
     total
 }
 
-/// The maximum of the anonymous memory of the worker over its samples.
+/// The maximum of the anonymous memory of the worker over its samples, and the
+/// CPU of the processes it started.
+///
+/// With the memory of the process tree, a sample also keeps the CPU time of
+/// every descendant it sees, so the CPU of the processes which their parents
+/// do not wait for (the pool of a forkserver) is counted, which `getrusage`
+/// misses; with a cgroup the CPU is the usage of the cgroup since the sampler
+/// was made.
 #[derive(Debug)]
 pub struct MemorySampler {
     source: MemorySource,
     cgroup: PathBuf,
     proc: PathBuf,
     peak: Mutex<Option<u64>>,
+    /// The last CPU ticks of every descendant seen, by pid and start.
+    ticks: Mutex<BTreeMap<(u32, u64), u64>>,
+    /// The usage of the cgroup in microseconds when the sampler was made.
+    usage_start: Option<u64>,
 }
 
 impl MemorySampler {
     /// A sampler without samples.
     pub fn new(source: MemorySource, cgroup: PathBuf) -> Self {
+        let usage_start = match source {
+            MemorySource::Cgroup => cgroup::cpu_usage_usec(&cgroup),
+            MemorySource::Process => None,
+        };
         Self {
             source,
             cgroup,
             proc: PathBuf::from(PROC),
             peak: Mutex::new(None),
+            ticks: Mutex::new(BTreeMap::new()),
+            usage_start,
         }
     }
 
     /// Read the anonymous memory and keep it when it is the largest.
     pub fn sample(&self) {
         let value = match self.source {
-            MemorySource::Process => process_tree_anon(std::process::id(), &self.proc),
+            MemorySource::Process => {
+                let me = std::process::id();
+                process_tree(me, &self.proc).and_then(|tree| {
+                    let mut ticks = self
+                        .ticks
+                        .lock()
+                        .unwrap_or_else(std::sync::PoisonError::into_inner);
+                    for (pid, stat) in tree.iter().filter(|(pid, _)| *pid != me) {
+                        ticks.insert((*pid, stat.start), stat.ticks);
+                    }
+                    tree_anon(&tree, &self.proc)
+                })
+            }
             MemorySource::Cgroup => cgroup::memory_anon(&self.cgroup),
         };
         if let Some(value) = value {
@@ -111,6 +178,43 @@ impl MemorySampler {
             .peak
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+
+    /// The user and system seconds of the descendants the samples saw, until
+    /// their last sample.
+    fn seen_seconds(&self) -> f64 {
+        let tick = nix::unistd::sysconf(nix::unistd::SysconfVar::CLK_TCK)
+            .ok()
+            .flatten()
+            .filter(|t| *t > 0)
+            .unwrap_or(100) as f64;
+        let seen: u64 = self
+            .ticks
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .values()
+            .sum();
+        seen as f64 / tick
+    }
+
+    /// The user and system seconds of the worker: of this process, of the
+    /// children it reaped and of the processes the samples saw (the larger
+    /// of the two), or of the cgroup since the sampler was made.
+    pub fn cpu_seconds(&self) -> f64 {
+        let own = cpu_seconds();
+        match self.source {
+            MemorySource::Process => {
+                let reaped = rusage_seconds(UsageWho::RUSAGE_CHILDREN);
+                own - reaped + reaped.max(self.seen_seconds())
+            }
+            MemorySource::Cgroup => {
+                let used = self.usage_start.and_then(|start| {
+                    cgroup::cpu_usage_usec(&self.cgroup)
+                        .map(|now| now.saturating_sub(start) as f64 / 1e6)
+                });
+                used.map_or(own, |used| own.max(used))
+            }
+        }
     }
 }
 
@@ -170,19 +274,20 @@ impl Throttled {
 }
 
 /// The user and system seconds of this process (all of its threads) and of
-/// its children which ended.
+/// the children it reaped.
 pub fn cpu_seconds() -> f64 {
-    let seconds = |who| {
-        getrusage(who).map_or(0.0, |u| {
-            let user = u.user_time();
-            let system = u.system_time();
-            user.tv_sec() as f64
-                + user.tv_usec() as f64 / 1e6
-                + system.tv_sec() as f64
-                + system.tv_usec() as f64 / 1e6
-        })
-    };
-    seconds(UsageWho::RUSAGE_SELF) + seconds(UsageWho::RUSAGE_CHILDREN)
+    rusage_seconds(UsageWho::RUSAGE_SELF) + rusage_seconds(UsageWho::RUSAGE_CHILDREN)
+}
+
+fn rusage_seconds(who: UsageWho) -> f64 {
+    getrusage(who).map_or(0.0, |u| {
+        let user = u.user_time();
+        let system = u.system_time();
+        user.tv_sec() as f64
+            + user.tv_usec() as f64 / 1e6
+            + system.tv_sec() as f64
+            + system.tv_usec() as f64 / 1e6
+    })
 }
 
 /// The CPU seconds of the calling thread.
@@ -200,6 +305,38 @@ mod tests {
         let value = process_tree_anon(std::process::id(), Path::new(PROC)).unwrap();
         assert!(value > 0);
         assert_eq!(process_tree_anon(u32::MAX, Path::new(PROC)), None);
+    }
+
+    #[test]
+    fn the_cpu_of_the_processes_a_sample_saw() {
+        let sampler = MemorySampler::new(MemorySource::Process, PathBuf::from("/nonexistent"));
+        let mut busy = std::process::Command::new("sh")
+            .args([
+                "-c",
+                "i=0; while [ $i -lt 400000 ]; do i=$((i+1)); done; sleep 5",
+            ])
+            .spawn()
+            .unwrap();
+        // the child is never reaped while sampled: only the samples see its CPU
+        let started = std::time::Instant::now();
+        let mut seen = 0.0;
+        while started.elapsed() < std::time::Duration::from_secs(4) && seen < 0.05 {
+            std::thread::sleep(std::time::Duration::from_millis(100));
+            sampler.sample();
+            seen = sampler.seen_seconds();
+        }
+        busy.kill().unwrap();
+        busy.wait().unwrap();
+        assert!(seen >= 0.05, "the samples saw {seen} s of the child");
+    }
+
+    #[test]
+    fn the_cpu_of_a_cgroup_since_the_sampler_was_made() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("cpu.stat"), "usage_usec 1000000\n").unwrap();
+        let sampler = MemorySampler::new(MemorySource::Cgroup, dir.path().to_owned());
+        std::fs::write(dir.path().join("cpu.stat"), "usage_usec 901000000\n").unwrap();
+        assert!((sampler.cpu_seconds() - 900.0).abs() < 1e-9);
     }
 
     #[test]

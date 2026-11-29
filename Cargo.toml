@@ -38,7 +38,7 @@ simrun-unit-example = { path = "crates/simrun-unit-example" }
 # the host of the unit modules, the version sbmlsim-core's host links
 wasmtime = { version = "50.0.1", default-features = false, features = ["anyhow", "std", "runtime", "cranelift", "parallel-compilation"] }
 wasmtime-wasi = { version = "50.0.1", default-features = false, features = ["p1"] }
-nix = { version = "0.31", features = ["fs", "hostname", "process", "resource", "signal", "time"] }
+nix = { version = "0.31", features = ["feature", "fs", "hostname", "process", "resource", "signal", "time"] }
 signal-hook = "0.3"
 clap = { version = "4", features = ["derive"] }
 tempfile = "3"

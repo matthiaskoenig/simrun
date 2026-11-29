@@ -109,6 +109,38 @@ fn percentile(values: &[f64], q: f64) -> f64 {
     lo + (hi - lo) * (pos - low)
 }
 
+/// What the work of a task took, learned from the reports of its workers,
+/// `simrun.resources.LearnedWork`.
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub struct LearnedWork {
+    /// The median of the seconds of a worker times its processes, the cores
+    /// it held; none without records.
+    pub core_seconds: Option<f64>,
+    /// The median seconds of a unit in one process, none without records.
+    pub seconds_per_unit: Option<f64>,
+}
+
+impl LearnedWork {
+    /// The medians of the core seconds and of the seconds of a unit.
+    pub fn of_values(core_seconds: &[f64], seconds_per_unit: &[f64]) -> Self {
+        let median = |values: &[f64]| (!values.is_empty()).then(|| percentile(values, 0.5));
+        Self {
+            core_seconds: median(core_seconds),
+            seconds_per_unit: median(seconds_per_unit),
+        }
+    }
+
+    /// The seconds of the work of a task on one core: of its units in one
+    /// process for a split task (`units`), the cores its worker held for an
+    /// unsplit one; none when not learned.
+    pub fn of(&self, units: Option<i64>) -> Option<f64> {
+        match units {
+            Some(units) => self.seconds_per_unit.map(|s| s * units as f64),
+            None => self.core_seconds,
+        }
+    }
+}
+
 /// Rounds up to 0.1, ignoring floating point noise: `ceil(round(value * 10, 9)) / 10`.
 fn round_up(value: f64) -> f64 {
     // python rounds to 9 digits correctly, as the formatting of Rust does

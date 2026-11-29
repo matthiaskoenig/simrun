@@ -19,21 +19,23 @@ use std::time::{Duration, Instant};
 use indexmap::IndexMap;
 use nix::sys::signal::Signal;
 use serde_json::{Value as Json, json};
+use simrun_core::admission::{self, Candidate, Grant};
 use simrun_core::backend::{
     Backend, BackendError, BackendKind, BackendStatus, Callback, FailedAttempt, Placement, PodLog,
     RETRYING_PHASE,
 };
 use simrun_core::config::ClusterConfig;
-use simrun_core::manifest::Registry;
+use simrun_core::manifest::{Pod, Registry};
 use simrun_core::planner::{Node as MachineNode, PodShape, TaskPlan};
 use simrun_core::podspec::{self, EXEC_COMMAND, STALE_MARGIN_S, WORKER_COMMAND};
+use simrun_core::resources::{LearnedWork, ResourceKey, resource_key};
 use simrun_core::store::{LocalCommands, RunRecord};
 use simrun_core::value::Value;
 
 use crate::env;
 use crate::process::{
-    cmdline, container, docker_kill, machine_memory_gb, process_cpu_count, signal_group,
-    start_time, tail, which,
+    SYS_CPU, cmdline, container, cpu_list, cpu_order, cpus, docker_kill, machine_memory_gb,
+    on_cpus, signal_group, start_time, tail, which,
 };
 
 /// The phase of a node which waits for its cores.
@@ -81,13 +83,28 @@ fn ended(phase: Option<&str>) -> bool {
     matches!(phase, Some(SUCCEEDED | FAILED | OMITTED))
 }
 
-fn waiting(phase: Option<&str>) -> bool {
+fn waiting_phase(phase: Option<&str>) -> bool {
     matches!(phase, Some(PENDING | RETRYING_PHASE))
 }
 
 /// The name of the workflow of a run, `simrun.argo.workflow_name`.
 pub fn workflow_name(run_id: &str) -> String {
     format!("simrun-{run_id}")
+}
+
+/// The work of a task as learned from the reports of the workers of its key and
+/// its settings (`ResourceStore::work` of the service), by which the waiting
+/// tasks share the cores of the machine.
+#[derive(Clone)]
+pub struct Learned(pub Arc<LearnedFn>);
+
+/// What [`Learned`] calls with the key and the settings of a task.
+pub type LearnedFn = dyn Fn(&ResourceKey, &IndexMap<String, Value>) -> LearnedWork + Send + Sync;
+
+impl std::fmt::Debug for Learned {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("Learned")
+    }
 }
 
 /// How the backend is set up; [`Options::new`] has the defaults of the python
@@ -129,6 +146,9 @@ pub struct Options {
     pub grace: Duration,
     /// The ended runs whose status the backend keeps.
     pub ended_kept: usize,
+    /// The work of the tasks as learned; without it the waiting tasks share
+    /// the cores equally.
+    pub learned: Option<Learned>,
 }
 
 impl Options {
@@ -160,6 +180,7 @@ impl Options {
                 .collect(),
             grace: Duration::from_secs_f64(GRACE_S),
             ended_kept: ENDED_KEPT,
+            learned: None,
         }
     }
 }
@@ -172,6 +193,10 @@ struct Config {
     envs: PathBuf,
     commands: LocalCommands,
     cores: i64,
+    /// The CPU of every core (slot) of the machine, which a process of its
+    /// cores is pinned to, in [`cpu_order`]; None with more cores than the
+    /// CPUs of the service.
+    cpus: Option<Vec<usize>>,
     memory_gb: f64,
     hostname: String,
     python: Option<PathBuf>,
@@ -180,6 +205,7 @@ struct Config {
     env: Vec<(OsString, OsString)>,
     grace: Duration,
     ended_kept: usize,
+    learned: Option<Learned>,
 }
 
 impl Config {
@@ -219,8 +245,18 @@ struct Node {
     /// The `SIMRUN_*` of its process besides the ones of the attempt.
     env: IndexMap<String, String>,
     shape: PodShape,
-    /// The cores it takes of the machine.
-    cores: i64,
+    /// The fewest cores it runs with, its cores for a task of fixed cores.
+    min_cores: i64,
+    /// The most cores it can use: the processes of its plan.
+    max_cores: i64,
+    /// Its memory besides its processes in GiB, the hint of its type; None for
+    /// a task whose cores and memory are those of its plan, not a share.
+    memory_base_gb: Option<f64>,
+    /// The CPU seconds of its work as learned.
+    work_s: Option<f64>,
+    /// The cores (slots of the machine) and the memory of its admission, until
+    /// its attempt ended.
+    grant: Option<Taken>,
     scratch: PathBuf,
     /// Its `SIMRUN_WORKER`, None for an unsplit task.
     worker: Option<String>,
@@ -238,6 +274,63 @@ struct Node {
     process: Option<Running>,
     container: Option<String>,
     failed: Vec<FailedAttempt>,
+}
+
+/// What an admitted node holds of the machine.
+#[derive(Debug, Clone)]
+struct Taken {
+    /// The cores, by their slots.
+    slots: Vec<usize>,
+    grant: Grant,
+}
+
+impl Node {
+    /// What it waits for in its admission, with the retry memory per process
+    /// after a kill for memory.
+    fn candidate(&self) -> Candidate {
+        let shape = &self.shape;
+        let Some(memory_base_gb) = self.memory_base_gb else {
+            let memory = if self.retry_memory {
+                shape.retry_memory_gb
+            } else {
+                shape.memory_gb
+            };
+            return Candidate {
+                min_cores: self.min_cores,
+                max_cores: self.max_cores,
+                memory_base_gb: memory as f64,
+                per_worker_gb: 0.0,
+                work_s: self.work_s,
+            };
+        };
+        let mut candidate = Candidate {
+            min_cores: self.min_cores,
+            max_cores: self.max_cores,
+            memory_base_gb,
+            per_worker_gb: shape.per_worker_gb,
+            work_s: self.work_s,
+        };
+        if self.retry_memory {
+            // the processes the retry memory of the plan holds
+            candidate.per_worker_gb = shape.retry_per_worker_gb;
+            while candidate.max_cores > 1
+                && candidate.memory_gb(candidate.max_cores) > shape.retry_memory_gb
+            {
+                candidate.max_cores -= 1;
+            }
+        }
+        candidate
+    }
+}
+
+/// Give back what a node holds of the machine.
+fn release(taken: &mut [bool], memory_used: &mut i64, node: &mut Node) {
+    if let Some(held) = node.grant.take() {
+        for slot in held.slots {
+            taken[slot] = false;
+        }
+        *memory_used -= held.grant.memory_gb;
+    }
 }
 
 /// A submitted run: its nodes in topological order.
@@ -263,7 +356,10 @@ struct State {
     active: Vec<String>,
     /// The ended runs in the order of their end, the latest `ended_kept`.
     ended: VecDeque<String>,
-    used: i64,
+    /// Whether a core (slot) of the machine is held by a node.
+    taken: Vec<bool>,
+    /// The memory the admitted nodes hold in GiB.
+    memory_used: i64,
     closed: bool,
     /// The threads of the runs which have not returned.
     drivers: usize,
@@ -329,15 +425,18 @@ impl LocalBackend {
             },
             absolute,
         );
+        let available = cpu_order(&cpus(), Path::new(SYS_CPU));
+        let cores = options
+            .cores
+            .filter(|&c| c > 0)
+            .unwrap_or((available.len() as i64).max(1));
         let config = Config {
             store: absolute(&options.store),
             scratch,
             envs,
             commands: options.commands,
-            cores: options
-                .cores
-                .filter(|&c| c > 0)
-                .unwrap_or_else(process_cpu_count),
+            cores,
+            cpus: (available.len() as i64 >= cores).then(|| available[..cores as usize].to_vec()),
             memory_gb: options.memory_gb.unwrap_or_else(machine_memory_gb),
             hostname: nix::unistd::gethostname()
                 .map(|h| h.to_string_lossy().into_owned())
@@ -348,11 +447,16 @@ impl LocalBackend {
             env: options.env,
             grace: options.grace,
             ended_kept: options.ended_kept,
+            learned: options.learned,
+        };
+        let state = State {
+            taken: vec![false; cores as usize],
+            ..State::default()
         };
         Self {
             inner: Arc::new(Inner {
                 config,
-                state: Mutex::new(State::default()),
+                state: Mutex::new(state),
                 cond: Condvar::new(),
                 callbacks: Mutex::new(Vec::new()),
             }),
@@ -372,6 +476,12 @@ impl LocalBackend {
     /// The root of the venvs of the runs with snapshots.
     pub fn envs(&self) -> &Path {
         &self.inner.config.envs
+    }
+
+    /// The CPU of every core of the machine, which a process of its cores runs
+    /// on; None when the processes are not pinned.
+    pub fn cpus(&self) -> Option<&[usize]> {
+        self.inner.config.cpus.as_deref()
     }
 
     /// The cores of the machine the tasks share.
@@ -597,6 +707,10 @@ struct Launch {
     image: Option<String>,
     harness: bool,
     snapshots: bool,
+    /// Its cores and memory.
+    grant: Grant,
+    /// The CPUs of its cores, None when they are not pinned.
+    cpus: Option<Vec<usize>>,
 }
 
 /// A started process and its container.
@@ -634,12 +748,8 @@ impl Inner {
                         pod: format!("{}-{}-{}", run.name, node.name, node.attempt),
                         node: Some(hostname.clone()),
                         phase: RUNNING.to_owned(),
-                        cores: node.cores as f64,
-                        memory_gb: if node.retry_memory {
-                            node.shape.retry_memory_gb
-                        } else {
-                            node.shape.memory_gb
-                        } as f64,
+                        cores: node.grant.as_ref().map_or(0, |t| t.grant.cores) as f64,
+                        memory_gb: node.grant.as_ref().map_or(0, |t| t.grant.memory_gb) as f64,
                         worker: node.worker.clone(),
                         attempt: Some(node.attempt),
                     })
@@ -685,7 +795,16 @@ impl Inner {
                 .shape
                 .clone();
             let name = names[task.id.as_str()].clone();
-            let cores = shape.cores.min(config.cores).max(1);
+            let max_cores = shape.cores.min(config.cores).max(1);
+            // a command of its cores, or one process: its plan; else a share
+            let fixed =
+                !task_type.splittable && (task_type.pod == Pod::Settings || !task_type.uses_cores);
+            let plan = &plans[&task.id];
+            let work_s = config.learned.as_ref().and_then(|learned| {
+                let model = record.sources.first().map_or("", |s| s.name.as_str());
+                let key = resource_key(task_type, &task.settings, model);
+                (learned.0)(&key, &task.settings).of(plan.units)
+            });
             let mut scratch = config.scratch.join(&record.id).join(&task.id);
             if task_type.splittable {
                 scratch = scratch.join(&name);
@@ -695,7 +814,6 @@ impl Inner {
                 podspec::env_values(record, task, task_type, &shape, &store, &scratch_text)
                     .map_err(|e| invalid(&e))?;
             env.insert("SIMRUN_NODE".to_owned(), config.hostname.clone());
-            env.insert("SIMRUN_CORES".to_owned(), cores.to_string());
             // the cgroup is the one of the machine or the session, not the task's
             env.insert("SIMRUN_MEMORY_SOURCE".to_owned(), "process".to_owned());
             if !env["SIMRUN_EDITABLE"].is_empty() {
@@ -763,7 +881,11 @@ impl Inner {
                     command,
                     env,
                     shape,
-                    cores,
+                    min_cores: if fixed { max_cores } else { 1 },
+                    max_cores,
+                    memory_base_gb: (!fixed).then_some(task_type.hint.memory_base_gb),
+                    work_s,
+                    grant: None,
                     scratch,
                     worker,
                     image,
@@ -792,16 +914,18 @@ impl Inner {
     /// Decide the nodes which wait or are omitted, admit the ones which fit.
     ///
     /// A node whose dependencies succeeded waits for its cores (`Pending`), one
-    /// whose dependency failed or was omitted is omitted. The waiting nodes take
-    /// the free cores in the order of their runs and of the DAG; the first which
-    /// does not fit stops the admission, so a large task is not passed by
-    /// smaller ones forever.
+    /// whose dependency failed or was omitted is omitted. The waiting nodes are
+    /// admitted in the order of their runs and of the DAG with a share of the
+    /// free cores and memory ([`admission::admit`]): the first which does not
+    /// fit stops the admission, so a large task is not passed by smaller ones
+    /// forever.
     fn advance(&self, state: &mut State) {
         let State {
             runs,
             active,
             ended: ended_runs,
-            used,
+            taken,
+            memory_used,
             ..
         } = state;
         active.retain(|name| {
@@ -837,22 +961,43 @@ impl Inner {
                 runs.shift_remove(&name);
             }
         }
-        'admission: for name in active.iter() {
-            let Some(run) = runs.get_mut(name) else {
+        let mut waiting: Vec<(String, String)> = Vec::new();
+        let mut candidates = Vec::new();
+        for name in active.iter() {
+            let Some(run) = runs.get(name) else {
                 continue;
             };
             if run.cancelled {
                 continue;
             }
-            for node in run.nodes.values_mut() {
-                if !waiting(node.phase) || node.admitted {
-                    continue;
+            for node in run.nodes.values() {
+                if waiting_phase(node.phase) && !node.admitted && node.grant.is_none() {
+                    waiting.push((name.clone(), node.name.clone()));
+                    candidates.push(node.candidate());
                 }
-                if node.cores > self.config.cores - *used {
-                    break 'admission;
+            }
+        }
+        if !candidates.is_empty() {
+            let free = taken.iter().filter(|t| !**t).count() as i64;
+            let idle = free == taken.len() as i64 && *memory_used == 0;
+            let grants = admission::admit(
+                free,
+                self.config.memory_gb - *memory_used as f64,
+                idle,
+                &candidates,
+            );
+            for ((name, node), grant) in waiting.iter().zip(grants) {
+                let slots: Vec<usize> = (0..taken.len())
+                    .filter(|&slot| !taken[slot])
+                    .take(grant.cores as usize)
+                    .collect();
+                for &slot in &slots {
+                    taken[slot] = true;
                 }
+                *memory_used += grant.memory_gb;
+                let node = &mut runs[name].nodes[node];
+                node.grant = Some(Taken { slots, grant });
                 node.admitted = true;
-                *used += node.cores;
             }
         }
         self.cond.notify_all();
@@ -980,10 +1125,11 @@ impl Inner {
             let node = &mut run.nodes[node_name];
             if run.cancelled {
                 node.phase = Some(if node.attempt == 0 { OMITTED } else { FAILED });
-                state.used -= node.cores;
+                release(&mut state.taken, &mut state.memory_used, node);
                 self.advance(state);
                 return;
             }
+            let held = node.grant.clone().expect("a started node was admitted");
             Launch {
                 run_id: run.id.clone(),
                 task_id: node.task_id.clone(),
@@ -997,6 +1143,12 @@ impl Inner {
                 image: node.image.clone(),
                 harness: node.harness,
                 snapshots: !run.snapshots.is_empty(),
+                grant: held.grant,
+                cpus: self
+                    .config
+                    .cpus
+                    .as_ref()
+                    .map(|cpus| held.slots.iter().map(|&slot| cpus[slot]).collect()),
             }
         };
         let Some(started) = self.launch(name, &launch) else {
@@ -1057,18 +1209,17 @@ impl Inner {
         let shape = &launch.shape;
         let mut values = launch.env.clone();
         values.insert("SIMRUN_ATTEMPT".to_owned(), launch.attempt.to_string());
+        // the cores and the memory of its admission, by which the harness sizes
+        // its pool
+        values.insert("SIMRUN_CORES".to_owned(), launch.grant.cores.to_string());
         values.insert(
             "SIMRUN_MEMORY_LIMIT_GB".to_owned(),
-            podspec::number(shape.memory_gb as f64),
+            podspec::number(launch.grant.memory_gb as f64),
         );
         if launch.retry_memory {
             values.insert(
                 "SIMRUN_MEMORY_PER_WORKER_GB".to_owned(),
                 podspec::number(shape.retry_per_worker_gb),
-            );
-            values.insert(
-                "SIMRUN_MEMORY_LIMIT_GB".to_owned(),
-                podspec::number(shape.retry_memory_gb as f64),
             );
         }
         let mut env: BTreeMap<OsString, OsString> = config.env.iter().cloned().collect();
@@ -1118,6 +1269,9 @@ impl Inner {
                 "--user".to_owned(),
                 ids,
             ]);
+            if let Some(cpus) = &launch.cpus {
+                docker.push(format!("--cpuset-cpus={}", cpu_list(cpus)));
+            }
             for (k, v) in &values {
                 docker.push("-e".to_owned());
                 docker.push(format!("{k}={v}"));
@@ -1175,7 +1329,7 @@ impl Inner {
             env.insert("SIMRUN_PYTHON".into(), python.into());
         }
         if error.is_none() {
-            match spawn(&argv, &env, &out) {
+            match on_cpus(launch.cpus.as_deref(), || spawn(&argv, &env, &out)) {
                 Ok(child) => {
                     write_pid(&logs, launch, child.id(), &argv, container_name.as_deref());
                     return Some(Started {
@@ -1282,7 +1436,7 @@ impl Inner {
             let node = &mut run.nodes[node_name];
             node.process = None;
             node.container = None;
-            state.used -= node.cores;
+            release(&mut state.taken, &mut state.memory_used, node);
             if code == 0 {
                 node.phase = Some(SUCCEEDED);
             } else {
@@ -1362,7 +1516,7 @@ impl Inner {
             for node in run.nodes.values_mut() {
                 if node.admitted {
                     node.admitted = false;
-                    state.used -= node.cores;
+                    release(&mut state.taken, &mut state.memory_used, node);
                 }
                 if node.phase == Some(RUNNING) {
                     if let Some(running) = &node.process {

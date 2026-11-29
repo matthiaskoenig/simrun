@@ -10,6 +10,7 @@ anonymous memory (see `simrun.worker.MemorySampler`), and a worker counts as out
 memory only when the backend reports its pod killed for memory.
 """
 
+import hashlib
 import json
 import logging
 import math
@@ -56,6 +57,19 @@ class ResourceKey:
     def text(self) -> str:
         """Returns the key as stored."""
         return "\x1f".join((self.task_type, self.model, self.variant))
+
+
+def settings_digest(settings: Mapping[str, Any]) -> str:
+    """The digest of the settings of a task: SHA-256 of their JSON with sorted keys.
+
+    Args:
+        settings: The settings as submitted.
+
+    Returns:
+        The hex digest, by which the work of the same task is learned.
+    """
+    text = json.dumps(settings, sort_keys=True, default=str)
+    return hashlib.sha256(text.encode()).hexdigest()
 
 
 def resource_key(
@@ -127,6 +141,37 @@ class ResolvedResources:
     source: str
 
 
+@dataclass(frozen=True)
+class LearnedWork:
+    """What the work of a task took, learned from the reports of its workers.
+
+    Attributes:
+        core_seconds: The median of the seconds of a worker times its processes,
+            the cores it held; None without records.
+        seconds_per_unit: The median seconds of a unit in one process, None
+            without records.
+    """
+
+    core_seconds: float | None
+    seconds_per_unit: float | None
+
+    def of(self, units: int | None) -> float | None:
+        """The CPU seconds of the work of a task.
+
+        Args:
+            units: The units of a split task, None for an unsplit one.
+
+        Returns:
+            The seconds of its units in one process for a split task, the cores
+            its worker held for an unsplit one, None when not learned.
+        """
+        if units is not None:
+            if self.seconds_per_unit is None:
+                return None
+            return self.seconds_per_unit * units
+        return self.core_seconds
+
+
 def _percentile(values: list[float], q: float) -> float:
     """Returns the percentile with linear interpolation of sorted values."""
     ordered = sorted(values)
@@ -173,6 +218,13 @@ class ResourceStore:
                 con.execute(
                     "ALTER TABLE observations ADD COLUMN run TEXT NOT NULL DEFAULT ''"
                 )
+            if "core_seconds" not in columns:  # a store of simrun 0.4 and before
+                con.execute("ALTER TABLE observations ADD COLUMN core_seconds REAL")
+            if "settings" not in columns:
+                con.execute(
+                    "ALTER TABLE observations ADD COLUMN settings TEXT NOT NULL "
+                    "DEFAULT ''"
+                )
             con.execute(
                 "CREATE INDEX IF NOT EXISTS observations_key ON observations (key)"
             )
@@ -189,6 +241,7 @@ class ResourceStore:
         base_gb: float,
         oom: bool = False,
         run: str = "",
+        settings: str = "",
     ) -> None:
         """Records the report of a worker.
 
@@ -200,6 +253,7 @@ class ResourceStore:
                 `simrun.service.controller.is_oom`); the limit
                 is used then.
             run: The id of the run of the report.
+            settings: The digest of the settings of the task (`settings_digest`).
         """
         measured = report.memory_limit_bytes if oom else report.peak_memory_bytes
         per_worker = None
@@ -215,14 +269,25 @@ class ResourceStore:
         seconds = None
         if report.units_done:
             seconds = report.unit_seconds / len(report.units_done)
-        if per_worker is None and seconds is None:
+        # the cores the worker held, by which the local backend shares the cores
+        cores = report.seconds * report.processes or None
+        if per_worker is None and seconds is None and cores is None:
             return
         with self._connect() as con:
             con.execute(
                 "INSERT INTO observations "
-                "(key, per_worker_gb, seconds_per_unit, oom, created, run) "
-                "VALUES (?, ?, ?, ?, ?, ?)",
-                (key.text(), per_worker, seconds, int(oom), time.time(), run),
+                "(key, per_worker_gb, seconds_per_unit, oom, created, run, "
+                "core_seconds, settings) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                (
+                    key.text(),
+                    per_worker,
+                    seconds,
+                    int(oom),
+                    time.time(),
+                    run,
+                    cores,
+                    settings,
+                ),
             )
             con.commit()
 
@@ -242,6 +307,42 @@ class ResourceStore:
                 (key.text(), WINDOW),
             ).fetchall()
         return [Observation(r[0], r[1], bool(r[2]), r[3]) for r in reversed(rows)]
+
+    def work(self, key: ResourceKey, settings: str = "") -> LearnedWork:
+        """What the work of a task of a key took, learned from its last observations.
+
+        The observations of the same settings when there are any, else the ones of
+        the key: two tasks of one key (a type without a `cost_setting`) may do very
+        different work.
+
+        Args:
+            key: The key of the task.
+            settings: The digest of the settings of the task (`settings_digest`).
+
+        Returns:
+            The medians of the core seconds of a worker (its seconds times its
+            processes) and of the seconds of a unit over the last `WINDOW`
+            observations which have them, without the ones of a worker killed for
+            memory.
+        """
+        query = (
+            "SELECT core_seconds, seconds_per_unit FROM observations "
+            "WHERE key = ? AND oom = 0{} ORDER BY rowid DESC LIMIT ?"
+        )
+        with self._connect() as con:
+            rows = []
+            if settings:
+                rows = con.execute(
+                    query.format(" AND settings = ?"), (key.text(), settings, WINDOW)
+                ).fetchall()
+            if not rows:
+                rows = con.execute(query.format(""), (key.text(), WINDOW)).fetchall()
+        cores = [r[0] for r in rows if r[0] is not None]
+        seconds = [r[1] for r in rows if r[1] is not None]
+        return LearnedWork(
+            core_seconds=_median(cores) if cores else None,
+            seconds_per_unit=_median(seconds) if seconds else None,
+        )
 
     def observations_of_model(self, model: str) -> dict[ResourceKey, list[Observation]]:
         """The observations of every key of a model, what the web app estimates with.

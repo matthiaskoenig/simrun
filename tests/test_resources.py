@@ -7,11 +7,13 @@ from simrun.plugins import ResourceHint, TaskType
 from simrun.resources import (
     DEFAULT_PER_WORKER_GB,
     WINDOW,
+    LearnedWork,
     Observation,
     ResourceKey,
     ResourceStore,
     resolve_observations,
     resource_key,
+    settings_digest,
 )
 from simrun.worker import WorkerReport
 from simrun.workflow import ResourceOverride
@@ -250,3 +252,57 @@ def test_the_observations_of_a_model(tmp_path: Path) -> None:
             rows, ResourceHint(), None
         )
     assert store.observations_of_model("") == {}
+
+
+def test_the_work_of_a_key_is_learned_from_its_cpu_and_units(tmp_path: Path) -> None:
+    store = ResourceStore(tmp_path / "res.db")
+    assert store.work(KEY) == LearnedWork(core_seconds=None, seconds_per_unit=None)
+    assert store.work(KEY).of(None) is None
+    for seconds in (7.5, 2.5, 5.0):
+        unsplit = WorkerReport(worker="w", node="n", processes=4, seconds=seconds)
+        store.record(KEY, unsplit, base_gb=0.5)
+    # a worker killed for memory says nothing about the work
+    killed = WorkerReport(
+        worker="w", node="n", processes=4, seconds=900.0, memory_limit_bytes=GIB
+    )
+    store.record(KEY, killed, base_gb=0.5, oom=True)
+    work = store.work(KEY)
+    # the seconds times the processes of the workers
+    assert work == LearnedWork(core_seconds=20.0, seconds_per_unit=None)
+    store.record(KEY, report(2 + 4.6 * 36), base_gb=2.0)
+    work = store.work(KEY)
+    assert work.seconds_per_unit == 10.0
+    # an unsplit task the cores its worker held, a split one its units in one process
+    assert (work.of(None), work.of(6)) == (work.core_seconds, 60.0)
+
+
+def test_a_store_without_core_seconds_gets_them(tmp_path: Path) -> None:
+    import sqlite3
+
+    db = tmp_path / "res.db"
+    with sqlite3.connect(db) as con:
+        con.execute(
+            "CREATE TABLE observations (key TEXT NOT NULL, per_worker_gb REAL, "
+            "seconds_per_unit REAL, oom INTEGER NOT NULL, created REAL NOT NULL, "
+            "run TEXT NOT NULL DEFAULT '')"
+        )
+    store = ResourceStore(db)
+    store.record(KEY, WorkerReport(worker="w", node="n", processes=2, seconds=1.5), 0.5)
+    assert store.work(KEY).core_seconds == 3.0
+
+
+def test_the_work_of_the_same_settings_comes_first(tmp_path: Path) -> None:
+    store = ResourceStore(tmp_path / "res.db")
+    plain = settings_digest({"project": "m"})
+    banded = settings_digest({"project": "m", "uncertainty": {"draws": 100}})
+    for settings, seconds in ((plain, 2.0), (banded, 30.0), (plain, 4.0)):
+        unsplit = WorkerReport(worker="w", node="n", processes=2, seconds=seconds)
+        store.record(KEY, unsplit, base_gb=0.5, settings=settings)
+    assert store.work(KEY, plain).core_seconds == 6.0
+    assert store.work(KEY, banded).core_seconds == 60.0
+    # other settings, or none, learn from the key
+    assert store.work(KEY, settings_digest({})).core_seconds == 8.0
+    assert store.work(KEY).core_seconds == 8.0
+    assert settings_digest({"b": 1, "a": [1.5]}) == settings_digest(
+        {"a": [1.5], "b": 1}
+    )
