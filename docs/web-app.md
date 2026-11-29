@@ -8,7 +8,7 @@ The app asks for a token of the tokens file of the service (see [Authentication]
 
 ## Executions
 
-The view has the runs on the left, the canvas of the selected run in the center with the run bar above it and the servers below it, and the inspector on the right.
+The view has the runs on the left, the canvas of the selected run in the center with the run bar above it and the servers below it, and the inspector on the right. On a phone (narrower than 768 px) the views are one column which scrolls: the runs without a selected run, else the canvas of the run with the servers and the inspector under it (**Executions** in the top bar goes back to the runs); the Editor has its canvas, the inspector and the palette under each other. The top bar keeps the logo, the modes and the avatar, the minimap of a canvas is left out.
 
 ![The Executions: a running run with its task selected](images/executions-running.png) Everything is live: the app reads the event streams `GET /events` (the runs and the servers) and `GET /runs/{run}/events` (the record, the progress and the workers of the selected run). When a stream drops, e.g. while the service restarts, the top bar shows **reconnecting** and the app connects again, waiting 1 s, doubling up to 10 s, and keeps the selected run.
 

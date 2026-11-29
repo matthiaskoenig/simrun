@@ -582,7 +582,7 @@ mod tests {
     fn units_by_a_served_process() {
         let dir = tempfile::tempdir().unwrap();
         let script = dir.path().join("serve.sh");
-        std::fs::write(&script, "#!/bin/sh\nwhile read line; do echo '{\"progress\": {}}'; case \"$line\" in *'\"n\": 0'*|*'\"n\":0'*) echo '{\"error\": {\"kind\": \"failed\", \"message\": \"UnitsError: no units\"}}';; *) echo '{\"ok\": 5}';; esac; done\n").unwrap();
+        std::fs::write(&script, "#!/bin/sh\nwhile read line; do echo '{\"progress\": {}}'; case \"$line\" in *'\"n\": 4'*|*'\"n\":4'*) echo '{\"error\": {\"kind\": \"failed\", \"message\": \"UnitsError: no units\"}}';; *) echo '{\"ok\": 5}';; esac; done\n").unwrap();
         std::fs::set_permissions(&script, std::os::unix::fs::PermissionsExt::from_mode(0o755))
             .unwrap();
         let mut types = TaskTypes::builtin();
@@ -599,7 +599,7 @@ mod tests {
         };
         assert_eq!(of(3), Ok(5));
         assert_eq!(of(3), Ok(5));
-        assert_eq!(of(0), Err(UnitsError::Refused("no units".to_owned())));
+        assert_eq!(of(4), Err(UnitsError::Refused("no units".to_owned())));
     }
 
     #[test]

@@ -102,10 +102,11 @@ watch(stoppable, (value) => {
 </script>
 
 <template>
-  <div class="pointer-events-none absolute inset-x-3 top-3 z-10 flex items-start justify-between gap-3">
+  <!-- the actions wrap under the bar where both do not fit, and the bar wraps its parts on a phone -->
+  <div class="pointer-events-none absolute inset-x-3 top-3 z-10 flex flex-wrap items-start justify-between gap-2">
     <div
       data-run-bar
-      class="pointer-events-auto flex min-w-0 items-center gap-3 rounded-lg border border-gray-200 bg-white/95 px-3 py-2 text-xs whitespace-nowrap shadow-sm"
+      class="pointer-events-auto flex min-w-0 items-center gap-3 rounded-lg border border-gray-200 bg-white/95 px-3 py-2 text-xs whitespace-nowrap shadow-sm max-md:flex-wrap max-md:gap-x-2 max-md:gap-y-1"
     >
       <!-- the short id, as the breadcrumb of a rerun: the full one, in the list and the tooltip, would leave no room for who submitted it -->
       <span data-run-id class="shrink-0 font-semibold text-gray-900" :title="`Run #${record.id}`">Run #{{ shortRun(record.id) }}</span>
@@ -136,7 +137,7 @@ watch(stoppable, (value) => {
       >
     </div>
 
-    <div class="pointer-events-auto relative flex shrink-0 items-center gap-2">
+    <div class="pointer-events-auto relative ml-auto flex shrink-0 items-center gap-2">
       <div v-if="browser" data-browser-actions class="flex items-center gap-1 rounded-lg border border-gray-200 bg-white p-0.5 shadow-sm">
         <button v-if="browser.interrupted" type="button" data-resume :class="iconAction" :disabled="busy !== null" title="Resume the run in this page, from the units it has done" @click="act('resume')">
           <AppIcon name="play" class="size-3.5" /><span>Resume</span>

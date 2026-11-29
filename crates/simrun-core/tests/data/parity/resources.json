@@ -408,7 +408,7 @@
 {"name": "demo.squares 5 ", "type": "demo.squares", "settings": {"map": [["n", {"int": "1"}], ["sleep_s", false]]}, "model": "", "key": "demo.squares\u001f\u001f0.0"},
 {"name": "demo.squares 6 ", "type": "demo.squares", "settings": {"map": [["n", {"int": "1"}], ["sleep_s", {"int": "0"}]]}, "model": "", "key": "demo.squares\u001f\u001f0.0"},
 {"name": "demo.squares 7 ", "type": "demo.squares", "settings": {"map": [["n", {"int": "1"}], ["sleep_s", {"int": "1"}]]}, "model": "", "key": "demo.squares\u001f\u001f1.0"},
-{"name": "demo.squares 8 ", "type": "demo.squares", "settings": {"map": [["n", {"int": "1"}], ["sleep_s", {"int": "-1"}]]}, "model": "", "key": "demo.squares\u001f\u001f-1.0"},
+{"name": "demo.squares 8 ", "type": "demo.squares", "settings": {"map": [["n", {"int": "1"}], ["sleep_s", {"int": "-1"}]]}, "model": "", "key": "demo.squares\u001f\u001f-1"},
 {"name": "demo.squares 9 ", "type": "demo.squares", "settings": {"map": [["n", {"int": "1"}], ["sleep_s", {"float": "2.0"}]]}, "model": "", "key": "demo.squares\u001f\u001f2.0"},
 {"name": "demo.squares 10 ", "type": "demo.squares", "settings": {"map": [["n", {"int": "1"}], ["sleep_s", {"float": "2.5"}]]}, "model": "", "key": "demo.squares\u001f\u001f2.5"},
 {"name": "demo.squares 11 ", "type": "demo.squares", "settings": {"map": [["n", {"int": "1"}], ["sleep_s", {"float": "1e+20"}]]}, "model": "", "key": "demo.squares\u001f\u001f1e+20"},

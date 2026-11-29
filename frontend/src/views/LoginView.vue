@@ -52,6 +52,8 @@ async function submit(): Promise<void> {
       <form class="rounded-xl border border-gray-200 bg-white p-6 shadow-sm" @submit.prevent="submit">
         <h1 class="text-base font-semibold text-gray-900">Sign in</h1>
         <p class="mt-1 text-sm text-gray-500">Enter the token the service gave you.</p>
+        <!-- the user name of the token for a password manager, which a form of a password should have -->
+        <input type="text" name="username" autocomplete="username" value="simrun" hidden aria-hidden="true" tabindex="-1" />
         <label for="token" class="mt-5 block text-xs font-medium text-gray-700">Token</label>
         <input
           id="token"

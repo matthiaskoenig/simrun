@@ -236,7 +236,8 @@ defineExpose({ onConnect, rename });
       </template>
       <Background :gap="22" :size="1.3" pattern-color="#d1d5db" />
       <Controls position="bottom-left" :show-interactive="false" />
-      <MiniMap position="bottom-right" pannable zoomable :node-color="minimapColor" :width="160" :height="100" />
+      <!-- no room for it on a phone -->
+      <MiniMap class="max-md:hidden" position="bottom-right" pannable zoomable :node-color="minimapColor" :width="160" :height="100" />
     </VueFlow>
     <slot />
   </div>

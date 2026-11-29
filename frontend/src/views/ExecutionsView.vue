@@ -65,10 +65,18 @@ function select(id: string): void {
       :connected="live.connected.value"
       :workflow="selectedRun?.workflow ?? null"
     />
-    <div class="flex min-h-0 flex-1">
-      <RunList :runs="runs" :selected="selectedId" :identity="auth.identity.value" :browser="browserIds" @select="select" />
+    <!-- on a phone one column which scrolls: the list without a run, else the canvas of the run (the Executions of the top bar go back to the list) and its inspector under it -->
+    <div class="flex min-h-0 flex-1 max-md:flex-col max-md:overflow-y-auto">
+      <RunList
+        :runs="runs"
+        :selected="selectedId"
+        :identity="auth.identity.value"
+        :browser="browserIds"
+        :class="selectedId !== null ? 'max-md:hidden' : ''"
+        @select="select"
+      />
 
-      <main class="relative flex min-w-0 flex-1 flex-col">
+      <main class="relative flex min-w-0 flex-1 flex-col" :class="selectedId !== null ? 'max-md:h-[70svh] max-md:flex-none' : 'max-md:flex-none'">
         <RunCanvas
           v-if="run.record.value"
           :key="run.record.value.id"
@@ -83,7 +91,7 @@ function select(id: string): void {
             :browser="inBrowser ? { interrupted: browserRun.interrupted.value, uploaded: live.runs.value.some((r) => r.id === selectedId) } : null"
           />
         </RunCanvas>
-        <div v-else data-canvas class="relative grid min-h-0 flex-1 place-items-center bg-gray-50">
+        <div v-else data-canvas class="relative grid min-h-0 flex-1 place-items-center bg-gray-50" :class="selectedId === null ? 'max-md:hidden' : ''">
           <div v-if="selectedId === null" class="text-center">
             <div class="text-sm font-medium text-gray-700">Select a run</div>
             <div class="mt-1 text-xs text-gray-500">Its tasks and their progress show here.</div>
@@ -113,7 +121,7 @@ function select(id: string): void {
       <!-- the column of the inspector while the run loads, so that the canvas keeps its width -->
       <aside
         v-else-if="selectedId !== null && !notFound"
-        class="w-[352px] shrink-0 border-l border-gray-200 bg-white"
+        class="w-[352px] shrink-0 border-l border-gray-200 bg-white max-md:hidden"
         aria-hidden="true"
       ></aside>
     </div>

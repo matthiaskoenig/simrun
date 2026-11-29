@@ -45,7 +45,7 @@ const live = computed(
 </script>
 
 <template>
-  <aside data-inspector class="flex w-[352px] shrink-0 flex-col border-l border-gray-200 bg-white">
+  <aside data-inspector class="flex w-[352px] shrink-0 flex-col border-l border-gray-200 bg-white max-md:w-full max-md:border-t max-md:border-l-0">
     <template v-if="task === null">
       <header class="flex items-center gap-3 border-b border-gray-200 px-4 py-3">
         <span class="grid size-9 shrink-0 place-items-center rounded-lg bg-gray-900 text-white">

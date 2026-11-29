@@ -88,7 +88,8 @@ const button = "inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm 
 <template>
   <!-- floats over the top of the canvas, as the run bar of the Executions -->
   <div class="pointer-events-none absolute inset-x-3 top-3 z-10 flex flex-col items-stretch gap-2">
-    <div class="flex items-start justify-between gap-3">
+    <!-- the actions wrap under the bar where both do not fit -->
+    <div class="flex flex-wrap items-start justify-between gap-2">
       <div
         data-edit-bar
         class="pointer-events-auto flex min-w-0 items-center gap-2 rounded-lg border border-gray-200 bg-white/95 px-3 py-2 text-xs whitespace-nowrap shadow-sm"
@@ -125,7 +126,7 @@ const button = "inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm 
         </template>
       </div>
 
-      <div data-actions class="pointer-events-auto flex shrink-0 items-center gap-2">
+      <div data-actions class="pointer-events-auto ml-auto flex shrink-0 items-center gap-2">
         <button
           v-if="connected"
           type="button"
