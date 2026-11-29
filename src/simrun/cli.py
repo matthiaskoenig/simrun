@@ -5,6 +5,7 @@ Every command prints the detail of a refusal of the service to stderr and exits 
 """
 
 import json
+import os
 import signal
 import sys
 import threading
@@ -33,6 +34,8 @@ from simrun.local import (
     SERVICE_FILE,
     LocalService,
     ServiceRunning,
+    rust_service,
+    rust_service_argv,
     serve_local,
     stop_local,
     web_dir,
@@ -692,6 +695,17 @@ def serve(
         else:
             typer.echo("stopped")
         return
+
+    try:
+        binary = rust_service()
+    except RuntimeError as error:
+        _fail(str(error))
+    if binary is not None:
+        # the process becomes the Rust service: the same pid, signals and output
+        sys.stdout.flush()
+        sys.stderr.flush()
+        argv = rust_service_argv(binary, Path.cwd(), port or 0, idle_exit)
+        os.execv(binary, argv)
 
     def ready(service: LocalService) -> None:
         typer.echo(f"simrun at {service.url}/ui/ (token in {LOCAL_DIR}/{SERVICE_FILE})")

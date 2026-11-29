@@ -19,6 +19,8 @@ from simrun.cli import app
 from simrun.local import LOCAL_DIR, read_service
 
 EXAMPLES = Path(__file__).parent.parent / "examples"
+# every test against the python and, when built, the Rust local service
+pytestmark = pytest.mark.usefixtures("local_service_impl")
 
 
 def _alive(pid: int) -> bool:

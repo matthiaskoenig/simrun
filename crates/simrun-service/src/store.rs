@@ -5,7 +5,7 @@
 //! renamed), as pydantic writes it ([`RunRecord::to_json`]), so the python and the
 //! Rust service read each other's stores.
 
-use std::io::{self, Read as _};
+use std::io;
 use std::path::{Path, PathBuf};
 
 use simrun_core::store::{RECORD_FILE, RunRecord, run_id};
@@ -32,37 +32,12 @@ impl StoreError {
     }
 }
 
-/// Random bytes of the system.
-pub(crate) fn random_bytes<const N: usize>() -> [u8; N] {
-    let mut bytes = [0u8; N];
-    let read = std::fs::File::open("/dev/urandom").and_then(|mut f| f.read_exact(&mut bytes));
-    if read.is_err() {
-        // no /dev/urandom: the time and the process keep names apart
-        let seed = Timestamp::now().micros().unsigned_abs() ^ u64::from(std::process::id());
-        for (i, byte) in bytes.iter_mut().enumerate() {
-            *byte = (seed >> ((i % 8) * 8)) as u8 ^ (i as u8).wrapping_mul(151);
-        }
-    }
-    bytes
-}
-
-/// Random bytes as lower case hex digits, `secrets.token_hex(n)`.
-pub(crate) fn token_hex<const N: usize>() -> String {
-    use std::fmt::Write as _;
-    random_bytes::<N>()
-        .iter()
-        .fold(String::with_capacity(2 * N), |mut out, b| {
-            let _ = write!(out, "{b:02x}");
-            out
-        })
-}
-
 /// Write a file atomically: a temporary file `.<name>.<hex>.tmp` beside it, renamed.
 pub(crate) fn write_atomic(path: &Path, text: &str) -> io::Result<()> {
     let name = path
         .file_name()
         .map_or_else(String::new, |n| n.to_string_lossy().into_owned());
-    let tmp = path.with_file_name(format!(".{name}.{}.tmp", token_hex::<4>()));
+    let tmp = path.with_file_name(format!(".{name}.{}.tmp", crate::random::token_hex(4)));
     std::fs::write(&tmp, text)?;
     std::fs::rename(&tmp, path).inspect_err(|_| {
         let _ = std::fs::remove_file(&tmp);
@@ -88,7 +63,7 @@ impl RunStore {
 
     /// A new run id, `YYYYMMDD-HHMMSS-<6 hex>`.
     pub fn new_run_id(&self) -> String {
-        run_id(Timestamp::now(), random_bytes::<3>())
+        run_id(Timestamp::now(), crate::random::run_id_bytes())
     }
 
     /// The directory of a run.

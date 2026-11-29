@@ -77,6 +77,7 @@ from simrun.workflow import (
 
 ROOT = Path(__file__).resolve().parent.parent
 CORE = ROOT / "crates" / "simrun-core"
+SERVICE = ROOT / "crates" / "simrun-service"
 DATA = CORE / "tests" / "data"
 PARITY = DATA / "parity"
 SBMLSIM_MANIFESTS = DATA / "manifests" / "sbmlsim"
@@ -2126,6 +2127,7 @@ def outputs(sbmlsim: dict[str, TaskType] | None) -> dict[Path, str]:
         name: TaskTypeView.of(t).model_dump(mode="json") for name, t in BUILTIN.items()
     }
     put(PARITY / "views-builtin.json", views)
+    put(SERVICE / "data" / "bodies.json", body_schemas(), indent=2)
     if sbmlsim is not None:
         for name, task_type in sbmlsim.items():
             put(
@@ -2139,6 +2141,60 @@ def outputs(sbmlsim: dict[str, TaskType] | None) -> dict[Path, str]:
         }
         put(PARITY / "views-sbmlsim.json", views)
     return files
+
+
+def _without(schema: Any, ref: str) -> Any:
+    """A schema whose references to `ref` accept anything and without formats."""
+    if isinstance(schema, dict):
+        if schema.get("$ref") == ref:
+            return {}
+        return {
+            k: _without(v, ref)
+            for k, v in schema.items()
+            if not (k == "format" and v == "date-time")
+        }
+    if isinstance(schema, list):
+        return [_without(item, ref) for item in schema]
+    return schema
+
+
+def body_schemas() -> dict[str, Any]:
+    """The JSON Schemas of the bodies of the routes of the service, by model.
+
+    The Rust service (`crates/simrun-service`) validates a body with them as
+    FastAPI validates it, the fields in the order of the model; a workflow is
+    validated by the core (`Workflow::from_value`), so a reference to it accepts
+    anything here, and a datetime is a string the service parses.
+    """
+    from simrun.service.app import (
+        CleanupRequest,
+        CompareRequest,
+        EstimateContextRequest,
+        SubmitRequest,
+    )
+    from simrun.service.edits import EditResult, EditState, OpenEdit, RunBody, SaveBody
+
+    models: list[type[BaseModel]] = [
+        SubmitRequest,
+        EstimateContextRequest,
+        CleanupRequest,
+        CompareRequest,
+        OpenEdit,
+        EditState,
+        SaveBody,
+        RunBody,
+        EditResult,
+    ]
+    schemas: dict[str, Any] = {}
+    for model in models:
+        schema = _without(model.model_json_schema(), "#/$defs/Workflow")
+        defs = schema.get("$defs", {})
+        for name in ("Workflow", "TaskSpec", "ResourceOverride"):
+            defs.pop(name, None)
+        if not defs:
+            schema.pop("$defs", None)
+        schemas[model.__name__] = schema
+    return schemas
 
 
 def stale(files: dict[Path, str]) -> list[Path]:
