@@ -1281,7 +1281,7 @@ export interface components {
          *         finished: Time of the end.
          *         message: A message, e.g. the failure.
          *         oom_kills: The attempts of the pods killed for memory per worker (the worker
-         *             id, the task id of an unsplit task, `<task>-merge` of a merge).
+         *             id, the task id of an unsplit task).
          *         merge_pending: The time the service first saw the coordinator of a split task
          *             which merges succeeded without the marker of its merge, by task id; the
          *             task waits for the marker until the grace period of the
@@ -1539,18 +1539,10 @@ export interface components {
          *         base_priority: Priority class of the first pods.
          *         extra_priority: Priority class of the further pods.
          *         units: Number of units, None for an unsplit task.
-         *         coordinator_merges: Whether the coordinator of a split task merges once its
-         *             ledger is complete, so the task has no merge pod. False for plans
-         *             recorded before the merge moved into the coordinator.
          */
         TaskPlan: {
             /** Base Priority */
             base_priority: string;
-            /**
-             * Coordinator Merges
-             * @default false
-             */
-            coordinator_merges: boolean;
             /** Extra Priority */
             extra_priority: string;
             /** Pods */

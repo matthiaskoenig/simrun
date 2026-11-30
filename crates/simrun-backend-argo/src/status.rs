@@ -154,7 +154,7 @@ fn phase(node: &Json, nodes: &Map<String, Json>) -> String {
 ///
 /// The phase of the workflow, of every task node of its DAG by its name
 /// relative to the workflow, and the failed attempts of the pods per worker
-/// id, per task id of an unsplit task and per `<task>-merge` of a merge.
+/// id and per task id of an unsplit task.
 ///
 /// # Errors
 ///

@@ -124,10 +124,6 @@ pub struct TaskPlan {
     pub extra_priority: String,
     /// Number of units, None for an unsplit task.
     pub units: Option<i64>,
-    /// Whether the coordinator of a split task merges once its ledger is
-    /// complete, so the task has no merge pod.
-    #[serde(default)]
-    pub coordinator_merges: bool,
 }
 
 /// A plan and the warnings of its making.
@@ -470,7 +466,6 @@ pub fn plan_task(
                 base_priority: base,
                 extra_priority: extra,
                 units: None,
-                coordinator_merges: true,
             },
             warnings,
         });
@@ -505,7 +500,6 @@ pub fn plan_task(
             base_priority: base,
             extra_priority: extra,
             units,
-            coordinator_merges: true,
         },
         warnings,
     })

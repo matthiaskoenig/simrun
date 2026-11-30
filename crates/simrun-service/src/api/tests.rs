@@ -955,7 +955,7 @@ fn browser_run(run_id: &str) -> Vec<(String, Vec<u8>)> {
         "image": null, "reserve": null, "state": "succeeded", "tasks": {"squares": "done"},
         "plans": {"squares": {"task_id": "squares", "pods": 1, "shape": shape,
             "base_priority": "simrun-standard", "extra_priority": "simrun-standard",
-            "units": 3, "coordinator_merges": true}},
+            "units": 3}},
         "backend_name": "browser-1", "created": "2026-11-29T10:00:00Z",
         "finished": "2026-11-29T10:00:02Z", "message": null, "built": "2026-11-29T10:00:00Z",
         "oom_kills": {}, "merge_pending": {}, "pending_release": null, "pending_cancel": false,

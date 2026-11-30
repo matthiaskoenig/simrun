@@ -54,7 +54,7 @@ pub struct PodLog {
 pub struct Placement {
     /// The backend name of the run.
     pub workflow: String,
-    /// The DAG task of the pod: `<task>-w0`, `<task>-extra`, `<task>-merge` or `<task>`.
+    /// The DAG task of the pod: `<task>-w0`, `<task>-extra` or `<task>`.
     pub dag_task: String,
     /// Name of the pod.
     pub pod: String,
@@ -83,7 +83,7 @@ pub struct BackendStatus {
     /// Phase of every node of the DAG by its name; a node not yet created is missing.
     pub tasks: IndexMap<String, String>,
     /// The attempts of pods which failed, in the order of their number: per worker
-    /// id, per task id of an unsplit task and per `<task>-merge` of a merge.
+    /// id and per task id of an unsplit task.
     #[serde(default)]
     pub failed: IndexMap<String, Vec<FailedAttempt>>,
 }

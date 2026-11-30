@@ -306,9 +306,7 @@ fn the_controller_follows_a_run_whose_index_row_cannot_be_written() {
     service.store.index().remove(&run_id).unwrap();
     service.store.mark_unindexed(&run_id);
     service.backend.start(&name);
-    service
-        .backend
-        .set_node(&name, "squares-merge", "Succeeded");
+    service.backend.set_node(&name, "squares-w0", "Succeeded");
     service.reconcile();
     assert_eq!(service.state(&run_id), RunState::Succeeded);
     let (run,) = {

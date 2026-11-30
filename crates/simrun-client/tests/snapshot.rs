@@ -2,7 +2,7 @@
 //! provenance, the hard links to the latest snapshot by the hashes of its
 //! manifest, the read-only files, concurrent snapshots, the modes and links
 //! which make another snapshot, the refusals of a tree which is no source, the
-//! hash of release 0.1.0 and the tree of its rsync copy.
+//! pinned hash of a tree and the tree of an rsync copy.
 
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
@@ -367,8 +367,8 @@ fn provenance_hash_follows_the_content() {
 }
 
 #[test]
-fn hash_of_a_tree_is_the_one_of_release_0_1_0() {
-    // the hash release 0.1.0 gives this tree with read-only files
+fn hash_of_a_tree_is_pinned() {
+    // the hash of this tree with read-only files
     let pinned = "517bc4fde6ab69c9a211afa22e867b03c7530df1f814a6da7088bd572d0f5e90";
     let dir = tempfile::tempdir().unwrap();
     let repo = dir.path().join("pin");
@@ -393,8 +393,8 @@ fn hash_of_a_tree_is_the_one_of_release_0_1_0() {
     assert_eq!(full.diff_sha256, pinned);
 }
 
-/// The copy of release 0.1.0 (rsync), the reference of the snapshot of today,
-/// and the hash of the copied tree.
+/// The copy of a tree with rsync, the reference of a snapshot, and the hash of
+/// the copied tree.
 fn rsync_copy(repo: &Path, dest: &Path) -> String {
     let listing = git(
         repo,
@@ -458,7 +458,7 @@ fn tree(root: &Path) -> BTreeMap<String, (char, u32, Vec<u8>)> {
 }
 
 #[test]
-fn snapshot_equals_the_rsync_copy_of_0_1_0() {
+fn snapshot_equals_the_rsync_copy() {
     let Ok(version) = Command::new("rsync").arg("--version").output() else {
         eprintln!("skipped: needs rsync");
         return;
@@ -558,7 +558,7 @@ fn snapshot_writes_a_manifest_the_next_one_links_by() {
 fn snapshot_without_a_manifest_links_nothing() {
     let r = Repo::new();
     let p1 = r.snapshot("proj");
-    fs::remove_file(manifest_path(&r.store().join(&p1.snapshot))).unwrap(); // as 0.1.0 made it
+    fs::remove_file(manifest_path(&r.store().join(&p1.snapshot))).unwrap(); // a manifest lost
     write(&r.path().join("a.py"), "a = 3\n");
     let p2 = r.snapshot("proj");
     let (s1, s2) = (r.store().join(&p1.snapshot), r.store().join(&p2.snapshot));

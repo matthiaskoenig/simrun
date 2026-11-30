@@ -9,7 +9,6 @@ use common::{Service, Submit, report, two_tasks, workflow};
 use indexmap::IndexMap;
 use serde_json::json;
 use simrun_core::backend::{Backend, BackendError, BackendStatus};
-use simrun_core::planner::{PodShape, TaskPlan};
 use simrun_core::resources::ResourceKey;
 use simrun_core::store::{RunRecord, RunState, TaskState};
 use simrun_core::time::Timestamp;
@@ -98,9 +97,7 @@ fn oom_reports() {
     write_report(&report("squares-w1", 1.0, 8.0), &task_dir, 1).unwrap();
     service.reconcile();
     assert_eq!(service.samples(), 0); // the task runs: nothing recorded yet
-    service
-        .backend
-        .set_node(&name, "squares-merge", "Succeeded");
+    service.backend.set_node(&name, "squares-w0", "Succeeded");
     service.reconcile();
     service.reconcile();
     let types = test_types();
@@ -237,9 +234,7 @@ fn reservation_released() {
     service.backend.start(&name);
     service.reconcile();
     assert!(!has(&service, &unreserve("srv-02", &run_id)));
-    service
-        .backend
-        .set_node(&name, "squares-merge", "Succeeded");
+    service.backend.set_node(&name, "squares-w0", "Succeeded");
     service.reconcile();
     assert!(has(&service, &unreserve("srv-02", &run_id)));
     // the extra workers were still running: the workflow is stopped
@@ -487,20 +482,7 @@ fn recover_cancels_orphan() {
     assert!(!service.read(&run_id).pending_cancel);
 }
 
-fn shape() -> PodShape {
-    PodShape {
-        cores: 1,
-        memory_gb: 1,
-        processes: 1,
-        per_worker_gb: 0.5,
-        retry_memory_gb: 2,
-        retry_per_worker_gb: 1.0,
-        scratch_gb: simrun_core::planner::gib(0.0),
-        gpus: 0,
-    }
-}
-
-fn states(merges: bool, after: TaskState, nodes: &[(&str, &str)]) -> IndexMap<String, TaskState> {
+fn states(after: TaskState, nodes: &[(&str, &str)]) -> IndexMap<String, TaskState> {
     let workflow = Workflow::from_json(&json!({
         "name": "w",
         "tasks": [
@@ -517,74 +499,49 @@ fn states(merges: bool, after: TaskState, nodes: &[(&str, &str)]) -> IndexMap<St
             .collect(),
         failed: IndexMap::new(),
     };
-    let plan = TaskPlan {
-        task_id: "a".into(),
-        pods: 1,
-        shape: shape(),
-        base_priority: "b".into(),
-        extra_priority: "e".into(),
-        units: Some(4),
-        coordinator_merges: merges,
-    };
-    let plans = IndexMap::from([("a".to_owned(), plan)]);
-    task_states(&workflow, &test_types(), &status, &plans, |_| after).unwrap()
+    task_states(&workflow, &test_types(), &status, |_| after).unwrap()
 }
 
-fn state_of(merges: bool, nodes: &[(&str, &str)], task: &str) -> TaskState {
-    states(merges, TaskState::Done, nodes)[task]
+fn state_of(nodes: &[(&str, &str)], task: &str) -> TaskState {
+    states(TaskState::Done, nodes)[task]
 }
 
 #[test]
-fn a_split_task_whose_coordinator_merges_is_done_with_its_coordinator() {
-    assert_eq!(
-        state_of(true, &[("a-w0", "Succeeded")], "a"),
-        TaskState::Done
-    );
-    assert_eq!(
-        state_of(true, &[("a-w0", "Running")], "a"),
-        TaskState::Running
-    );
-    assert_eq!(state_of(true, &[("a-w0", "Error")], "a"), TaskState::Failed);
-    // a plan of a record from before: the merge node is still awaited
-    assert_eq!(
-        state_of(false, &[("a-w0", "Succeeded")], "a"),
-        TaskState::Running
-    );
+fn a_split_task_is_done_with_its_coordinator() {
+    assert_eq!(state_of(&[("a-w0", "Succeeded")], "a"), TaskState::Done);
+    assert_eq!(state_of(&[("a-w0", "Running")], "a"), TaskState::Running);
+    assert_eq!(state_of(&[("a-w0", "Error")], "a"), TaskState::Failed);
 }
 
 #[test]
 fn a_coordinator_which_succeeded_has_the_state_of_its_merge() {
-    // the harness of simrun 0.1.0 ignores SIMRUN_MERGE: no marker of a merge
+    // no marker of the merge: failed after the grace, running while it waits
     let (failed, running) = (TaskState::Failed, TaskState::Running);
-    assert_eq!(states(true, failed, &[("a-w0", "Succeeded")])["a"], failed);
-    assert_eq!(states(true, failed, &[("a-w0", "Running")])["a"], running);
+    assert_eq!(states(failed, &[("a-w0", "Succeeded")])["a"], failed);
+    assert_eq!(states(failed, &[("a-w0", "Running")])["a"], running);
     // the marker is awaited
-    assert_eq!(
-        states(true, running, &[("a-w0", "Succeeded")])["a"],
-        running
-    );
+    assert_eq!(states(running, &[("a-w0", "Succeeded")])["a"], running);
 }
 
 #[test]
-fn an_old_harness_fails_the_run_with_its_cause() {
+fn a_coordinator_without_the_marker_of_its_merge_fails_the_run_with_its_cause() {
     let dir = tmp();
     let service = Service::new(dir.path());
     no_grace(&service);
     let run_id = service.submit_default().id;
     let name = service.name(&run_id);
-    service.backend.set_merges(false); // the coordinator exits 0 without merging
+    service.backend.set_merges(false); // the coordinator exits 0 without the marker
     service.backend.finish(&name);
     service.reconcile();
     let record = service.read(&run_id);
     assert_eq!(record.state, RunState::Failed);
     assert_eq!(record.tasks["squares"], TaskState::Failed);
-    assert!(message(&record).contains("does not merge"));
-    assert!(message(&record).contains("newer than 0.1.0"));
+    assert!(message(&record).contains("squares-w0 ended without the marker of its merge"));
 }
 
 #[test]
 fn task_states_of_the_nodes() {
-    let all = |nodes: &[(&str, &str)]| states(false, TaskState::Done, nodes);
+    let all = |nodes: &[(&str, &str)]| states(TaskState::Done, nodes);
     assert_eq!(
         all(&[]),
         IndexMap::from([
@@ -597,14 +554,9 @@ fn task_states_of_the_nodes() {
         all(&[("a-w0", "Pending"), ("a-extra(0:1)", "Running")])["a"],
         TaskState::Running
     );
-    assert_eq!(
-        all(&[("a-w0", "Succeeded"), ("a-merge", "Pending")])["a"],
-        TaskState::Running
-    );
     assert_eq!(all(&[("a-w0", "Error")])["a"], TaskState::Failed);
-    assert_eq!(all(&[("a-merge", "Failed")])["a"], TaskState::Failed);
     let done = all(&[
-        ("a-merge", "Succeeded"),
+        ("a-w0", "Succeeded"),
         ("a-extra(0:1)", "Failed"),
         ("b", "Running"),
     ]);
@@ -621,7 +573,7 @@ fn task_states_of_the_nodes() {
 
 #[test]
 fn preempted_task_states() {
-    let all = |nodes: &[(&str, &str)]| states(false, TaskState::Done, nodes);
+    let all = |nodes: &[(&str, &str)]| states(TaskState::Done, nodes);
     assert_eq!(all(&[("a-w0", "Preempted")])["a"], TaskState::Preempted);
     assert_eq!(
         all(&[("a-w0", "Running"), ("a-extra(0:1)", "Preempted")])["a"],
@@ -633,7 +585,7 @@ fn preempted_task_states() {
 #[test]
 fn retrying_task_states() {
     // a pod which failed of itself and waits for its retry
-    let all = |nodes: &[(&str, &str)]| states(false, TaskState::Done, nodes);
+    let all = |nodes: &[(&str, &str)]| states(TaskState::Done, nodes);
     assert_eq!(all(&[("a-w0", "Retrying")])["a"], TaskState::Retrying);
     assert_eq!(all(&[("b", "Retrying")])["b"], TaskState::Retrying);
     assert_eq!(
@@ -929,24 +881,16 @@ fn second_memory_kill_of_a_worker_fails_the_run() {
 }
 
 #[test]
-fn second_memory_kill_of_a_merge_or_unsplit_task_fails_the_run() {
+fn second_memory_kill_of_an_unsplit_task_fails_the_run() {
     let dir = tmp();
     let service = Service::new(dir.path());
-    for (key, retry) in [("squares-merge", "2 GiB (0.75"), ("cmd", "2 GiB (2.0")] {
+    for (key, retry) in [("cmd", "2 GiB (2.0")] {
         let run_id = service
             .submit(Submit {
                 workflow: two_tasks(),
                 ..Submit::default()
             })
             .id;
-        if key.ends_with("-merge") {
-            // a run recorded before the coordinator merged has a merge pod
-            let mut record = service.read(&run_id);
-            for plan in record.plans.values_mut() {
-                plan["coordinator_merges"] = json!(false);
-            }
-            service.store.write(&record).unwrap();
-        }
         let name = service.name(&run_id);
         service.backend.start(&name);
         service.backend.oom_kill(&name, key, 2);
@@ -1295,7 +1239,7 @@ fn a_coordinator_without_its_marker_fails_after_the_grace() {
     assert_eq!(record.state, RunState::Failed);
     assert_eq!(record.tasks["squares"], TaskState::Failed);
     assert!(record.merge_pending.is_empty());
-    assert!(message(&record).contains("does not merge"));
+    assert!(message(&record).contains("without the marker of its merge"));
     assert!(!message(&record).contains("the workflow ended with phase"));
 }
 
@@ -1326,7 +1270,7 @@ fn the_wait_for_a_marker_survives_a_restart() {
     restarted.reconcile().unwrap();
     let record = service.read(&run_id);
     assert_eq!(record.state, RunState::Failed);
-    assert!(message(&record).contains("newer than 0.1.0"));
+    assert!(message(&record).contains("without the marker of its merge"));
     restarted.close();
 }
 
@@ -1357,7 +1301,7 @@ fn a_gone_workflow_fails_after_the_grace() {
     service.reconcile();
     let record = service.read(&run_id);
     assert_eq!(record.state, RunState::Failed);
-    assert!(message(&record).contains("does not merge"));
+    assert!(message(&record).contains("without the marker of its merge"));
 }
 
 #[test]
