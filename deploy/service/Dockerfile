@@ -25,7 +25,7 @@ RUN uv venv /opt/venv --python 3.14
 COPY requirements.txt /tmp/requirements.txt
 RUN uv pip install --no-cache --no-deps --require-hashes -r /tmp/requirements.txt \
     && rm /tmp/requirements.txt
-ARG WHEEL=simrun-0.5.0-py3-none-manylinux_2_28_x86_64.whl
+ARG WHEEL=simrun-0.6.0-py3-none-manylinux_2_28_x86_64.whl
 COPY ${WHEEL} /opt/simrun/
 RUN uv pip install --no-cache --no-deps /opt/simrun/${WHEEL}
 # the plugins with their dependencies, at the versions of the lock of simrun
