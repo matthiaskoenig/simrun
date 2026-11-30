@@ -1,6 +1,6 @@
 //! The memory and the CPU of a worker: the sampler of the anonymous memory
 //! (of the cgroup or of the process tree), the kills of the out of memory
-//! killer and the throttling of the cgroup from now on, as `simrun.worker`.
+//! killer and the throttling of the cgroup from now on.
 //! The process tree is the one of `/proc` on Linux and the one of libproc on
 //! macOS (`crate::darwin`), which has no cgroup: its memory is the physical
 //! footprint of the processes there.

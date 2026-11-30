@@ -1,4 +1,4 @@
-//! The CWL v1.2 workflow of a run, `simrun.cwl`: the same run as the Argo
+//! The CWL v1.2 workflow of a run: the same run as the Argo
 //! workflow, with the same commands and environment (`crate::podspec`), as one
 //! CWL `Workflow` for cwltool or Toil on Slurm.
 //!
@@ -20,10 +20,8 @@
 //!
 //! The scratch directory of a worker is `<scratch>/<run>/<task>/<worker>` below
 //! the workflow input `scratch` (`<run>/<task>/merge` for a merge,
-//! `<run>/<task>` for an unsplit task). The document is the one `to_cwl` of the
-//! python implementation gives, which the parity test (`tests/cwl.rs`) checks
-//! against the goldens of the python implementation of simrun 0.5 (its `scripts/rust_parity.py`); the python tests validate
-//! those documents with cwl-utils and run them with cwltool.
+//! `<run>/<task>` for an unsplit task). The golden test (`tests/cwl.rs`) checks
+//! the documents against `tests/data/goldens/cwl.json`.
 
 use indexmap::IndexMap;
 use serde_json::{Map, Value as Json, json};
@@ -153,7 +151,7 @@ fn type_of<'a>(types: &'a Registry, task: &TaskSpec) -> Result<&'a Manifest, Pod
         .ok_or_else(|| PodspecError(format!("unknown task type {}", repr_str(&task.task_type))))
 }
 
-/// The CWL workflow of a run, `to_cwl` of the python implementation.
+/// The CWL workflow of a run.
 ///
 /// The settings of every task are written to `<task dir>/settings.json` before
 /// the workflow runs; the workflow does not carry them. Its inputs are `store`

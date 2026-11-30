@@ -1,5 +1,4 @@
-//! The controller: follows the workflows of the runs and records their end,
-//! `simrun.service.controller`.
+//! The controller: follows the workflows of the runs and records their end.
 //!
 //! The state of a run is the service's, not the one of the backend: a split task
 //! is done when its `<task>-merge` node succeeded (when its coordinator
@@ -139,7 +138,7 @@ pub enum ControllerError {
     /// The backend failed.
     #[error(transparent)]
     Backend(#[from] BackendError),
-    /// The run has ended, e.g. for a cancellation; `ValueError` of python.
+    /// The run has ended, e.g. for a cancellation.
     #[error("{0}")]
     Ended(String),
     /// A task of a record has a type the service does not know.

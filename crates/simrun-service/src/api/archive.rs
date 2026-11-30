@@ -194,7 +194,7 @@ mod tests {
     }
 
     #[test]
-    fn the_header_of_python() {
+    fn the_header_is_the_one_tarfile_writes() {
         // tarfile.TarInfo("a.txt"), size 5, mode 0o644, mtime 1700000000, PAX_FORMAT
         let head = file_headers("a.txt", 0o100_644, 5, 1_700_000_000);
         assert_eq!(head.len(), 512);

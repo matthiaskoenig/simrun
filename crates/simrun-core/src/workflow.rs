@@ -1,11 +1,9 @@
-//! The model of a workflow: tasks, the references between them and their order,
-//! as `simrun.workflow` defines it.
+//! The model of a workflow: tasks, the references between them and their order.
 //!
-//! A workflow is validated in two steps, as pydantic validates the python model:
-//! its fields against the schema of `Workflow` (`schemas/workflow.schema.json`,
-//! the JSON Schema of the python model, which a test keeps equal to it), then,
-//! when they are valid, its structure: unique task ids, inputs `<task>.<port>`
-//! of known tasks and no cycle.
+//! A workflow is validated in two steps, as pydantic validates a model: its
+//! fields against the schema of `Workflow` (`schemas/workflow.schema.json`),
+//! then, when they are valid, its structure: unique task ids, inputs
+//! `<task>.<port>` of known tasks and no cycle.
 
 use std::sync::LazyLock;
 
@@ -17,7 +15,7 @@ use crate::pyfmt::repr_str;
 use crate::schema::Schema;
 use crate::value::{Map, Value};
 
-/// The JSON Schema of the python model `simrun.workflow.Workflow`.
+/// The JSON Schema of a workflow.
 pub const WORKFLOW_SCHEMA: &str = include_str!("../schemas/workflow.schema.json");
 
 static SCHEMA: LazyLock<Schema> = LazyLock::new(|| {
@@ -129,7 +127,7 @@ impl TaskSpec {
         out
     }
 
-    /// The task as the json dump of the python model without its defaults.
+    /// The task as JSON without its defaults.
     pub fn compact(&self) -> Value {
         let mut map = Map::new();
         map.insert_str("id", Value::Str(self.id.clone()));
@@ -196,12 +194,12 @@ pub struct Workflow {
     pub reserve: Option<String>,
 }
 
-/// A workflow whose structure is not valid, `simrun.workflow.WorkflowError`.
+/// A workflow whose structure is not valid.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 #[error("{0}")]
 pub struct WorkflowError(pub String);
 
-/// The compact YAML of a workflow, `simrun.workflow.workflow_yaml`: the fields
+/// The compact YAML of a workflow: the fields
 /// which differ from the defaults, `name` and `tasks` always, a sequence indented
 /// below its key.
 pub fn workflow_yaml(workflow: &Workflow) -> String {
@@ -299,7 +297,7 @@ fn task_of(value: &Value) -> TaskSpec {
 }
 
 impl Workflow {
-    /// Validate a workflow as `Workflow.model_validate` of the python model does.
+    /// Validate a workflow as pydantic's `model_validate` validates a model.
     ///
     /// # Errors
     ///
@@ -333,9 +331,9 @@ impl Workflow {
         Self::from_value(&Value::from_json(json))
     }
 
-    /// The workflow as `model_dump(mode="json", exclude_defaults=True)` of the
-    /// python model dumps it, with `name` and `tasks` first, as `workflow_yaml`
-    /// writes them: the fields which differ from their defaults.
+    /// The workflow as pydantic's `model_dump(mode="json", exclude_defaults=True)`
+    /// dumps a model, with `name` and `tasks` first, as [`workflow_yaml`] writes
+    /// them: the fields which differ from their defaults.
     pub fn compact(&self) -> Value {
         let mut map = Map::new();
         map.insert_str("name", Value::Str(self.name.clone()));
@@ -438,7 +436,7 @@ impl Workflow {
     }
 }
 
-/// A workflow file which cannot be read, `simrun.workflow.load_workflow`.
+/// A workflow file which cannot be read.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum LoadError {
     /// The file is no YAML.
@@ -469,7 +467,7 @@ pub enum LoadError {
         /// The errors of the fields.
         errors: Vec<FieldError>,
     },
-    /// A structure which is not valid; the python implementation names no path.
+    /// A structure which is not valid; its message names no path.
     #[error("{0}")]
     Structure(WorkflowError),
 }

@@ -1,6 +1,6 @@
-//! The ledger on a directory replays the transitions of the python ledger
-//! (`tests/data/parity/ledger.json` of the python implementation of simrun 0.5 (its `scripts/rust_parity.py`)), and the
-//! behaviour of `tests/test_ledger.py` which is the filesystem's.
+//! The ledger on a directory replays the transitions of its goldens
+//! (`tests/data/goldens/ledger.json`), and the behaviour which is the
+//! filesystem's.
 
 use std::fs::{File, FileTimes};
 use std::path::Path;
@@ -64,9 +64,9 @@ fn replay(ledger: &mut Ledger<FsStore>, golden: &Json, old: f64) {
 }
 
 #[test]
-fn the_ledger_on_a_directory_replays_the_python_ledger() {
+fn the_ledger_on_a_directory_replays_the_goldens() {
     let path =
-        Path::new(env!("CARGO_MANIFEST_DIR")).join("../simrun-core/tests/data/parity/ledger.json");
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../simrun-core/tests/data/goldens/ledger.json");
     let golden: Json = serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
     let dir = tempfile::tempdir().unwrap();
     let n = golden["n_units"].as_u64().unwrap();

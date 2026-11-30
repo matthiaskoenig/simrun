@@ -1,5 +1,5 @@
-//! Values written as python writes them, so that a message of the Rust
-//! implementation is the message of the python one (`f"{value!r}"`, `str(float)`).
+//! Values written as python writes them (`f"{value!r}"`, `str(float)`), the
+//! form of the values in the messages.
 
 use std::fmt::Write;
 

@@ -23,7 +23,7 @@ function answer(f: () => unknown): unknown {
 }
 
 describe("the ledger of the page", () => {
-  it("replays the transitions of the python ledger", () => {
+  it("replays the transitions of the goldens", () => {
     const ledger = new MemoryLedger(ledgerGolden.n_units);
     ledger.now = () => 1.0e9;
     ledgerGolden.cases.forEach((c, i) => {

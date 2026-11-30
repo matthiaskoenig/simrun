@@ -1,5 +1,5 @@
-//! The local service of a project directory as a client finds and starts it,
-//! the client side of `simrun.local`: `.simrun/service.json` names the running
+//! The local service of a project directory as a client finds and starts it:
+//! `.simrun/service.json` names the running
 //! service, whose instance is checked before its token is sent; `ensure_local`
 //! starts one in the background under a lock when none runs, and restarts one of
 //! another environment when it is idle; `stop_local` stops it. The service
@@ -41,7 +41,7 @@ pub const INSTANCE_PATH: &str = "/local/instance";
 pub const STOP_PATH: &str = "/local/stop";
 /// The exit code of `serve` when the service of the directory runs already.
 pub const EXIT_RUNNING: i32 = 3;
-/// The grace of the processes of a run after SIGTERM, `simrun.worker.GRACE_S`.
+/// The grace of the processes of a run after SIGTERM.
 pub const GRACE_S: f64 = 60.0;
 
 /// A running local service, as its `service.json` names it.

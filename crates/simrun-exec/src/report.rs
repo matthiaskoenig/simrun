@@ -1,6 +1,6 @@
 //! The report of a worker (`task_dir/workers/<worker>-<attempt>.json`) and the
-//! progress of a task (`task_dir/progress.jsonl`), written as the python
-//! harness writes them.
+//! progress of a task (`task_dir/progress.jsonl`), written as python's
+//! `json.dumps` writes them.
 
 use std::fs::OpenOptions;
 use std::io::{self, Write};
@@ -16,7 +16,7 @@ pub const WORKERS_DIR: &str = "workers";
 /// The progress of a task.
 pub const PROGRESS_FILE: &str = "progress.jsonl";
 
-/// What a worker did, `simrun.worker.WorkerReport`, field for field.
+/// What a worker did.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct WorkerReport {
     /// The worker id.
@@ -79,7 +79,7 @@ impl WorkerReport {
     }
 }
 
-/// A file written atomically, as the python harness names its temporary files.
+/// A file written atomically through a temporary file beside it.
 pub fn write_atomic(path: &Path, text: &str) -> io::Result<()> {
     let name = path
         .file_name()

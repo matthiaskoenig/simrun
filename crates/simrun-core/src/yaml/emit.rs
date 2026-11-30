@@ -1,14 +1,13 @@
 //! YAML written as python's `yaml.dump` writes it with the `SafeDumper` of
-//! `PyYAML` whose sequences are indented below their key (`_IndentedDumper` of
-//! `simrun.workflow`): block collections, an empty one in flow style, the keys
+//! `PyYAML` whose sequences are indented below their key: block collections,
+//! an empty one in flow style, the keys
 //! in their order, a line width of 80 and no unicode (`allow_unicode=False`).
 //!
 //! The emitter is a port of the one of `PyYAML` (`yaml/emitter.py`) for the
 //! nodes the safe representer makes of python's data: the same analysis of a
 //! scalar, the same choice of its style (plain, single or double quoted, a
 //! literal block) and the same writers, which fold a long scalar at a space past
-//! the width. A text is represented as the dumper of `simrun.workflow` does: a
-//! text of several lines as a literal block.
+//! the width. A text of several lines is represented as a literal block.
 
 use std::fmt::Write;
 
@@ -47,7 +46,7 @@ fn represent_float(value: f64) -> String {
     }
 }
 
-/// The style the dumper of `simrun.workflow` asks for a text.
+/// The style of a text: a literal block for a text of several lines.
 fn text_style(text: &str) -> Option<Style> {
     text.contains('\n').then_some(Style::Literal)
 }

@@ -1,5 +1,5 @@
-//! The settings of the service, `ServiceSettings` of `simrun.service.app`, read
-//! from the YAML file named by `SIMRUN_CONFIG`.
+//! The settings of the service, read from the YAML file named by
+//! `SIMRUN_CONFIG`.
 
 use std::path::{Path, PathBuf};
 

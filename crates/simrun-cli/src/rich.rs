@@ -1,10 +1,10 @@
-//! The subset of rich which the command line of python prints with: text
-//! wrapped at the width of the console (`Console.print` of a string) and the
-//! tables of `simrun.cli._table` (`box.SIMPLE_HEAD` without edges, a padding of
-//! one cell to the right of every column but the last), with the widths, the
-//! wrapping and the justification of rich, so a command prints the bytes the
-//! python one prints. Styles are bold markup, the bold header and the italic
-//! title, written only to a terminal.
+//! The subset of rich which the command line prints with: text wrapped at the
+//! width of the console (`Console.print` of a string) and the tables of the
+//! command line (`box.SIMPLE_HEAD` without edges, a padding of one cell to the
+//! right of every column but the last), with the widths, the wrapping and the
+//! justification of rich, so a command prints the bytes rich prints. Styles
+//! are bold markup, the bold header and the italic title, written only to a
+//! terminal.
 
 use unicode_width::UnicodeWidthChar;
 
@@ -123,9 +123,9 @@ fn set_cell_size(text: &str, width: usize) -> String {
 pub enum Kind {
     /// A value too long for its column wraps (`overflow="fold"`).
     Fold,
-    /// A value never wraps (`_whole`: `no_wrap`, `overflow="ignore"`).
+    /// A value never wraps (`no_wrap`, `overflow="ignore"`).
     Whole,
-    /// Right-aligned, never wrapped (`_number`).
+    /// Right-aligned, never wrapped.
     Number,
 }
 
@@ -398,14 +398,14 @@ impl Column {
             kind: Kind::Fold,
         }
     }
-    /// A column whose values never wrap, `_whole`.
+    /// A column whose values never wrap.
     pub fn whole(header: &str) -> Self {
         Self {
             header: header.to_owned(),
             kind: Kind::Whole,
         }
     }
-    /// A column of numbers, `_number`.
+    /// A column of numbers.
     pub fn number(header: &str) -> Self {
         Self {
             header: header.to_owned(),
@@ -422,7 +422,7 @@ impl Column {
     }
 }
 
-/// A table of the command line, `simrun.cli._table`.
+/// A table of the command line.
 #[derive(Debug, Clone, Default)]
 pub struct Table {
     /// The columns.

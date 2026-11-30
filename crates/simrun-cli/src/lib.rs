@@ -1,10 +1,11 @@
-//! The command line of simrun in Rust, `simrun.cli`: submit, follow and compare
-//! runs, the local service of a project, the Editor of a workflow file.
+//! The command line of simrun in Rust: submit, follow and compare runs, the
+//! local service of a project, the Editor of a workflow file.
 //!
 //! Every command prints the detail of a refusal of the service to stderr and
-//! exits 1; `--json` prints the JSON the python command line prints, byte for
-//! byte, and the tables and lines are rich's (`rich`); `wait` exits 2 on its
-//! timeout. The commands go through `simrun_client::Client`.
+//! exits 1; `--json` prints the JSON the service answers, indented as
+//! `json.dumps(..., indent=2)` writes it, and the tables and lines are rich's
+//! (`rich`); `wait` exits 2 on its timeout. The commands go through
+//! `simrun_client::Client`.
 
 pub mod edit;
 pub mod live;

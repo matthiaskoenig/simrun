@@ -6,7 +6,7 @@ import { estimateGolden, loadTheModule } from "../../packages/simrun-core/test/w
 import { CONTEXT_MAX_AGE_MS, VALIDATE_DEBOUNCE_MS, useEdit } from "./edit";
 
 // the Editor with the core of the browser: the module of `npm run wasm` and the
-// answers of the service on the fake backend (the goldens of the parity tests)
+// answers of the service on the fake backend (the goldens of the core)
 const golden = (name: string) => estimateGolden.cases.find((c) => c.name === name)!;
 const hundred = golden("cluster n 100");
 const context = estimateGolden.contexts[hundred.context]!;

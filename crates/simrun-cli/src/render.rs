@@ -1,8 +1,7 @@
-//! What the commands print for the answers of the service, as `simrun.cli`
-//! prints them: the JSON of `--json` (`json.dumps(..., indent=2)` of the
-//! models, which is the JSON the service answers) and the tables and lines of
-//! rich. The functions are pure, so the goldens of the python command line
-//! (the python implementation of simrun 0.5 (its `scripts/rust_parity.py`)) check them.
+//! What the commands print for the answers of the service: the JSON of
+//! `--json` (`json.dumps(..., indent=2)` of the models, which is the JSON the
+//! service answers) and the tables and lines of rich. The functions are pure,
+//! so the golden tests (`tests/output.rs`) check them.
 
 use serde_json::{Value as Json, json};
 use simrun_core::value::Value;
@@ -64,7 +63,7 @@ fn table(columns: Vec<Column>) -> Table {
     Table::new(columns)
 }
 
-/// A row per run, `_runs_table`; the group only when a run has one.
+/// A row per run; the group only when a run has one.
 pub fn runs_table(runs: &[Json]) -> Table {
     let grouped = runs.iter().any(|r| !text(r, "group").is_empty());
     let mut columns = vec![Column::whole("run"), Column::whole("state")];

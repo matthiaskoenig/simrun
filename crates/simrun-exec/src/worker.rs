@@ -1,6 +1,5 @@
-//! The worker of a split task and its merge, as `simrun.worker.run_worker`
-//! and `run_merge`: units of the ledger computed by instances of a carrier,
-//! one per thread, until none is pending (an extra worker) or the ledger is
+//! The worker of a split task and its merge: units of the ledger computed by
+//! instances of a carrier, one per thread, until none is pending (an extra worker) or the ledger is
 //! complete (the coordinator, which releases the claims of workers with a
 //! stale heartbeat and computes them).
 
@@ -82,7 +81,7 @@ pub struct Options {
 }
 
 impl Options {
-    /// The options of a worker with the defaults of the python harness.
+    /// The options of a worker with the defaults of the harness.
     pub fn new(worker: &str, cores: u64) -> Self {
         Self {
             worker: worker.to_owned(),

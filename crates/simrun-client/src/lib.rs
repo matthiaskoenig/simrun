@@ -1,14 +1,14 @@
-//! The client of simrun in Rust, `simrun.client` and `simrun.snapshot`: the
-//! calls of the API, the snapshots of the working trees of a submission (into a
-//! store mounted here or uploaded), the plan of the tasks of the types
-//! installed here, and the local service of a project directory, which the
-//! command line (the crate `simrun-cli`, the binary `simrun`) and the MCP server (`simrun-mcp`) go through.
+//! The client of simrun in Rust: the calls of the API, the snapshots of the
+//! working trees of a submission (into a store mounted here or uploaded), the
+//! plan of the tasks of the types installed here, and the local service of a
+//! project directory, which the command line (the crate `simrun-cli`, the
+//! binary `simrun`) and the MCP server (`simrun-mcp`) go through.
 //!
 //! The protocol of the API without I/O ([`api`]) builds without the feature
 //! `native` and runs in the web app (`simrun-wasm`); everything else is
-//! native. A snapshot has the content naming, manifest and provenance of the
-//! python client, so runs and the links between snapshots do not depend on
-//! which client made them.
+//! native. A snapshot has the same content naming, manifest and provenance
+//! whichever client makes it, so runs and the links between snapshots do not
+//! depend on the client.
 
 pub mod api;
 

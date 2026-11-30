@@ -526,7 +526,7 @@ fn place(
     Ok(digest)
 }
 
-/// The hash of the files of a tree as a snapshot holds them, `_tree_hash`: per
+/// The hash of the files of a tree as a snapshot holds them: per
 /// file in the order of `os.walk` its path, type, mode without the write bits,
 /// and content or link target; a file which is gone is left out.
 pub fn tree_hash(root: &Path, files: &[&str]) -> String {

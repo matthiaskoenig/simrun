@@ -2,7 +2,7 @@
 // the package as a page would, validates a workflow file with the core and
 // runs demo.squares with the browser backend, in node (a store in memory,
 // workers in this thread). `node consumer.mjs <workflow.yaml> <estimate.json>`,
-// the manifests of the task types from the golden of the parity tests.
+// the manifests of the task types from the golden of the core.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { createCore, loadModuleSync, MAX_INSTANCE_GB, pythonJson } from "simrun-core";

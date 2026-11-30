@@ -1,7 +1,7 @@
 /**
  * The store of the browser backend: the runs of the page with the layout of
  * the store of a service (`runs/<id>/run.json`, `runs/<id>/tasks/<task>/...`,
- * see `simrun.store`), in the origin private file system (OPFS) of the
+ * see `simrun_core::store`), in the origin private file system (OPFS) of the
  * browser, or in memory where the browser has none (then the runs end with the
  * page).
  *

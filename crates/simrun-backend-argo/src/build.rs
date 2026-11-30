@@ -1,4 +1,4 @@
-//! The images of the runs, `simrun.service.argo_backend`: an image is built by
+//! The images of the runs: an image is built by
 //! a Job of `buildctl`, which sends the build context (a `ConfigMap` of its
 //! files, owned by the Job) to the `BuildKit` daemon of the cluster and pushes
 //! the image to the registry with the credentials of the optional Secret

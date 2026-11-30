@@ -1,4 +1,4 @@
-//! The commands and their options, as the typer app of `simrun.cli` has them.
+//! The commands and their options.
 
 use std::ffi::OsString;
 use std::io::Write;
@@ -826,7 +826,7 @@ mod tests {
     #[test]
     fn the_cwl_of_a_record_and_the_manifests_of_its_service() {
         let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../simrun-core/tests/data/parity/cwl.json");
+            .join("../simrun-core/tests/data/goldens/cwl.json");
         let file: Json = serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
         let manifests: Vec<Json> = file["types"]
             .as_object()

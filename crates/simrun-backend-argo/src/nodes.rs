@@ -1,4 +1,4 @@
-//! The worker nodes and the pods of a cluster, `simrun.service.argo_backend`:
+//! The worker nodes and the pods of a cluster:
 //! the requests of a pod, the node of the planner of a Kubernetes node, the
 //! placements of the pods of the runs and the pods of a task whose logs are
 //! read.

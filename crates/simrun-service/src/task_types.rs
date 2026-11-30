@@ -8,7 +8,7 @@
 //! (`python -m simrun.manifest`, the bridge of phase 1); the first of a name
 //! wins, as in the Rust harness which runs the tasks (`simrun_exec::registry`).
 //! The manifests are served as their sources wrote them, so `/task-types/manifests`
-//! answers what `manifest_of` of the python service answers.
+//! answers what `manifest_of` of `simrun.manifest` answers for a python plugin.
 //!
 //! The units of a split task are counted as the python type counts them
 //! (`TaskType.units`): by a setting (`count_units: {"setting": ...}`), else by
@@ -45,7 +45,7 @@ pub enum UnitsError {
     /// The settings give no count, `UnitsError` of the python type: a 422.
     #[error("{0}")]
     Refused(String),
-    /// The code of the type failed: a 500, as an exception of the python service.
+    /// The code of the type failed: a 500.
     #[error("{0}")]
     Failed(String),
 }

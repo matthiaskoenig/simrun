@@ -1,6 +1,5 @@
-//! The submission with environments and images, the tests of
-//! `tests/service/test_api.py` which resolve, build and submit, on a fake backend
-//! which runs images.
+//! The submission with environments and images: the tests which resolve,
+//! build and submit, on a fake backend which runs images.
 //!
 //! The tests which resolve an environment run `uv` of the `PATH` (with the index,
 //! or its cache); without it they say so and pass.

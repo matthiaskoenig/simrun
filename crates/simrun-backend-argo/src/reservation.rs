@@ -1,7 +1,7 @@
-//! The reservation of a node for a run, `reserve` and `unreserve` of
-//! `simrun.service.argo_backend`: the taint `simrun/reserved=<run id>:NoExecute`,
-//! which evicts the pods of other runs from the node, and the label
-//! `simrun/reserved=<run id>`, which the pods of the run select.
+//! The reservation of a node for a run: the taint
+//! `simrun/reserved=<run id>:NoExecute`, which evicts the pods of other runs
+//! from the node, and the label `simrun/reserved=<run id>`, which the pods of
+//! the run select.
 //!
 //! The patches of the node are made of the node as the API answered it; its
 //! resource version guards the list of taints against a concurrent change.

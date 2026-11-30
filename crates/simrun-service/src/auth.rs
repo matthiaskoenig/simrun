@@ -1,5 +1,4 @@
-//! The identities of the callers of the service and the priorities of their runs,
-//! `simrun.service.auth`.
+//! The identities of the callers of the service and the priorities of their runs.
 //!
 //! The tokens are a YAML mapping of a token to an identity, `{<token>: {name: mk,
 //! kind: person}}`; a person is their own owner, an agent names the person it
@@ -39,7 +38,8 @@ pub enum IdentityKind {
 #[error("{0}")]
 pub struct TokensError(pub String);
 
-/// The identity of the mapping of a token, as the python model validates it.
+/// The identity of the mapping of a token, validated as pydantic validates the
+/// model `Identity`.
 fn identity_of(value: &Value) -> Result<Identity, String> {
     let Some(map) = value.as_map() else {
         return Err("Input should be a valid dictionary or instance of Identity".to_owned());

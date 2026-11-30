@@ -1,5 +1,4 @@
-//! The tests of the controller, `tests/service/test_controller.py`, on the fake
-//! backend.
+//! The tests of the controller on the fake backend.
 
 mod common;
 

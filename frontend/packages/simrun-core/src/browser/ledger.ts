@@ -1,13 +1,13 @@
 /**
  * The ledger of a split task in the page: units are pending, claimed by a
- * worker or done, with the transitions of `simrun_core::ledger` (and of the
- * python `simrun.ledger`) over a store in memory.
+ * worker or done, with the transitions of `simrun_core::ledger` over a store
+ * in memory.
  *
  * The page is the only coordinator of its web workers, so the ledger lives in
  * memory; the done units are also written to the store of the run
  * (`units/done/<i>`), so that a page which resumes the run starts with them.
- * `ledger.test.ts` replays the transitions of the python ledger
- * (`crates/simrun-core/tests/data/parity/ledger.json`).
+ * `ledger.test.ts` replays the transitions of the goldens
+ * (`crates/simrun-core/tests/data/goldens/ledger.json`).
  */
 
 /** The number of units per state, `LedgerCounts`. */
@@ -20,7 +20,7 @@ export interface LedgerCounts {
 
 import { reprStr } from "./formats.js";
 
-/** A transition which the ledger refuses, with the message of the python ledger. */
+/** A transition which the ledger refuses, with the message of `simrun_core::ledger`. */
 export class LedgerError extends Error {}
 
 function checkWorker(worker: string): void {

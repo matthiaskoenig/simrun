@@ -1,6 +1,6 @@
 [package]
 name = "simrun-mcp"
-description = "The MCP server of simrun on stdio: the tools of simrun.mcp, their answers with the store and their refusals as data"
+description = "The MCP server of simrun on stdio: the tools of simrun, their answers with the store and their refusals as data"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

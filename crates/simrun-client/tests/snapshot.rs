@@ -1,14 +1,8 @@
-//! The snapshots of working trees, the tests of `tests/test_snapshot.py`
-//! ported: what a snapshot holds and leaves out, its provenance, the hard links
-//! to the latest snapshot by the hashes of its manifest, the read-only files,
-//! concurrent snapshots, the modes and links which make another snapshot, the
-//! refusals of a tree which is no source, the hash of release 0.1.0 and the
-//! tree of its rsync copy. `tests/test_rust_client.py` checks that the
-//! snapshots and uploads of the Rust client are the ones of python. Not
-//! ported: the two tests of python which patch its functions (`_git` and
-//! `os.path.lexists`, a file gone between the listing of git and the scan, and
-//! the message of a failing git command, which `git` keeps private here), and
-//! the shadow tree of the python harness.
+//! The snapshots of working trees: what a snapshot holds and leaves out, its
+//! provenance, the hard links to the latest snapshot by the hashes of its
+//! manifest, the read-only files, concurrent snapshots, the modes and links
+//! which make another snapshot, the refusals of a tree which is no source, the
+//! hash of release 0.1.0 and the tree of its rsync copy.
 
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
@@ -374,7 +368,7 @@ fn provenance_hash_follows_the_content() {
 
 #[test]
 fn hash_of_a_tree_is_the_one_of_release_0_1_0() {
-    // the value of the `_tree_hash` of 0.1.0 for this tree with read-only files
+    // the hash release 0.1.0 gives this tree with read-only files
     let pinned = "517bc4fde6ab69c9a211afa22e867b03c7530df1f814a6da7088bd572d0f5e90";
     let dir = tempfile::tempdir().unwrap();
     let repo = dir.path().join("pin");

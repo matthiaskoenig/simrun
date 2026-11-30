@@ -25,7 +25,7 @@ try {
   writeFileSync(join(project, "package.json"), JSON.stringify({ name: "simrun-core-check", private: true, type: "module" }));
   run("npm", ["install", "--no-audit", "--no-fund", "--ignore-scripts", resolve(tarball)]);
   for (const file of ["consumer.mjs", "consumer.ts"]) copyFileSync(join(here, "test/package", file), join(project, file));
-  run(process.execPath, ["consumer.mjs", join(root, "examples/squares.yaml"), join(root, "crates/simrun-core/tests/data/parity/estimate.json")]);
+  run(process.execPath, ["consumer.mjs", join(root, "examples/squares.yaml"), join(root, "crates/simrun-core/tests/data/goldens/estimate.json")]);
   const tsc = createRequire(import.meta.url).resolve("typescript/bin/tsc");
   // the declarations of the package are checked as well (no skipLibCheck)
   const compilerOptions = { noEmit: true, strict: true, target: "es2022", lib: ["es2023", "dom", "dom.iterable"], module: "esnext", moduleResolution: "bundler", types: [] };

@@ -1,5 +1,5 @@
-//! The environment of the harness, `SIMRUN_*` as `simrun.podspec` writes it
-//! and `simrun.worker` reads it.
+//! The environment of the harness, `SIMRUN_*` as `simrun_core::podspec` writes
+//! it.
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;
@@ -292,8 +292,8 @@ mod tests {
     }
 
     #[test]
-    fn processes_as_python() {
-        // tests/test_worker.py: test_processes_memory_bound, too small
+    fn processes_are_bound_by_cores_and_memory() {
+        // bound by the memory, by the cores, and a memory too small
         assert_eq!(processes(8, Some(4 * (1 << 30)), 0.5, 1.0).unwrap(), 3);
         assert_eq!(processes(2, Some(4 * (1 << 30)), 0.5, 1.0).unwrap(), 2);
         assert_eq!(processes(4, None, 0.5, 1.0).unwrap(), 4);

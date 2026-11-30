@@ -7,7 +7,7 @@ use serde_json::Value as Json;
 use simrun_core::store::{BROWSER_BACKEND, RunRecord, RunSummary};
 
 fn cases() -> Vec<Json> {
-    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/data/parity/records.json");
+    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/data/goldens/records.json");
     let text = std::fs::read_to_string(path).expect("the goldens of the records");
     serde_json::from_str(&text).expect("the goldens are JSON")
 }

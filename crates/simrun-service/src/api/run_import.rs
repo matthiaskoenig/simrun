@@ -205,7 +205,7 @@ fn is_run_id(id: &str) -> bool {
         })
 }
 
-/// The errors of a validation as `_errors` of the python service writes them:
+/// The errors of a validation as one text:
 /// `<loc>: <msg>`, the location without `body`, joined by `; `.
 fn joined(error: &ApiError) -> String {
     let Json::Array(errors) = &error.detail else {

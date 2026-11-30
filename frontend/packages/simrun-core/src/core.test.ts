@@ -3,8 +3,8 @@ import type { Workflow } from "./types.js";
 import { estimateGolden, loadTheModule, typedText, workflowGoldens, yamlGoldens } from "../test/wasm.js";
 import { createCore, type Core } from "./core.js";
 
-// the core answers as the service: the goldens of the python implementation
-// through the module and its typed wrapper, as the Editor calls them
+// the core answers as the service: the goldens of the core through the module
+// and its typed wrapper, as the Editor calls them
 describe("the core of the browser", () => {
   let core: Core;
   beforeAll(async () => {
@@ -35,7 +35,7 @@ describe("the core of the browser", () => {
     // what javascript changes of a body: a float it reads as an integer (2.0), an
     // integer past its precision, the order of keys which are integers. The browser
     // sends it as changed to the service as well; those cases are checked in node
-    // with the text of the body (crates/simrun-wasm/tests/parity.mjs)
+    // with the text of the body (crates/simrun-wasm/tests/goldens.mjs)
     const lossless = yamlGoldens.filter((c) => !/[0-9]\.0\b|[0-9]e[-+]?[0-9]|[0-9]{16}|"[0-9]+":/.test(c.body));
     expect(lossless.length).toBeGreaterThan(700);
     for (const c of lossless) {

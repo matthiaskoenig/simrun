@@ -1,4 +1,4 @@
-//! The tests of the index, `tests/service/test_index.py` and `tests/test_store.py`.
+//! The tests of the index and of the run store.
 
 mod common;
 
@@ -384,7 +384,7 @@ fn any_unended() {
 
 #[test]
 fn record_round_trip_and_unknown_runs() {
-    // tests/test_store.py
+    // the run store
     let dir = tempfile::tempdir().unwrap();
     let store = RunStore::new(dir.path());
     let run_id = store.new_run_id();

@@ -1,11 +1,11 @@
-// The parity of the WebAssembly module with the python implementation: the
-// goldens of the python implementation of simrun 0.5 (its `scripts/rust_parity.py`) (crates/simrun-core/tests/data/parity)
-// through the bindings of `wasm-bindgen --target web` which the web app bundles
-// (`npm run wasm` in frontend/ writes them), with the texts of the bodies as the
+// The WebAssembly module against the goldens of the core
+// (crates/simrun-core/tests/data/goldens) through the bindings of
+// `wasm-bindgen --target web` which the web app bundles (`npm run wasm` in
+// frontend/ writes them), with the texts of the bodies as the
 // service reads them. Run after the build, see "Rust workspace" in
 // docs/development.md:
 //
-//   node crates/simrun-wasm/tests/parity.mjs frontend/packages/simrun-core/src/pkg
+//   node crates/simrun-wasm/tests/goldens.mjs frontend/packages/simrun-core/src/pkg
 import { readFileSync, readdirSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -44,7 +44,7 @@ const failures = [];
 let total = 0;
 
 for (const [file, simrun] of [["workflows-builtin.json", builtin], ["workflows-sbmlsim.json", withSbmlsim]]) {
-  for (const c of read(join("parity", file))) {
+  for (const c of read(join("goldens", file))) {
     const body = text(c.data);
     if (body === null || c.validate.crash) continue;
     total += 1;
@@ -53,7 +53,7 @@ for (const [file, simrun] of [["workflows-builtin.json", builtin], ["workflows-s
   }
 }
 
-for (const c of read("parity/yaml.json")) {
+for (const c of read("goldens/yaml.json")) {
   if (c.error) continue;
   total += 1;
   try {
@@ -71,7 +71,7 @@ function same(a, b) {
   return a === b;
 }
 
-for (const c of read("parity/planner.json")) {
+for (const c of read("goldens/planner.json")) {
   total += 1;
   const settings = c.type.name === "command" ? c.settings : {};
   const request = {
@@ -89,14 +89,14 @@ for (const c of read("parity/planner.json")) {
   if (c.type.splittable) request.task.settings = { n: 1 };
   try {
     const got = JSON.parse(builtin.plan(JSON.stringify(request)));
-    if (!c.plan) failures.push(`planner ${c.name}: planned, python refused it`);
+    if (!c.plan) failures.push(`planner ${c.name}: planned, the golden refuses it`);
     else if (!same(got.plan, { map: c.plan.map.map(([k, v]) => [k, k === "task_id" ? "t" : v]) })) failures.push(`planner ${c.name}: ${JSON.stringify(got.plan)}`);
   } catch (error) {
     if (!c.crash && error.message !== c.error) failures.push(`planner ${c.name}: ${error.message} != ${c.error}`);
   }
 }
 
-for (const c of read("parity/workflow-yaml.json")) {
+for (const c of read("goldens/workflow-yaml.json")) {
   total += 1;
   let got = null;
   try {
@@ -107,7 +107,7 @@ for (const c of read("parity/workflow-yaml.json")) {
   if (got !== c.yaml) failures.push(`workflow yaml ${c.name}: ${JSON.stringify(got)} != ${JSON.stringify(c.yaml)}`);
 }
 
-const estimates = read("parity/estimate.json");
+const estimates = read("goldens/estimate.json");
 const service = new Simrun(JSON.stringify(estimates.manifests));
 for (const c of estimates.cases) {
   total += 1;

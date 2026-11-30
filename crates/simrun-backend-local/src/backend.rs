@@ -51,12 +51,12 @@ pub const FAILED: &str = "Failed";
 pub const OMITTED: &str = "Omitted";
 /// The refusal of what the local backend does not have.
 pub const NOT_LOCAL: &str = "not on the local backend";
-/// The retries of a node, `simrun.argo.RETRY_LIMIT`.
+/// The retries of a node.
 pub const RETRY_LIMIT: i64 = 100;
 /// The ended runs whose status the backend keeps, the latest; an older one is
 /// unknown, which the controller resolves from its record.
 pub const ENDED_KEPT: usize = 64;
-/// Seconds a process has to stop after SIGTERM, `simrun.worker.GRACE_S`.
+/// Seconds a process has to stop after SIGTERM.
 pub const GRACE_S: f64 = 60.0;
 /// The exit of a process which cannot start (a configuration error).
 pub const EXIT_CONFIGURATION: i64 = 4;
@@ -74,7 +74,7 @@ fn waiting_phase(phase: Option<&str>) -> bool {
     matches!(phase, Some(PENDING | RETRYING_PHASE))
 }
 
-/// The name of the workflow of a run, `simrun.argo.workflow_name`.
+/// The name of the workflow of a run.
 pub fn workflow_name(run_id: &str) -> String {
     format!("simrun-{run_id}")
 }
@@ -94,8 +94,8 @@ impl std::fmt::Debug for Learned {
     }
 }
 
-/// How the backend is set up; [`Options::new`] has the defaults of the python
-/// backend and of the environment of the service.
+/// How the backend is set up; [`Options::new`] has the defaults of the backend
+/// and of the environment of the service.
 #[derive(Debug, Clone)]
 pub struct Options {
     /// The root of the store.
@@ -1614,7 +1614,7 @@ fn write_pid(logs: &Path, launch: &Launch, pid: u32, argv: &[String], container:
         "argv": argv,
         "container": container,
     });
-    // the text of python's `json.dumps`, so either service reads the other's
+    // the text of python's `json.dumps`
     let text = simrun_core::pyfmt::json_dumps(&Value::from_json(&record), false);
     if let Err(error) = std::fs::write(pid_file(logs, &launch.node, launch.attempt), text) {
         log::error!("the pid file of {} cannot be written: {error}", launch.node);

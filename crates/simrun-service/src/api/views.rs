@@ -165,7 +165,7 @@ pub fn task_of(dag_task: &str) -> &str {
     dag_task
 }
 
-/// The name of the workflow of a run, `simrun.argo.workflow_name`.
+/// The name of the workflow of a run.
 pub fn workflow_name(run_id: &str) -> String {
     format!("simrun-{run_id}")
 }

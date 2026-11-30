@@ -1,4 +1,4 @@
-//! The logs of the pods of a task, kept in the run store, `simrun.service.logs`.
+//! The logs of the pods of a task, kept in the run store.
 //!
 //! The logs of a pod are gone with the pod, so the controller copies the logs of
 //! the main containers of the pods of a task into `tasks/<task>/logs/` once the

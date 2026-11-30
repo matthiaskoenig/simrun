@@ -1,10 +1,10 @@
-//! The client of the service, `simrun.client.Client`: snapshots the working
+//! The client of the service: snapshots the working
 //! trees, plans the tasks of the types installed here, then calls the API.
 //!
 //! A snapshot is written into the store when it is mounted here (`SIMRUN_STORE`),
 //! else uploaded: the client asks the service which contents the store lacks and
 //! sends a tar of only those files. The answers of the service are kept as the
-//! JSON it sent, so a command prints them as the python client prints them.
+//! JSON it sent, so a command prints them as the service sent them.
 
 use std::io::{BufRead, BufReader, Read, Seek, Write};
 use std::path::{Path, PathBuf};
@@ -42,12 +42,11 @@ pub enum Error {
         /// The message of the service.
         detail: String,
     },
-    /// The service was not reached, `httpx.TransportError`.
+    /// The service was not reached.
     #[error("{0}")]
     Transport(String),
     /// The request was not made: a workflow, a source or a plan which is not
-    /// valid, or a file which cannot be read (`ValueError`, `RuntimeError`,
-    /// `OSError` of python).
+    /// valid, or a file which cannot be read.
     #[error("{0}")]
     Invalid(String),
 }
@@ -110,7 +109,7 @@ enum Body<'a> {
     File(std::fs::File, String),
 }
 
-/// The timeouts of a request, as httpx's of the python client.
+/// The timeouts of a request.
 #[derive(Clone, Copy)]
 struct Timeouts {
     read: f64,

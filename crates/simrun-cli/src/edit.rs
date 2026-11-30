@@ -1,4 +1,4 @@
-//! The command `simrun edit`, `simrun.edit`: the machine with the code behind
+//! The command `simrun edit`: the machine with the code behind
 //! the Editor. It opens an edit session in the service, writes the saves of the
 //! browser into the workflow file atomically after the check of its hash, runs
 //! the workflow with fresh snapshots of the working trees, and sends the file

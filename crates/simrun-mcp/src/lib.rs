@@ -1,10 +1,9 @@
-//! The MCP server of simrun in Rust, `simrun.mcp`: a local process of an agent
+//! The MCP server of simrun in Rust: a local process of an agent
 //! which speaks the Model Context Protocol on its standard input and output,
 //! one JSON-RPC message per line.
 //!
-//! The tools are the ones of the python server, listed as `FastMCP` lists them
-//! (`data/tools.json`, written by the python implementation of simrun 0.5 (its `scripts/rust_parity.py`)), and go through the
-//! client of the environment (`SIMRUN_URL`, `SIMRUN_TOKEN`, `SIMRUN_STORE`).
+//! The tools are listed with their schemas in `data/tools.json` and go through
+//! the client of the environment (`SIMRUN_URL`, `SIMRUN_TOKEN`, `SIMRUN_STORE`).
 //! An answer is the JSON of the API and `store`, the absolute local prefix of
 //! the paths in it, which are relative to the store, so an agent opens a result
 //! with `store / path`; it is null without a store mounted here. A refusal is
@@ -24,7 +23,7 @@ use simrun_core::schema::Schema;
 use simrun_core::store::pydantic_json;
 use simrun_core::value::Value;
 
-/// The tools as the python server lists them.
+/// The tools as `tools/list` lists them.
 const TOOLS: &str = include_str!("../data/tools.json");
 /// The versions of the protocol the server speaks, the newest first.
 pub const PROTOCOL_VERSIONS: &[&str] = &["2025-06-18", "2025-03-26", "2024-11-05"];
@@ -381,7 +380,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_tools_are_the_ones_of_the_python_server() {
+    fn the_tools_are_listed_with_valid_schemas() {
         let names: Vec<String> = tools()
             .iter()
             .map(|t| t["name"].as_str().unwrap().to_owned())

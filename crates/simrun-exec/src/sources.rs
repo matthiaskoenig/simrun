@@ -1,6 +1,6 @@
 //! The preparation of a task: the snapshots of the sources installed as
 //! editable packages (`SIMRUN_EDITABLE`) and the inputs staged to the scratch
-//! directory (`SIMRUN_STAGE`), as `simrun.worker` does.
+//! directory (`SIMRUN_STAGE`).
 
 use std::io;
 use std::path::{Path, PathBuf};

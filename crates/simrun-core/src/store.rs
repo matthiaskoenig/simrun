@@ -1,4 +1,4 @@
-//! The run store: the records of the runs and the layout of a run, `simrun.store`.
+//! The run store: the records of the runs and the layout of a run.
 //!
 //! Layout: `<store>/runs/<id>/run.json` the record, `<store>/runs/<id>/tasks/<task>/`
 //! a task (`settings.json`, `provenance.json`, `out/`, `units/`, `workers/`,
@@ -104,7 +104,7 @@ impl TaskState {
     }
 }
 
-/// Where the files of a snapshot come from, `simrun.snapshot.SourceProvenance`.
+/// Where the files of a snapshot come from.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct SourceProvenance {
     /// Name of the source.
@@ -138,7 +138,7 @@ pub enum LocalCommands {
     Docker,
 }
 
-/// The record of a run, `simrun.store.RunRecord`.
+/// The record of a run.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct RunRecord {
     /// Run id, `YYYYMMDD-HHMMSS-<6 hex>`.
@@ -335,7 +335,7 @@ impl<F: Formatter> Formatter for Pydantic<F> {
     }
 }
 
-/// The state of a run without its workflow and plans, `simrun.store.RunSummary`.
+/// The state of a run without its workflow and plans.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct RunSummary {
     /// Run id.

@@ -1,6 +1,5 @@
 //! The rows of the index and the files of a submission of every record of the
-//! goldens (`records.json` of the python implementation of simrun 0.5 (its `scripts/rust_parity.py`)) as the python service
-//! writes them.
+//! goldens (`records.json`) as the service writes them.
 
 use std::path::PathBuf;
 
@@ -11,7 +10,7 @@ use simrun_service::submission::{provenance_json, settings_json};
 
 fn cases() -> Vec<Json> {
     let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("../simrun-core/tests/data/parity/records.json");
+        .join("../simrun-core/tests/data/goldens/records.json");
     serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap()
 }
 
@@ -27,7 +26,7 @@ fn sql(value: &rusqlite::types::Value) -> Json {
 }
 
 #[test]
-fn rows_and_files_as_the_python_service_writes_them() {
+fn rows_and_files_are_the_goldens() {
     let cases = cases();
     let mut failures = Vec::new();
     for case in &cases {

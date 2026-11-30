@@ -1,4 +1,4 @@
-//! The ledger on a filesystem, `simrun.ledger.Ledger`: the directories
+//! The ledger on a filesystem: the directories
 //! `pending/<i>`, `claimed/<i>@<worker>` and `done/<i>`, the size file and
 //! `heartbeats/<worker>`; every transition is one `rename`, atomic on a local
 //! filesystem and on NFS v4 (the mount must be NFS >= 4.1, whose sessions give

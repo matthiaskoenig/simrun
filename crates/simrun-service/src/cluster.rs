@@ -1,4 +1,4 @@
-//! The service of a cluster, `uvicorn --factory simrun.service.app:serve`: the
+//! The service of a cluster: the
 //! settings of `SIMRUN_CONFIG`, the HTTP API on a host and port, the controller in
 //! a thread of its own, on the backend the caller makes (the Argo backend of
 //! `simrun-backend-argo` on a cluster).

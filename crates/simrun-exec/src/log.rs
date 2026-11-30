@@ -1,5 +1,5 @@
-//! The log of the harness on its standard error, in the format of the python
-//! harness: `<time> <LEVEL> <name>: <message>`.
+//! The log of the harness on its standard error: `<time> <LEVEL> <name>:
+//! <message>`.
 
 use std::time::SystemTime;
 

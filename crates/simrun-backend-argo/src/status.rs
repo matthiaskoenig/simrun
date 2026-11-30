@@ -1,5 +1,4 @@
-//! The status of a workflow from its Argo object, `workflow_status` of
-//! `simrun.service.argo_backend`.
+//! The status of a workflow from its Argo object.
 //!
 //! A node retried by Argo (a `Retry` node) is `Pending` while its attempt waits
 //! for admission (or after a kill for memory), `Preempted` while the attempt

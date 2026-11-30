@@ -1,7 +1,7 @@
 //! JSON as python's `json.dumps` writes it: the separators `", "` and `": "`
 //! (or `","` and newlines with an indent), `ensure_ascii`, floats as `repr`.
-//! The files the python harness writes (reports, progress lines, summaries)
-//! are written byte for byte as it writes them.
+//! The files of the harness (reports, progress lines, summaries) are written
+//! in this form.
 
 use crate::pyfmt::repr_float;
 use serde_json::Value as Json;

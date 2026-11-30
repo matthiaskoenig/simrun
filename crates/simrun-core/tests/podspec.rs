@@ -1,5 +1,5 @@
-//! The environment and the commands of a pod against the goldens of
-//! `simrun.podspec` (the python implementation of simrun 0.5 (its `scripts/rust_parity.py`), `tests/data/parity/podspec.json`):
+//! The environment and the commands of a pod against their goldens
+//! (`tests/data/goldens/podspec.json`):
 //! `env_values`, `unsplit_argv`, `unsplit_command`, `image` and `merge_shape`
 //! over records with and without sources, every kind of task and shapes with
 //! the numbers python writes in the scientific notation.
@@ -20,8 +20,8 @@ fn answer<T: serde::Serialize>(result: Result<T, PodspecError>) -> Json {
 }
 
 #[test]
-fn the_pods_are_the_pods_of_the_python_podspec() {
-    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data/parity/podspec.json");
+fn the_pods_are_the_goldens() {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data/goldens/podspec.json");
     let cases: Vec<Json> = serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
     assert!(cases.len() > 50);
     for case in &cases {

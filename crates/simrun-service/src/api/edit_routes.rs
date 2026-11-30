@@ -251,8 +251,8 @@ async fn ask(s: &Arc<Service>, session_id: &str, request_id: &str) -> Result<Edi
 }
 
 /// [`ask`] in a task of its own, so a browser which goes away does not leave the
-/// request behind: it is dropped once answered or given up, as the python
-/// service finishes a route whose client went away.
+/// request behind: it is dropped once answered or given up, also when its
+/// client went away.
 async fn ask_to_the_end(
     s: &Arc<Service>,
     session_id: &str,

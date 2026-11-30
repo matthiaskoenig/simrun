@@ -1,4 +1,4 @@
-//! The configuration of the cluster the runs are submitted to, `simrun.config`.
+//! The configuration of the cluster the runs are submitted to.
 
 use serde::{Deserialize, Serialize};
 

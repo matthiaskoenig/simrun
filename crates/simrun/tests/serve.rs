@@ -77,7 +77,7 @@ fn the_service_of_the_settings_answers_with_its_backend() {
 }
 
 #[test]
-fn a_backend_only_python_has_is_refused() {
+fn a_backend_of_a_module_is_refused() {
     let dir = tempfile::tempdir().unwrap();
     let settings = dir.path().join("settings.yaml");
     std::fs::write(

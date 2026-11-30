@@ -1,8 +1,8 @@
 //! The engine of the service over the real modules: the records with their index
 //! ([`IndexedRunStore`]), the learned resources ([`ResourceStore`]), the
-//! controller ([`Controller`]) and the background submission ([`Submitter`]),
-//! as `_Service` of the python app composes them; and the engine of the local
-//! service on the local backend of `simrun-backend-local`.
+//! controller ([`Controller`]) and the background submission ([`Submitter`]);
+//! and the engine of the local service on the local backend of
+//! `simrun-backend-local`.
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -217,8 +217,8 @@ impl Engine for ControllerEngine {
     }
 
     fn close(&self) {
-        // the submissions stop first, as the lifespan of the python app closes the
-        // controller before the local service closes its backend
+        // the submissions stop first: the controller closes before the local
+        // service closes its backend
         self.controller.close();
         self.backend.close();
     }

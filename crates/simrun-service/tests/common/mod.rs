@@ -1,6 +1,6 @@
 //! The service of the tests: the store, the index, the resources, the controller
 //! and the submitter on a [`FakeBackend`], and `submit`, which plans and writes a
-//! run as `POST /runs` of the python app does (`tests/conftest.py` `Service`).
+//! run as `POST /runs` does.
 
 #![allow(dead_code, missing_docs)]
 
@@ -66,7 +66,7 @@ pub fn workflow(n: i64) -> Json {
     json!({"name": "demo", "tasks": [{"id": "squares", "type": "demo.squares", "settings": {"n": n}}]})
 }
 
-/// The squares and a command, `_two_tasks`.
+/// The squares and a command.
 pub fn two_tasks() -> Json {
     let mut workflow = workflow(4);
     workflow["tasks"].as_array_mut().unwrap().push(json!({

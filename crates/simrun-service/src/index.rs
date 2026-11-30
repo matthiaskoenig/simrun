@@ -47,7 +47,7 @@ pub enum IndexError {
     Summary(#[from] serde_json::Error),
 }
 
-/// A run as the index has it, `simrun.service.index.IndexedRun`.
+/// A run as the index has it.
 #[derive(Debug, Clone, PartialEq)]
 pub struct IndexedRun {
     /// Its summary.
@@ -94,7 +94,7 @@ pub struct IndexRow {
 }
 
 impl IndexRow {
-    /// The row of a record, `simrun.service.index._row`.
+    /// The row of a record.
     pub fn of(record: &RunRecord) -> Self {
         let snapshots = Value::List(
             record
@@ -168,7 +168,7 @@ fn terminal_values() -> Vec<String> {
 /// The index of the runs in a SQLite file on a local volume.
 ///
 /// A connection is opened per call, so the index is safe to use from several
-/// threads (and processes, the python service among them).
+/// threads and processes.
 #[derive(Debug, Clone)]
 pub struct RunIndex {
     db: PathBuf,
@@ -350,8 +350,7 @@ impl RunIndex {
     }
 }
 
-/// The run store of the service: every record it writes is indexed too,
-/// `simrun.service.index.IndexedRunStore`.
+/// The run store of the service: every record it writes is indexed too.
 ///
 /// A record whose index row could not be written (the index failed after the
 /// record was written) and a record which could not be read when the index was

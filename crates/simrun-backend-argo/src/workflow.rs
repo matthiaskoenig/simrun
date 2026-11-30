@@ -1,4 +1,4 @@
-//! The Argo workflow of a run, `simrun.argo`: one DAG, a scatter of workers per
+//! The Argo workflow of a run: one DAG, a scatter of workers per
 //! split task.
 //!
 //! A split task of `pods` pods is the DAG tasks `<task>-w0`, the coordinator
@@ -376,7 +376,7 @@ fn dag_task(
     Json::Object(task)
 }
 
-/// The Argo workflow of a run, the manifest `simrun.argo.to_argo` writes.
+/// The Argo workflow of a run, its manifest.
 ///
 /// The settings of every task are written to `<task dir>/settings.json` before
 /// the workflow is submitted; the manifest does not carry them.

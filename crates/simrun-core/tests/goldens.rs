@@ -1,10 +1,8 @@
-//! The parity of the Rust core with the python implementation.
+//! The core against its goldens.
 //!
-//! The python implementation of simrun 0.5 (its `scripts/rust_parity.py`) ran on
-//! the corpus and wrote its answers into `tests/data/parity/`, which are fixtures
-//! since the python implementation retired (0.6.0): these tests run the Rust
-//! implementation on the same inputs and compare. A change of an answer changes
-//! its fixture with it, by hand, in the same commit.
+//! `tests/data/goldens/` holds a corpus of inputs with the expected answers:
+//! these tests run the core on the inputs and compare. A change of an answer
+//! changes its golden with it, by hand, in the same commit.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -101,7 +99,7 @@ impl Failures {
 
 #[test]
 fn yaml_is_read_as_pyyaml_reads_it() {
-    let cases = read(&data().join("parity/yaml.json"));
+    let cases = read(&data().join("goldens/yaml.json"));
     let cases = cases.as_array().unwrap();
     let mut failures = Failures(Vec::new());
     for case in cases {
@@ -142,7 +140,7 @@ fn load_result(value: &Value) -> Json {
 }
 
 fn check_workflows(file: &str, registry: &Registry) {
-    let path = data().join("parity").join(file);
+    let path = data().join("goldens").join(file);
     if !path.exists() {
         return;
     }
@@ -179,7 +177,7 @@ fn workflows_of_sbmlsim_are_validated_as_the_service_validates_them() {
 #[test]
 fn settings_are_validated_as_pydantic_validates_them() {
     let registry = sbmlsim_registry();
-    let mut paths: Vec<PathBuf> = fs::read_dir(data().join("parity/settings"))
+    let mut paths: Vec<PathBuf> = fs::read_dir(data().join("goldens/settings"))
         .unwrap()
         .map(|e| e.unwrap().path())
         .collect();
@@ -238,7 +236,7 @@ fn settings_are_validated_as_pydantic_validates_them() {
 }
 
 /// Whether two values are equal, an integer and a float by their value: the
-/// python implementation keeps an integer where a float default is an integer.
+/// goldens keep an integer where a float default is an integer.
 fn same_numbers(a: &Value, b: &Value) -> bool {
     match (a, b) {
         (Value::Int(x), Value::Float(y)) | (Value::Float(y), Value::Int(x)) => *x as f64 == *y,
@@ -278,8 +276,8 @@ fn inline_type(spec: &Json) -> Manifest {
 }
 
 #[test]
-fn plans_are_the_plans_of_the_python_planner() {
-    let cases = read(&data().join("parity/planner.json"));
+fn plans_are_the_goldens() {
+    let cases = read(&data().join("goldens/planner.json"));
     let cases = cases.as_array().unwrap();
     let mut failures = Failures(Vec::new());
     for case in cases {
@@ -337,7 +335,7 @@ fn plans_are_the_plans_of_the_python_planner() {
                     }),
                     None => failures
                         .0
-                        .push(format!("{name}: planned, python refused it")),
+                        .push(format!("{name}: planned, the golden refuses it")),
                 }
                 failures.check(planned.warnings == warnings, || {
                     format!("{name}: warnings {:?} != {warnings:?}", planned.warnings)
@@ -363,7 +361,7 @@ fn the_views_of_the_types_are_those_of_the_service() {
         ("views-builtin.json", Registry::builtin()),
         ("views-sbmlsim.json", sbmlsim_registry()),
     ] {
-        let path = data().join("parity").join(file);
+        let path = data().join("goldens").join(file);
         if !path.exists() {
             continue;
         }
@@ -377,7 +375,7 @@ fn the_views_of_the_types_are_those_of_the_service() {
 
 #[test]
 fn workflows_are_written_as_workflow_yaml_writes_them() {
-    let cases = read(&data().join("parity/workflow-yaml.json"));
+    let cases = read(&data().join("goldens/workflow-yaml.json"));
     let cases = cases.as_array().unwrap();
     let mut failures = Failures(Vec::new());
     for case in cases {
@@ -437,7 +435,7 @@ fn registry_of(manifests: &Json) -> Registry {
 
 #[test]
 fn resources_are_resolved_as_the_service_resolves_them() {
-    let golden = read(&data().join("parity/resources.json"));
+    let golden = read(&data().join("goldens/resources.json"));
     let mut registry = Registry::builtin();
     for manifest in golden["manifests"].as_array().unwrap() {
         registry
@@ -480,7 +478,7 @@ fn resources_are_resolved_as_the_service_resolves_them() {
 
 #[test]
 fn workflows_are_estimated_as_the_service_estimates_them() {
-    let golden = read(&data().join("parity/estimate.json"));
+    let golden = read(&data().join("goldens/estimate.json"));
     let registry = registry_of(&golden["manifests"]);
     let contexts: Vec<EstimateContext> =
         serde_json::from_value(golden["contexts"].clone()).unwrap();
@@ -508,8 +506,8 @@ fn workflows_are_estimated_as_the_service_estimates_them() {
 }
 
 #[test]
-fn admissions_are_those_of_the_python_backend() {
-    let cases = read(&data().join("parity/admission.json"));
+fn admissions_are_the_goldens() {
+    let cases = read(&data().join("goldens/admission.json"));
     let cases = cases.as_array().unwrap();
     let mut failures = Failures(Vec::new());
     for case in cases {

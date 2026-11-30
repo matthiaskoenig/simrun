@@ -1,11 +1,11 @@
 //! The working trees of the sources: what git says of them, their scan and their
-//! provenance, the client side of `simrun.snapshot` (`scan`, `provenance`,
-//! `snapshot`) and the state of a tree of `simrun edit` (`tree_state`).
+//! provenance, the client side of a snapshot (`scan`, `provenance`, `snapshot`)
+//! and the state of a tree of `simrun edit` (`tree_state`).
 //!
 //! A source is the working tree of a git repository with a commit; its snapshot
 //! is the files git knows (tracked and untracked, not ignored, uncommitted
 //! changes included), assembled into the store by [`crate::snapshot`] with the
-//! names, manifests and hashes of the python implementation, so a snapshot of
+//! same names, manifests and hashes whichever client makes it, so a snapshot of
 //! either client is linked to by the other and a run records the same
 //! provenance.
 
@@ -42,7 +42,7 @@ fn spawn_error(error: &std::io::Error, program: &str) -> SourceError {
     SourceError(crate::py_os_error(error, Some(program)))
 }
 
-/// `git -C <repo> <args>`: its output, or the error `_run` raises.
+/// `git -C <repo> <args>`: its output, or the error of its run.
 fn git(repo: &Path, args: &[&str]) -> Result<Vec<u8>, SourceError> {
     let output = Command::new("git")
         .arg("-C")
@@ -105,7 +105,7 @@ struct GitState {
     files: Vec<String>,
 }
 
-/// The commit, branch, status, diff and files of a working tree, `_git_state`.
+/// The commit, branch, status, diff and files of a working tree.
 fn git_state(repo: &Path) -> Result<GitState, SourceError> {
     check_work_tree(repo)?;
     let text = |bytes: Vec<u8>| String::from_utf8_lossy(&bytes).trim().to_owned();
@@ -280,7 +280,7 @@ pub fn scan_json(scan: &Scan) -> String {
 }
 
 /// The live state of a working tree for `simrun edit`: branch (None for a
-/// detached HEAD), commit and the changed files, `simrun.edit.tree_state`.
+/// detached HEAD), commit and the changed files.
 pub fn tree_state(name: &str, repo: &Path) -> Result<Json, SourceError> {
     let run = |args: &[&str]| -> Result<String, SourceError> {
         let output = Command::new("git")

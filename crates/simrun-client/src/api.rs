@@ -1,6 +1,6 @@
 //! The protocol of the API as the client speaks it, without I/O: the routes and
-//! their bodies, the message of a refusal and the events of the stream of a run,
-//! `simrun.client` but for its transport. The native client ([`crate::Client`])
+//! their bodies, the message of a refusal and the events of the stream of a
+//! run: the client but for its transport. The native client ([`crate::Client`])
 //! sends them over HTTP, the web app through `simrun-wasm` with `fetch`.
 
 use serde_json::{Map, Value as Json, json};
@@ -59,7 +59,7 @@ fn py_str(value: &Json) -> String {
     Value::from_json(value).py_str()
 }
 
-/// The message of a refusal, `_detail`: the `detail` of the JSON body (the
+/// The message of a refusal: the `detail` of the JSON body (the
 /// locations and messages of a list of errors joined by `; `), else the text
 /// of the body, else the reason of the status.
 pub fn detail(body: &[u8], reason: &str) -> String {
@@ -223,7 +223,7 @@ pub struct Live {
 }
 
 impl Live {
-    /// Put an event of the stream of a run into the state, `_apply_event`:
+    /// Put an event of the stream of a run into the state:
     /// whether it changed and a record is known.
     pub fn apply(&mut self, event: &Event) -> bool {
         match event.event.as_str() {

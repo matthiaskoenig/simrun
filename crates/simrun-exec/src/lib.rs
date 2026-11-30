@@ -5,9 +5,9 @@
 //! `simrun-merge`, `simrun-exec`) and the conformance kit of a unit module
 //! (`simrun-abi`).
 //!
-//! It keeps the environment (`SIMRUN_*` of `simrun_core::podspec`), the exit
-//! codes, the ledger, the reports and the progress lines of the python harness
-//! of simrun 0.5, which the goldens of its tests fix (`docs/unit-abi.md`).
+//! The environment (`SIMRUN_*` of `simrun_core::podspec`), the exit codes, the
+//! ledger, the reports and the progress lines are fixed by the goldens of its
+//! tests (`docs/unit-abi.md`).
 
 pub mod carrier;
 pub mod cgroup;

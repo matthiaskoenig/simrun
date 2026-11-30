@@ -1,4 +1,4 @@
-//! The following of a run to its end, `simrun.cli._follow`: on a terminal a
+//! The following of a run to its end: on a terminal a
 //! table of its tasks drawn again four times a second, so the elapsed time
 //! ticks between events; else a line whenever the state of the run or of a
 //! task changed.
@@ -15,7 +15,7 @@ use simrun_client::{Client, Error};
 use crate::render::summary_of;
 use crate::rich::{Column, Console, Table};
 
-/// The state of the tasks of a run as the waiting shows it, `_RunView`.
+/// The state of the tasks of a run as the waiting shows it.
 #[derive(Debug, Default)]
 pub struct RunView {
     run: Option<Json>,

@@ -67,7 +67,7 @@ jobs:
     # the web app in frontend/: the versions of package-lock.json, the
     # WebAssembly module of simrun-wasm (`npm run wasm`: cargo, then the
     # wasm-bindgen of Cargo.lock; the cache of its build is saved from develop
-    # only) with the goldens of the parity tests through it in node, the types,
+    # only) with the golden tests through it in node, the types,
     # the tests and the build the service serves at /ui/, which the wheels carry
     # (the artifact `web`); on a tag too, for the wheels of the release
     runs-on: ubuntu-latest
@@ -91,8 +91,8 @@ jobs:
       run: npm ci
     - name: Build the WebAssembly module
       run: npm run wasm
-    - name: The goldens of the parity tests in the module
-      run: node ../crates/simrun-wasm/tests/parity.mjs packages/simrun-core/src/pkg
+    - name: The golden tests of the module
+      run: node ../crates/simrun-wasm/tests/goldens.mjs packages/simrun-core/src/pkg
     - name: Check the types
       run: npm run typecheck
     - name: Test
@@ -206,8 +206,8 @@ jobs:
 
   rust-test:
     # the tests of the workspace with cargo-nextest (every test in a process of
-    # its own, the test binaries in parallel), the parity tests with the goldens
-    # of the python implementation of simrun 0.5 included; the integration tests
+    # its own, the test binaries in parallel), the golden and contract tests
+    # included; the integration tests
     # of crates/simrun build the example unit module (wasm32-wasip1, the profile
     # `unit`) and run the conformance kit on it; the tests of the environments of
     # simrun-service lock with uv, and the tests of a python plugin run with the

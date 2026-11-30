@@ -1,6 +1,5 @@
-//! The routes on the fake engine, ported from `tests/service/test_api.py`,
-//! `test_web_api.py`, `test_editor_api.py`, `test_edits.py` and
-//! `test_events.py` as far as they concern the local service.
+//! The routes on the fake engine: the runs, the web app, the Editor, the edit
+//! sessions and the events, as far as they concern the local service.
 
 use std::sync::Arc;
 

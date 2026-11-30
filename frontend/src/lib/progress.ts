@@ -9,7 +9,7 @@
  * once every task is over.
  *
  * The service counts the `progress` of an active run of the list the same way
- * (`run_progress` of `simrun.service.app`), from the ledgers the list lacks.
+ * (`run_progress` of `simrun-service`), from the ledgers the list lacks.
  */
 import type { TaskProgress, TaskState } from "../api/client";
 

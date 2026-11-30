@@ -1,6 +1,5 @@
 //! The routes on the real engine (the index, the controller and the submitter) on
-//! the fake backend: what `tests/service/test_api.py` checks of a run from its
-//! submission to its end.
+//! the fake backend: a run from its submission to its end.
 
 use std::sync::Arc;
 use std::time::{Duration, Instant};

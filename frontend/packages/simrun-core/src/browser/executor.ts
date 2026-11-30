@@ -1038,7 +1038,7 @@ function lockName(id: string): string {
   return `simrun-browser-run-${id}`;
 }
 
-/** The report as JSON text with its float fields written as floats, as the dataclass of python writes them. */
+/** The report as JSON text with its float fields written as floats (`1.0`, not `1`). */
 function floatReport(report: Record<string, unknown>): string {
   const float = (value: unknown) => (typeof value === "number" && Number.isInteger(value) ? `${value}.0` : JSON.stringify(value));
   const floats = new Set(["seconds", "per_worker_gb", "unit_seconds", "started", "prepare_seconds", "cpu_seconds"]);

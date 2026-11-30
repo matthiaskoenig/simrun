@@ -1,10 +1,9 @@
-//! The store of the resources learned from the reports of workers,
-//! `simrun.resources.ResourceStore`: the observations in the table `observations`
-//! of a SQLite file, keyed by the text of a key (`type\x1fmodel\x1fvariant`).
+//! The store of the resources learned from the reports of workers: the
+//! observations in the table `observations` of a SQLite file, keyed by the text
+//! of a key (`type\x1fmodel\x1fvariant`).
 //!
-//! The table and its rows are the ones of the python store, so the python and the
-//! Rust service learn from each other's runs; the resolution of a request from the
-//! observations of its key is the pure part of `simrun_core::resources`.
+//! The resolution of a request from the observations of its key is the pure
+//! part of `simrun_core::resources`.
 
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -29,7 +28,7 @@ pub const GIB: f64 = 1_073_741_824.0;
 /// The core seconds and the seconds of a unit of observations.
 type WorkRows = Vec<(Option<f64>, Option<f64>)>;
 
-/// The digest of the settings of a task, `simrun.resources.settings_digest`:
+/// The digest of the settings of a task:
 /// SHA-256 of their JSON with sorted keys, by which the work of the same task is
 /// learned.
 pub fn settings_digest(settings: &IndexMap<String, Value>) -> String {
