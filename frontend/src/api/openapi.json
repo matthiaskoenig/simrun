@@ -981,6 +981,17 @@
             ],
             "title": "Agent"
           },
+          "backend": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Backend"
+          },
           "created": {
             "format": "date-time",
             "title": "Created",
@@ -1319,7 +1330,7 @@
         "type": "string"
       },
       "RunSummary": {
-        "description": "The state of a run without its workflow and plans.",
+        "description": "The state of a run without its workflow and plans.\n\nAttributes:\n    backend: The backend which ran the run (`backend` of its record), which the\n        list of the runs marks for a run of a browser. None for a run of simrun\n        0.6.1 and before.",
         "properties": {
           "agent": {
             "anyOf": [
@@ -1331,6 +1342,17 @@
               }
             ],
             "title": "Agent"
+          },
+          "backend": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Backend"
           },
           "created": {
             "format": "date-time",

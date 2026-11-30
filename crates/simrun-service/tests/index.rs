@@ -433,3 +433,39 @@ fn record_round_trip_and_unknown_runs() {
         dir.path().join("runs").join("r1").join("tasks").join("t")
     );
 }
+
+#[test]
+fn the_summary_of_the_index_names_the_backend_and_reads_a_row_without_one() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = dir.path().join("db.sqlite");
+    let index = RunIndex::open(&db).unwrap();
+    index
+        .put(&with("a", |r| r.backend = Some("browser".into())))
+        .unwrap();
+    index.put(&with("b", |r| r.backend = None)).unwrap();
+    let backend = |index: &RunIndex, id: &str| {
+        index
+            .runs(&RunFilter::default())
+            .unwrap()
+            .into_iter()
+            .find(|r| r.summary.id == id)
+            .unwrap()
+            .summary
+            .backend
+    };
+    assert_eq!(backend(&index, "a").as_deref(), Some("browser"));
+    assert_eq!(backend(&index, "b"), None);
+    // a row of simrun 0.6.1 and before: its summary has no backend
+    let con = rusqlite::Connection::open(&db).unwrap();
+    let summary: String = con
+        .query_row("SELECT summary FROM runs WHERE id = 'a'", [], |row| {
+            row.get(0)
+        })
+        .unwrap();
+    let old = summary.replace(",\"backend\":\"browser\"", "");
+    assert_ne!(old, summary);
+    con.execute("UPDATE runs SET summary = ?1 WHERE id = 'a'", [&old])
+        .unwrap();
+    drop(con);
+    assert_eq!(backend(&index, "a"), None);
+}

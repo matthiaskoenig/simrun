@@ -5,7 +5,6 @@
  * keeps), not by the store it is read from.
  */
 import { BROWSER_BACKEND } from "simrun-core";
-import type { RunRecord } from "../api/client";
 
 /**
  * A run which ran in a browser: `"this"` a run of the store of this browser,
@@ -14,10 +13,14 @@ import type { RunRecord } from "../api/client";
  */
 export type BrowserRun = "this" | "other";
 
-/** Where a run ran in a browser, null for a run of the backend of a service; `here` is a run of the store of this browser. */
-export function browserOf(record: RunRecord, here: boolean): BrowserRun | null {
+/**
+ * Where a run ran in a browser, null for a run of the backend of a service:
+ * `run` is its record or its item of the list, `here` a run of the store of
+ * this browser.
+ */
+export function browserOf(run: { backend?: string | null }, here: boolean): BrowserRun | null {
   if (here) return "this";
-  return record.backend === BROWSER_BACKEND ? "other" : null;
+  return run.backend === BROWSER_BACKEND ? "other" : null;
 }
 
 /** The browser a run ran in: `"this browser"`, or `"a browser"` for one which the service has. */
