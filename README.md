@@ -6,11 +6,12 @@
 [![MIT License](https://img.shields.io/pypi/l/simrun.svg)](https://opensource.org/licenses/MIT)
 [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.24669337.svg)](https://doi.org/10.5281/zenodo.24669337)
 
-`simrun` runs simulation workflows on a small cluster of servers with [k3s](https://k3s.io), [Argo Workflows](https://argoproj.github.io/workflows/) and [Kueue](https://kueue.sigs.k8s.io). People and agents submit a workflow of tasks together with the working trees of their model and libraries, uncommitted changes included, and get a run id at once; the run is queued, placed, executed and recorded without the submitter staying connected.
+`simrun` runs simulation workflows in the browser, on a computer and on a small cluster of servers with [k3s](https://k3s.io), [Argo Workflows](https://argoproj.github.io/workflows/) and [Kueue](https://kueue.sigs.k8s.io): the same workflow, executed by the backend which is registered. People and agents submit a workflow of tasks together with the working trees of their model and libraries, uncommitted changes included, and get a run id at once; the run is queued, placed, executed and recorded without the submitter staying connected.
 
 Features include
 
 - **workflows** - YAML files of tasks of task types from plugins, which read the output ports of other tasks
+- **three backends** - web workers in the browser, all cores of this machine, or the pods of a cluster, with units of WebAssembly modules or plugins
 - **split tasks** - the units of a task (the repeats of a fit, the points of a scan) spread over the idle servers and are taken back by runs of a higher priority, with results which do not depend on the split
 - **priorities** - the owner of the cluster and the owner's agents first, then the other people, then their agents, with preemption by Kueue and reservations of nodes
 - **learned resources** - the memory of a pod is learned from earlier runs, a pod killed for memory is retried with more
@@ -41,7 +42,7 @@ If you have any questions or issues please [open an issue](https://github.com/ma
 pip install simrun
 ```
 
-The package is the wheel of the binaries of simrun (the command line `simrun`, the MCP server `simrun-mcp`, the services and the harness of the pods, written in Rust) with the python package with which python task types are written. It needs python 3.14 or newer and runs on Linux; Windows is not supported (use WSL 2), see [Installation](https://matthiaskoenig.github.io/simrun/installation/).
+The package is the wheel of the binaries of simrun (the command line `simrun`, the MCP server `simrun-mcp`, the services and the harness of the pods, written in Rust) with the python package with which python task types are written. It needs python 3.14 or newer and runs on Linux and macOS; Windows is not supported (use WSL 2), see [Installation](https://matthiaskoenig.github.io/simrun/installation/).
 
 The core of simrun for web pages, the validation and the estimate of a workflow compiled to WebAssembly and the browser backend which runs a workflow of WebAssembly units in web workers, is the npm package `simrun-core`, see [the package simrun-core](https://matthiaskoenig.github.io/simrun/web-app/#the-package-simrun-core):
 
