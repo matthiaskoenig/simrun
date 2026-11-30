@@ -3,7 +3,9 @@
   against those the scheduler gives the pods of runs, those of the selected run in blue.
   With a run of this browser selected, this browser instead: its cores
   (`navigator.hardwareConcurrency`) and the web workers of the tasks which run
-  in the page, one core each, those of the selected run in blue.
+  in the page, one core each, those of the selected run in blue. A selected run
+  of another browser, which the service has, holds none of the servers: the
+  legend says where it ran.
 -->
 <script setup lang="ts">
 import { computed } from "vue";
@@ -17,6 +19,8 @@ const props = defineProps<{
   selected: string | null;
   /** A run of this browser is selected: the cores of the browser and the web workers of its runs. */
   browser?: { cores: number; usage: CoreUse[] } | null;
+  /** The selected run ran in another browser: none of its workers is on a server. */
+  otherBrowser?: boolean;
 }>();
 
 const page = computed(() => {
@@ -63,7 +67,15 @@ const tiles = computed(() =>
         <AppIcon name="server" class="size-3.5" />Servers
       </div>
       <div data-legend class="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[11px] whitespace-nowrap text-fg-muted">
-        <span v-if="selected !== null" data-selected class="inline-flex items-center gap-1" :title="`run #${selected}`"
+        <span
+          v-if="selected !== null && otherBrowser"
+          data-selected
+          data-other-browser
+          class="inline-flex items-center gap-1"
+          :title="`run #${selected} ran in a browser, on none of the servers`"
+          ><AppIcon name="app-window" class="size-3" />run #{{ shortRun(selected) }} ran in a browser</span
+        >
+        <span v-else-if="selected !== null" data-selected class="inline-flex items-center gap-1" :title="`run #${selected}`"
           ><span class="size-2.5 rounded-sm bg-accent-mark"></span>run #{{ shortRun(selected) }}</span
         >
         <span class="inline-flex items-center gap-1"><span class="size-2.5 rounded-sm bg-mark-neutral"></span>other runs</span>

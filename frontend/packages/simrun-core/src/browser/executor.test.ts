@@ -117,7 +117,9 @@ describe("the browser backend", () => {
       expect(text).toMatch(/^\{\n  "id": "\d{8}-\d{6}-[0-9a-f]{6}",\n  "submitted_by": "mk",\n  "owner": "mk",\n  "agent": null,\n  "priority": "owner",/);
       expect(text).toContain('"scratch_gb": 0.0');
       expect(text).toContain('"stage": []');
-      expect(text).toMatch(/"local_commands": null\n\}$/);
+      // the backend which ran it, which an upload keeps
+      expect(text).toMatch(/"local_commands": null,\n  "backend": "browser"\n\}$/);
+      expect(run.backend).toBe("browser");
       expect(b.progress(record.id).squares?.counts).toEqual({ pending: 0, claimed: 0, done: 12, total: 12 });
       expect(b.workers(record.id).squares?.[0]).toMatchObject({ state: "done", units_done: 12, node: "browser", processes: Math.min(cores, 12), peak_memory_gb: null });
       // a page which reads the run from the store sees the same
@@ -226,6 +228,23 @@ describe("the browser backend", () => {
     await ended(b, record.id);
     expect(b.record(record.id)?.state).toBe("cancelled");
     expect(b.record(record.id)?.tasks).toEqual({ squares: "skipped" });
+  });
+
+  it("reads a record of simrun 0.6.1 and before, which names no backend, as a run of the browser", async () => {
+    const store = new MemoryStore();
+    const first = backend(1, store);
+    const record = await first.submit(squares({ n: 2 }));
+    await ended(first, record.id);
+    const path = `runs/${record.id}/run.json`;
+    const old = (await readText(store, path))!.replace(',\n  "backend": "browser"', "");
+    expect(old).not.toContain('"backend"');
+    await store.write(path, old);
+    const reader = backend(1, store);
+    await reader.load();
+    expect(reader.record(record.id)?.backend).toBe("browser");
+    expect(reader.record(record.id)?.state).toBe("succeeded");
+    first.close();
+    reader.close();
   });
 
   it("resumes a run whose page was closed with the units it has done", async () => {

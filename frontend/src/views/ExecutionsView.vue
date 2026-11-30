@@ -17,6 +17,7 @@ import RunCanvas from "../components/RunCanvas.vue";
 import RunList from "../components/RunList.vue";
 import ServerStrip from "../components/ServerStrip.vue";
 import TopBar from "../components/TopBar.vue";
+import { browserOf } from "../lib/browser-run";
 import { mergeRuns } from "../lib/filters";
 import { browserNode, browserReady, browserUsage, useBrowserRun, useBrowserRuns } from "../stores/browser";
 import { useLive } from "../stores/live";
@@ -40,6 +41,11 @@ const serviceRun = useRun(serviceId);
 const browserRun = useBrowserRun(computed(() => (inBrowser.value ? selectedId.value : null)));
 const run = computed(() => (inBrowser.value ? browserRun : serviceRun));
 const notFound = computed(() => !inBrowser.value && serviceRun.notFound.value);
+// a run in a browser is described in the terms of the browser, this one or another whose run the service has (its record names the backend)
+const browser = computed(() => {
+  const record = run.value.record.value;
+  return record ? browserOf(record, inBrowser.value) : null;
+});
 // a run of this browser shows the cores of the browser below its canvas instead of the servers
 const browserStrip = computed(() => (inBrowser.value ? { cores: browserNode().cores, usage: browserUsage.value } : null));
 
@@ -86,12 +92,13 @@ function select(id: string): void {
           :record="run.record.value"
           :progress="run.progress.value"
           :workers="run.workers.value"
-          :browser="inBrowser"
+          :browser="browser"
         >
           <RunBar
             :record="run.record.value"
             :progress="run.progress.value"
             :browser="inBrowser ? { interrupted: browserRun.interrupted.value, uploaded: live.runs.value.some((r) => r.id === selectedId) } : null"
+            :other-browser="browser === 'other'"
           />
         </RunCanvas>
         <div v-else data-canvas class="relative grid min-h-0 flex-1 place-items-center bg-surface-soft" :class="selectedId === null ? 'max-md:hidden' : ''">
@@ -114,6 +121,7 @@ function select(id: string): void {
           :servers="live.servers.value"
           :selected="notFound ? null : selectedId"
           :browser="browserStrip"
+          :other-browser="browser === 'other'"
         />
       </main>
 
@@ -123,7 +131,7 @@ function select(id: string): void {
         :progress="run.progress.value"
         :workers="run.workers.value"
         :task="selectedTask"
-        :browser="inBrowser"
+        :browser="browser"
       />
       <!-- the column of the inspector while the run loads, so that the canvas keeps its width -->
       <aside

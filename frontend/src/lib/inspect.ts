@@ -138,19 +138,22 @@ export function resourceNote(plan: unknown): string | null {
 }
 
 /**
- * What the plan of a task of a run of this browser gave it, one or two
+ * What the plan of a task of a run in a browser gave it, one or two
  * sentences; null without a plan. A web worker holds one core of the browser
- * (`cores`, `navigator.hardwareConcurrency`) and its instance of the module
- * may grow to the memory per worker of the plan, at most `MAX_INSTANCE_GB`.
+ * and its instance of the module may grow to the memory per worker of the
+ * plan, at most `MAX_INSTANCE_GB`. `cores` are those of this browser
+ * (`navigator.hardwareConcurrency`) for a run of this browser, null for a run
+ * of another browser, whose cores the record does not have.
  */
-export function browserResourceNote(plan: unknown, cores: number): string | null {
+export function browserResourceNote(plan: unknown, cores: number | null): string | null {
   const shape = plannedShape(plan);
   if (shape === null) return null;
   const { processes, perWorkerGb, retryPerWorkerGb } = shape;
   const cap = (gb: number): number => Math.min(gb, MAX_INSTANCE_GB);
   const workers = `${processes} ${processes === 1 ? "web worker" : "web workers"}`;
   const each = perWorkerGb === null ? "" : `, each module up to ${fine(cap(perWorkerGb))}`;
-  const parts = [`Planned ${workers} on ${processes} of the ${cores} ${cores === 1 ? "core" : "cores"} of this browser${each}.`];
+  const where = cores === null ? "in a browser" : `on ${processes} of the ${cores} ${cores === 1 ? "core" : "cores"} of this browser`;
+  const parts = [`Planned ${workers} ${where}${each}.`];
   if (retryPerWorkerGb !== null && perWorkerGb !== null && cap(retryPerWorkerGb) > cap(perWorkerGb)) {
     parts.push(`A web worker out of memory is tried again with ${fine(cap(retryPerWorkerGb))}.`);
   }

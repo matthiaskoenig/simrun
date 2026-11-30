@@ -1292,10 +1292,16 @@ export interface components {
          *         local_commands: How the local backend runs the `command` tasks of the run:
          *             `direct` its args, `docker` in its image; None the choice of the
          *             backend. The Argo backend ignores it.
+         *         backend: The backend which ran the run: the name of the backend of the
+         *             service which took it (`local`, `argo`, as `GET /backends` names it),
+         *             or `browser` for a run of the web app in a browser, uploaded with
+         *             `POST /runs/import`. None in a record of simrun 0.6.1 and before.
          */
         RunRecord: {
             /** Agent */
             agent: string | null;
+            /** Backend */
+            backend?: string | null;
             /** Backend Name */
             backend_name: string | null;
             /** Built */

@@ -17,6 +17,7 @@ import { Handle, Position, VueFlow, useVueFlow, type Edge, type GraphNode, type 
 import { MiniMap } from "@vue-flow/minimap";
 import { computed, onBeforeUnmount, onMounted, ref } from "vue";
 import type { RunRecord, TaskProgress, TaskSpec, WorkerView } from "../api/client";
+import type { BrowserRun } from "../lib/browser-run";
 import { MIN_ZOOM, edgeLook, layout } from "../lib/graph";
 import { kindOf } from "../lib/kinds";
 import FlowEdge from "./FlowEdge.vue";
@@ -33,8 +34,8 @@ const props = defineProps<{
   progress: Record<string, TaskProgress>;
   workers: Record<string, WorkerView[]>;
   selected: string | null;
-  /** Whether the run is a run of this browser, whose workers are web workers of the page. */
-  browser?: boolean;
+  /** The browser of a run in a browser, whose workers are web workers; null for a run of a service. */
+  browser?: BrowserRun | null;
 }>();
 const emit = defineEmits<{ "update:selected": [task: string | null] }>();
 

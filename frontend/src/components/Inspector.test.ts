@@ -2,6 +2,7 @@ import { flushPromises, mount } from "@vue/test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { RunRecord, TaskProgress, WorkerView } from "../api/client";
 import { api, ApiError } from "../api/client";
+import type { BrowserRun } from "../lib/browser-run";
 import { runRecord } from "../test/fixtures";
 import Inspector from "./Inspector.vue";
 
@@ -66,7 +67,7 @@ function mountInspector(props: {
   progress?: Record<string, TaskProgress>;
   workers?: Record<string, WorkerView[]>;
   task?: string | null;
-  browser?: boolean;
+  browser?: BrowserRun | null;
 }) {
   return mount(Inspector, {
     props: {
@@ -215,7 +216,7 @@ describe("Inspector of a task", () => {
     afterEach(() => Reflect.deleteProperty(navigator, "hardwareConcurrency"));
 
     it("lists its web workers in this browser, their memory not measured", () => {
-      const wrapper = mountInspector({ record: record({ plans }), workers: webWorkers, browser: true });
+      const wrapper = mountInspector({ record: record({ plans }), workers: webWorkers, browser: "this" });
       const row = wrapper.get('[data-worker="squares-w0"]');
       expect(row.get("[data-node]").text()).toBe("browser");
       expect(row.get("[data-processes]").text()).toBe("8 web workers");
@@ -225,7 +226,7 @@ describe("Inspector of a task", () => {
     });
 
     it("says what its plan gave it in the terms of the browser, not of pods", () => {
-      const text = mountInspector({ record: record({ plans }), workers: webWorkers, browser: true }).get("[data-resources]").text();
+      const text = mountInspector({ record: record({ plans }), workers: webWorkers, browser: "this" }).get("[data-resources]").text();
       expect(text).toContain("Planned 8 web workers on 8 of the 16 cores of this browser, each module up to 0.5 GB.");
       expect(text).toContain("A web worker out of memory is tried again with 0.75 GB.");
       expect(text).not.toMatch(/pod|process/);
@@ -233,9 +234,55 @@ describe("Inspector of a task", () => {
 
     it("caps the memory of a module at the 4 GB of a 32 bit memory", () => {
       const big = { squares: { ...plans.squares, shape: { ...plans.squares.shape, per_worker_gb: 6, retry_per_worker_gb: 9 } } };
-      const text = mountInspector({ record: record({ plans: big }), workers: webWorkers, browser: true }).get("[data-resources]").text();
+      const text = mountInspector({ record: record({ plans: big }), workers: webWorkers, browser: "this" }).get("[data-resources]").text();
       expect(text).toContain("each module up to 4 GB.");
       expect(text).not.toContain("tried again");
+    });
+  });
+
+  describe("of a run of another browser, which the service has", () => {
+    const plans = {
+      squares: {
+        task_id: "squares",
+        pods: 1,
+        units: 3000,
+        shape: { cores: 8, memory_gb: 4.5, processes: 8, per_worker_gb: 0.5, retry_memory_gb: 6.5, retry_per_worker_gb: 0.75 },
+      },
+    };
+    // the reports of an uploaded run, served by the service with the limit of the plan
+    const webWorkers = { squares: [worker({ worker: "squares-w0", node: "browser", processes: 8, units_done: 3000, peak_memory_gb: null, memory_limit_gb: 4.5 })] };
+    const uploaded = record({ plans, backend: "browser", state: "succeeded", tasks: { squares: "done" } });
+
+    it("lists its web workers in a browser, their memory not measured", () => {
+      const row = mountInspector({ record: uploaded, workers: webWorkers, browser: "other" }).get('[data-worker="squares-w0"]');
+      expect(row.get("[data-node]").text()).toBe("browser");
+      expect(row.get("[data-node]").attributes("title")).toBe("Web workers of a browser");
+      expect(row.get("[data-processes]").text()).toBe("8 web workers");
+      expect(row.get("[data-memory]").text()).toBe("not measured");
+    });
+
+    it("says what its plan gave it without the cores of this browser", () => {
+      const text = mountInspector({ record: uploaded, workers: webWorkers, browser: "other" }).get("[data-resources]").text();
+      expect(text).toContain("Planned 8 web workers in a browser, each module up to 0.5 GB.");
+      expect(text).toContain("A web worker out of memory is tried again with 0.75 GB.");
+      expect(text).not.toMatch(/pod|process|this browser/);
+    });
+
+    it("names the browser as where the run ran, without a build", () => {
+      const wrapper = mountInspector({ task: null, record: { ...uploaded, built: uploaded.created }, browser: "other" });
+      expect(wrapper.get('[data-detail="Ran in"]').text()).toContain("a browser");
+      expect(wrapper.find('[data-detail="Built"]').exists()).toBe(false);
+      expect(wrapper.find('[data-detail="Backend"]').exists()).toBe(false);
+      expect(wrapper.get("[data-no-sources]").text()).toBe("No sources, the units ran in a browser on their modules alone.");
+    });
+
+    it("reads its outputs from the service, not from the store of this browser", async () => {
+      const outputs = vi.spyOn(api, "outputs").mockResolvedValue([{ path: "runs/r7/tasks/squares/out/summary.json", bytes: 20 }]);
+      const wrapper = mountInspector({ record: uploaded, workers: webWorkers, browser: "other" });
+      await wrapper.get('[data-tab="outputs"]').trigger("click");
+      await flushPromises();
+      expect(outputs).toHaveBeenCalledWith("r7", "squares");
+      expect(wrapper.text()).toContain("In the store of the service");
     });
   });
 
@@ -458,6 +505,13 @@ describe("Inspector of a run", () => {
     expect(sources[0]?.findAll("[data-changed]").map((f) => f.text())).toEqual(["src/model.py", "README.md"]);
     expect(sources[1]?.get("[data-clean]").text()).toBe("clean");
     expect(wrapper.get("[data-hint]").text()).toBe("Select a task on the canvas for its workers, outputs and logs.");
+  });
+
+  it("names the backend of a run of the service which records it", () => {
+    const wrapper = mountInspector({ task: null, record: record({ backend: "argo", built: "2026-11-07T13:03:00Z" }) });
+    expect(wrapper.get('[data-detail="Backend"]').text()).toContain("argo");
+    expect(wrapper.find('[data-detail="Built"]').exists()).toBe(true);
+    expect(wrapper.find('[data-detail="Ran in"]').exists()).toBe(false);
   });
 
   it("says when a run has no sources and lists its kills for memory", () => {

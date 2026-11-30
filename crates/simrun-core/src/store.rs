@@ -25,6 +25,8 @@ use crate::workflow::{Priority, Workflow};
 
 /// The file of the record of a run in its directory.
 pub const RECORD_FILE: &str = "run.json";
+/// The backend of a run of the web app in a browser (`RunRecord::backend`).
+pub const BROWSER_BACKEND: &str = "browser";
 /// The settings of a task as submitted, in its directory.
 pub const SETTINGS_FILE: &str = "settings.json";
 /// The sources of the run, which a task reads through `SIMRUN_PROVENANCE`.
@@ -202,6 +204,13 @@ pub struct RunRecord {
     /// How the local backend runs the `command` tasks of the run.
     #[serde(default)]
     pub local_commands: Option<LocalCommands>,
+    /// The backend which ran the run: the name of the backend of the service
+    /// which took it (`local`, `argo`, as `GET /backends` names it), or
+    /// [`BROWSER_BACKEND`] for a run of the web app in a browser, uploaded with
+    /// `POST /runs/import`. None in a record of simrun 0.6.1 and before, which
+    /// is written again without it, byte for byte.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub backend: Option<String>,
     /// Fields of another version, kept on a rewrite.
     #[serde(flatten, skip_serializing_if = "IndexMap::is_empty")]
     pub rest: IndexMap<String, Json>,

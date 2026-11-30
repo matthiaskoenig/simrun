@@ -22,6 +22,8 @@ const props = defineProps<{
   progress: Record<string, TaskProgress>;
   /** A run of this browser: whether its page was closed while it ran, and whether the service has it. */
   browser?: { interrupted: boolean; uploaded: boolean } | null;
+  /** A run of another browser, which the service has: marked as the runs of this browser, without their actions. */
+  otherBrowser?: boolean;
 }>();
 
 const agent = computed(() => props.record.agent !== null);
@@ -119,15 +121,26 @@ watch(stoppable, (value) => {
         <span class="truncate">{{ who }}<span v-if="agent" class="text-fg-subtle"> for {{ record.owner }}</span></span>
       </span>
       <span data-started class="shrink-0 text-fg-muted" :title="`submitted ${formatTime(record.created)}`">started {{ formatTime(started) }}</span>
-      <StatusPill :status="record.state" small />
-      <span
-        v-if="browser"
-        data-browser-run
-        class="inline-flex shrink-0 items-center gap-1 rounded bg-browser-soft px-1 py-0.5 font-medium text-browser"
-        :aria-label="browser.interrupted ? 'interrupted' : 'in this browser'"
-        :title="browser.interrupted ? 'Its page was closed while it ran: resume it here' : 'Runs in this browser, its files in the store of the browser'"
-        ><AppIcon name="app-window" class="size-3.5" /><span v-if="browser.interrupted" class="pr-0.5">interrupted</span></span
-      >
+      <!-- the state and the mark of a browser run wrap together on a phone, never the mark alone -->
+      <span class="inline-flex shrink-0 items-center gap-3 max-md:gap-2">
+        <StatusPill :status="record.state" small />
+        <span
+          v-if="browser"
+          data-browser-run
+          class="inline-flex shrink-0 items-center gap-1 rounded bg-browser-soft px-1 py-0.5 font-medium text-browser"
+          :aria-label="browser.interrupted ? 'interrupted' : 'in this browser'"
+          :title="browser.interrupted ? 'Its page was closed while it ran: resume it here' : 'Runs in this browser, its files in the store of the browser'"
+          ><AppIcon name="app-window" class="size-3.5" /><span v-if="browser.interrupted" class="pr-0.5">interrupted</span></span
+        >
+        <span
+          v-else-if="otherBrowser"
+          data-browser-run
+          class="inline-flex shrink-0 items-center gap-1 rounded bg-browser-soft px-1 py-0.5 font-medium text-browser"
+          aria-label="in a browser"
+          title="Ran in a browser, uploaded to the service with its outputs and logs"
+          ><AppIcon name="app-window" class="size-3.5"
+        /></span>
+      </span>
       <span
         v-if="record.state === 'running'"
         data-percent

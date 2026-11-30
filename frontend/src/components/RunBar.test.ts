@@ -126,4 +126,13 @@ describe("RunBar", () => {
     const service = mount(RunBar, { props: { record: runRecord({ state: "succeeded" }), progress: {} } });
     expect(service.find("[data-browser-actions]").exists()).toBe(false);
   });
+
+  it("marks a run of another browser, which the service has, without the actions of this browser", () => {
+    const wrapper = mount(RunBar, { props: { record: runRecord({ state: "succeeded", backend: "browser" }), progress: {}, otherBrowser: true } });
+    const mark = wrapper.get("[data-browser-run]");
+    expect(mark.attributes("aria-label")).toBe("in a browser");
+    expect(mark.attributes("title")).toBe("Ran in a browser, uploaded to the service with its outputs and logs");
+    expect(wrapper.find("[data-browser-actions]").exists()).toBe(false);
+    expect(mount(RunBar, { props: { record: runRecord({ state: "succeeded" }), progress: {} } }).find("[data-browser-run]").exists()).toBe(false);
+  });
 });

@@ -13,7 +13,9 @@
 //! hidden, so no run), checked, its members written into it with the record,
 //! whose identity is the caller's as a submission sets it, and the directory of
 //! the run renamed into `runs/<id>` under the lock of the records, then indexed:
-//! a run appears complete or not at all.
+//! a run appears complete or not at all. The record keeps the backend which ran
+//! the run (`backend`); an archive of the web app of simrun 0.6.1 and before
+//! names none and is a run of the browser.
 
 use std::fs::File;
 use std::io::{Read, Seek, SeekFrom, Write};
@@ -27,7 +29,7 @@ use futures_util::StreamExt;
 use indexmap::IndexMap;
 use serde_json::Value as Json;
 use simrun_core::pyfmt::repr_str;
-use simrun_core::store::{RECORD_FILE, RunRecord};
+use simrun_core::store::{BROWSER_BACKEND, RECORD_FILE, RunRecord};
 
 use super::{ApiError, Service, blocking, body, json_response};
 use crate::auth::{Identity, IdentityKind, priority_of};
@@ -387,6 +389,10 @@ impl Service {
         record.agent = (identity.kind == IdentityKind::Agent).then(|| identity.name.clone());
         record.priority = priority_of(identity, &self.settings.owner);
         record.backend_name = None;
+        // the web app is the one which uploads runs; its archives before 0.6.2 name no backend
+        record
+            .backend
+            .get_or_insert_with(|| BROWSER_BACKEND.to_owned());
         record.merge_pending = IndexMap::new();
         record.pending_release = None;
         record.pending_cancel = false;

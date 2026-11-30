@@ -1221,6 +1221,18 @@
         ],
         "default": null,
         "title": "Local Commands"
+      },
+      "backend": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "title": "Backend"
       }
     },
     "required": [

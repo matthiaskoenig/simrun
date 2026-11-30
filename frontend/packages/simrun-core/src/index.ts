@@ -11,3 +11,4 @@
 export * from "./core.js";
 export type * from "./types.js";
 export { MAX_INSTANCE_GB } from "./browser/protocol.js";
+export { BROWSER_BACKEND } from "./browser/formats.js";

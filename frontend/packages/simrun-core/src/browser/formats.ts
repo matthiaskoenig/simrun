@@ -10,6 +10,13 @@
  * them in ([`Raw`]), so that their floats are written as the core writes them.
  */
 
+/**
+ * The backend of a run in the browser, `backend` of its record: the service
+ * keeps it when the run is uploaded, so that the run is described in the terms
+ * of the browser wherever it is viewed.
+ */
+export const BROWSER_BACKEND = "browser";
+
 /** JSON text written as it is, e.g. a plan of the core. */
 export class Raw {
   readonly text: string;

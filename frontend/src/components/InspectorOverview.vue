@@ -2,13 +2,14 @@
   The overview of a task in the inspector: the tiles of its units, elapsed and
   remaining time and the numeric fields of its last progress line
   (`lib/inspect.ts`), every worker with its server, processes and memory, and
-  the resources its plan requested. A task of a run of this browser has web
-  workers on the cores of the browser instead of pods on servers, and its
-  memory is not measured. The clock ticks every second while the task is live.
+  the resources its plan requested. A task of a run in a browser (this one or
+  another, whose run the service has) has web workers on the cores of the
+  browser instead of pods on servers, and its memory is not measured. The clock ticks every second while the task is live.
 -->
 <script setup lang="ts">
 import { computed, onScopeDispose, ref, watch } from "vue";
 import type { RunRecord, TaskProgress, TaskSpec, TaskState, WorkerView } from "../api/client";
+import { browserName, type BrowserRun } from "../lib/browser-run";
 import { formatDuration, serverLabel } from "../lib/format";
 import { browserResourceNote, metrics, plannedShape, resourceNote, taskTimes, workerShape } from "../lib/inspect";
 import { browserNode } from "../stores/browser";
@@ -23,8 +24,8 @@ const props = defineProps<{
   progress: TaskProgress | undefined;
   workers: WorkerView[];
   live: boolean;
-  /** Whether the run is a run of this browser: web workers, no measure of the memory. */
-  browser?: boolean;
+  /** The browser of a run in a browser: web workers, no measure of the memory; null for a run of a service. */
+  browser?: BrowserRun | null;
 }>();
 
 const now = ref(Date.now());
@@ -100,7 +101,9 @@ function note(w: WorkerView): string | null {
 }
 
 const resources = computed(() =>
-  props.browser ? browserResourceNote(props.record.plans[props.task.id], browserNode().cores) : resourceNote(props.record.plans[props.task.id]),
+  props.browser
+    ? browserResourceNote(props.record.plans[props.task.id], props.browser === "this" ? browserNode().cores : null)
+    : resourceNote(props.record.plans[props.task.id]),
 );
 
 /** Why the task failed: its part of the message of the run, `task <id> failed: ...`. */
@@ -145,7 +148,7 @@ const failure = computed(() => {
           <div class="mt-0.5 flex items-center gap-3 text-fg-muted tabular-nums">
             <span v-if="browser" class="inline-flex min-w-0 items-center gap-1">
               <AppIcon name="app-window" class="size-3 shrink-0" />
-              <span data-node class="truncate" title="Web workers of this browser">browser</span>
+              <span data-node class="truncate" :title="`Web workers of ${browserName(browser)}`">browser</span>
             </span>
             <span v-else class="inline-flex min-w-0 items-center gap-1">
               <AppIcon name="server" class="size-3 shrink-0" />

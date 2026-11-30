@@ -7,6 +7,7 @@
 <script setup lang="ts">
 import { computed, ref } from "vue";
 import type { RunRecord, TaskProgress, WorkerView } from "../api/client";
+import type { BrowserRun } from "../lib/browser-run";
 import { ACTIVE_STATES } from "../lib/filters";
 import { kindOf } from "../lib/kinds";
 import { OVER_TASK_STATES } from "../lib/workers";
@@ -22,8 +23,8 @@ const props = defineProps<{
   progress: Record<string, TaskProgress>;
   workers: Record<string, WorkerView[]>;
   task: string | null;
-  /** Whether the run is a run of this browser, whose files are in its store. */
-  browser?: boolean;
+  /** The browser of a run in a browser, null for a run of a service; the files of a run of this browser are in its store. */
+  browser?: BrowserRun | null;
 }>();
 
 type Tab = "overview" | "outputs" | "logs";
@@ -107,8 +108,8 @@ const live = computed(
         :live="live"
         :browser="browser"
       />
-      <InspectorOutputs v-else-if="tab === 'outputs'" :run-id="record.id" :task-id="spec.id" :state="state" :browser="browser" />
-      <InspectorLogs v-else :run-id="record.id" :task-id="spec.id" :live="live" :browser="browser" />
+      <InspectorOutputs v-else-if="tab === 'outputs'" :run-id="record.id" :task-id="spec.id" :state="state" :browser="browser === 'this'" />
+      <InspectorLogs v-else :run-id="record.id" :task-id="spec.id" :live="live" :browser="browser === 'this'" />
     </template>
   </aside>
 </template>
