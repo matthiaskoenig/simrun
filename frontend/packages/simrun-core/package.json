@@ -1,6 +1,6 @@
 {
   "name": "simrun-core",
-  "version": "0.6.2",
+  "version": "0.7.0",
   "description": "The core of simrun for web pages: the validation, estimate and plans of the service compiled to WebAssembly, and the browser backend, which runs a workflow of WebAssembly units in web workers of the page",
   "keywords": [
     "simrun",
