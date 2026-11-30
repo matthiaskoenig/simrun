@@ -5,7 +5,14 @@
 
 use simrun_client::Client;
 
+/// The name of the binary, which `--version` prints with the version.
+const NAME: &str = "simrun-mcp";
+
 fn main() {
+    if std::env::args().skip(1).eq(["--version"]) {
+        println!("{NAME} {}", env!("CARGO_PKG_VERSION"));
+        return;
+    }
     let bin = std::env::current_exe()
         .ok()
         .and_then(|e| e.parent().map(std::path::Path::to_path_buf));

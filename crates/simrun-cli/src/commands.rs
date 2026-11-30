@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use clap::{Args, Parser, Subcommand};
+use clap::{Args, CommandFactory, FromArgMatches, Parser, Subcommand};
 use serde_json::Value as Json;
 use simrun_client::api::{DEFAULT_TAIL_LINES, RUN_STATES};
 use simrun_client::local::{self, GRACE_S, HOST, Installation, LOCAL_DIR, START_TIMEOUT_S};
@@ -429,7 +429,12 @@ fn exit_for(summary: &Json) -> i32 {
 /// simrun `version`; the exit code.
 pub fn main(args: Vec<OsString>, version: &str) -> i32 {
     crate::init_logging();
-    let cli = match Cli::try_parse_from(args) {
+    // the version of the binaries of simrun, not the one of this crate
+    let parsed = Cli::command()
+        .version(version.to_owned())
+        .try_get_matches_from(args)
+        .and_then(|mut matches| Cli::from_arg_matches_mut(&mut matches));
+    let cli = match parsed {
         Ok(cli) => cli,
         Err(error) => {
             let code = error.exit_code();
