@@ -1,4 +1,4 @@
-# simrun: simulation workflows on a k3s cluster
+# simrun: simulation workflows in the browser, on a computer and on a cluster
 [![CI-CD](https://github.com/matthiaskoenig/simrun/actions/workflows/ci-cd.yml/badge.svg)](https://github.com/matthiaskoenig/simrun/actions/workflows/ci-cd.yml)
 [![Documentation](https://img.shields.io/badge/docs-simrun-3f51b5.svg)](https://matthiaskoenig.github.io/simrun)
 [![Version](https://img.shields.io/pypi/v/simrun.svg)](https://pypi.org/project/simrun/)
@@ -53,7 +53,7 @@ npm install simrun-core
 
 If you use `simrun` please cite the archived software on Zenodo:
 
-> König, M. *simrun: a runner of simulation workflows on a k3s cluster*. Zenodo. [https://doi.org/10.5281/zenodo.24669337](https://doi.org/10.5281/zenodo.24669337)
+> König, M. *simrun: a runner of simulation workflows in the browser, on a computer and on a cluster*. Zenodo. [https://doi.org/10.5281/zenodo.24669337](https://doi.org/10.5281/zenodo.24669337)
 
 This DOI stands for every version of `simrun`; the DOI of a single version is on its Zenodo page. The metadata of the citation are in [CITATION.cff](CITATION.cff).
 
