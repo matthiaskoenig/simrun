@@ -1,6 +1,6 @@
 // Files of the repository which the tests read in node: the modules of
 // `npm run wasm` (the core and the example unit module) and the goldens of the parity tests of the Rust workspace,
-// which the python implementation writes (`scripts/rust_parity.py`). Vitest
+// which the python implementation of simrun 0.5 wrote (its `scripts/rust_parity.py`), fixtures since. Vitest
 // runs in frontend/, the root of the vite project (the `import.meta.url` of a
 // module of a test in jsdom is no file).
 import { readFileSync } from "node:fs";

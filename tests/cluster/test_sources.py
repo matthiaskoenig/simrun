@@ -21,10 +21,10 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
+import yaml
 from k3d_cluster import REGISTRY, STORE, Service
 
 from simrun.plugins import TaskType
-from simrun.snapshot import snapshot
 
 pytestmark = [
     pytest.mark.cluster,
@@ -166,7 +166,7 @@ from pathlib import Path
 
 from e2e_lib import describe
 
-from simrun.worker import paths_from_env
+from simrun.plugins import paths_from_env
 
 
 def main() -> None:
@@ -268,21 +268,50 @@ def _workflow() -> dict:
     }
 
 
+def _submit(
+    service: Service, tmp_path: Path, workflow: dict, model: Path, lib: Path
+) -> dict:
+    """Submit with the command line of the wheel, which snapshots the working trees
+    of the model and the library into the store (`SIMRUN_STORE`)."""
+    path = tmp_path / "e2e.yaml"
+    path.write_text(yaml.safe_dump(workflow))
+    env = os.environ | {
+        "SIMRUN_URL": str(service.http.base_url).rstrip("/"),
+        "SIMRUN_TOKEN": "t-mk",
+        "SIMRUN_STORE": str(STORE),
+    }
+    done = subprocess.run(
+        [
+            str(service.cluster.binaries / "simrun"),
+            "submit",
+            str(path),
+            f"--source=e2e-model={model}",
+            f"--source=e2e-lib={lib}",
+            "--json",
+        ],
+        env=env,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert done.returncode == 0, done.stderr
+    return json.loads(done.stdout)
+
+
 def test_model_sources_end_to_end(
     service_factory: Callable[..., AbstractContextManager[Service]],
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     model, lib = repositories(tmp_path)
-    sources = [
-        snapshot(model, STORE, "e2e-model").model_dump(),
-        snapshot(lib, STORE, "e2e-lib").model_dump(),
-    ]
     with service_factory(types=plugin_types(model, monkeypatch)) as service:
         workflow = _workflow()
-        run = service.submit("t-mk", workflow, sources=sources)
+        run = _submit(service, tmp_path, workflow, model, lib)
         returned = datetime.now(UTC)
         assert run["state"] == "submitting"
+        # the record of the run names the snapshots the command line made
+        sources = service.record(run["id"])["sources"]
+        assert [s["name"] for s in sources] == ["e2e-model", "e2e-lib"]
 
         record = service.wait(run["id"], timeout_s=1200)
         assert record["state"] == "succeeded", record["message"]

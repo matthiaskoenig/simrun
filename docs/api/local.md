@@ -1,3 +1,0 @@
-# local
-
-::: simrun.local

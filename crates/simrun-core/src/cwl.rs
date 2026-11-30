@@ -22,7 +22,7 @@
 //! the workflow input `scratch` (`<run>/<task>/merge` for a merge,
 //! `<run>/<task>` for an unsplit task). The document is the one `to_cwl` of the
 //! python implementation gives, which the parity test (`tests/cwl.rs`) checks
-//! against the goldens of `scripts/rust_parity.py`; the python tests validate
+//! against the goldens of the python implementation of simrun 0.5 (its `scripts/rust_parity.py`); the python tests validate
 //! those documents with cwl-utils and run them with cwltool.
 
 use indexmap::IndexMap;

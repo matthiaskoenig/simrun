@@ -1,5 +1,5 @@
 //! The Argo backend against the goldens of the python implementation
-//! (`scripts/rust_parity.py`, `tests/data/`): the manifests of `to_argo` (the
+//! (the python implementation of simrun 0.5 (its `scripts/rust_parity.py`), `tests/data/`): the manifests of `to_argo` (the
 //! ones Hera writes) and its refusals, the label values, the statuses of
 //! workflows, the requests of pods, the nodes of the planner of a node and of
 //! a cluster, the placements of pods, the pods of the logs of a task, the

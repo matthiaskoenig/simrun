@@ -5,7 +5,7 @@
 //! The functions are pure: they take the root of the store and the scratch
 //! directory as the pod sees them and give the same texts as the python
 //! implementation, which the parity test (`tests/podspec.rs`) checks against
-//! the goldens of `scripts/rust_parity.py`.
+//! the goldens of the python implementation of simrun 0.5 (its `scripts/rust_parity.py`).
 
 use indexmap::IndexMap;
 

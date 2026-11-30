@@ -6,7 +6,7 @@
 //! `simrun.service.app.validate_workflow`, `simrun.planner`): the same
 //! refusals with the same messages and the same plans, which the parity tests
 //! (`tests/parity.rs`) check against the goldens the python implementation
-//! writes (`scripts/rust_parity.py`). The design is
+//! writes (the python implementation of simrun 0.5 (its `scripts/rust_parity.py`)). The design is
 //! `docs/superpowers/specs/2026-11-29-rust-wasm-design.md`.
 
 pub mod admission;

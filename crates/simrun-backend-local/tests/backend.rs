@@ -4,15 +4,15 @@
 //! scripts, a fake `docker` on the `PATH`, and the outputs of the native
 //! implementation of `demo.squares` and of the example unit module compared
 //! with the ones of the python backend (`tests/data/squares.json`, written by
-//! `scripts/rust_parity.py`).
+//! the python implementation of simrun 0.5 (its `scripts/rust_parity.py`)).
 //!
 //! The harness binaries are those of `SIMRUN_HARNESS_BIN`, else `cargo build -p
-//! simrun-bin --bins` builds them into the target directory of the workspace
+//! simrun --bins` builds them into the target directory of the workspace
 //! (`CARGO_BIN_EXE_*` names only the binaries of the own package). The example
-//! module is built for `wasm32-wasip1` as `crates/simrun-bin/tests/harness.rs`
-//! builds it. A test with the python harness runs with the python of the
-//! environment of the repository (`.venv/bin/python`, `uv sync`) and says so
-//! when it is missing.
+//! module is built for `wasm32-wasip1` as `crates/simrun/tests/harness.rs`
+//! builds it. A test of a python plugin runs with the python of the environment
+//! of the repository (`.venv/bin/python`, `uv sync`, which has simrun's python
+//! package) and says so when it is missing.
 
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
@@ -59,7 +59,7 @@ fn harness_bin() -> PathBuf {
         let mut command = Command::new(cargo());
         command
             .current_dir(root())
-            .args(["build", "-q", "-p", "simrun-bin", "--bins"])
+            .args(["build", "-q", "-p", "simrun", "--bins"])
             .env("CARGO_TARGET_DIR", target_dir());
         if release {
             command.arg("--release");
@@ -543,7 +543,7 @@ fn native_and_wasm_tasks_run_without_python_as_the_python_backend_runs_them() {
             "the outputs of {task}"
         );
         assert!(
-            !f.log(&name, task).contains("python harness"),
+            !f.log(&name, task).contains("the python implementation"),
             "{}",
             f.log(&name, task)
         );
@@ -551,7 +551,7 @@ fn native_and_wasm_tasks_run_without_python_as_the_python_backend_runs_them() {
 }
 
 #[test]
-fn a_python_implementation_runs_in_the_python_harness_through_the_bridge() {
+fn a_python_implementation_runs_as_the_processes_of_unit_serve() {
     let Some(python) = repository_python() else {
         return;
     };
@@ -568,7 +568,10 @@ fn a_python_implementation_runs_in_the_python_harness_through_the_bridge() {
     let status = f.wait(&name);
     let log = f.log(&name, "squares");
     assert_eq!(status.phase, "Succeeded", "{status:?} {log}");
-    assert!(log.contains("the python harness"), "{log}");
+    assert!(
+        log.contains("demo.squares: the python implementation"),
+        "{log}"
+    );
     assert_eq!(files(&f.task_dir(&run.id, "squares").join("out")), expected);
 }
 

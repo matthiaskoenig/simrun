@@ -21,6 +21,7 @@ from k3d_cluster import (
     REGISTRY_HOST,
     REPO,
     STORE,
+    TOKENS,
     TOOLS,
     apply_manifests,
     build_image,
@@ -30,8 +31,6 @@ from k3d_cluster import (
     download_tools,
     mirror_uv_image,
 )
-
-from simrun.testing import TOKENS
 
 LOCAL = TOOLS / "k3d" / "local"
 SETTINGS = LOCAL / "settings.yaml"
@@ -44,7 +43,7 @@ def up() -> None:
     check_disk()
     create_cluster()
     apply_manifests()
-    image, wheel, bin_wheel = build_image()
+    image, wheel = build_image()
     mirror_uv_image()
     LOCAL.mkdir(parents=True, exist_ok=True)
     tokens = LOCAL / "tokens.yaml"
@@ -62,9 +61,8 @@ def up() -> None:
         "poll_s": 2.0,
         "default_image": image,
         "simrun_wheel": str(wheel),
-        "simrun_bin_wheel": str(bin_wheel),
         "harness_image": image,
-        "backend": "simrun.service.argo_backend:backend",
+        "backend": "argo",
     }
     if (WEB / "index.html").is_file():
         settings["web"] = str(WEB)
@@ -80,7 +78,7 @@ The cluster is up. Start the service on the host:
 
   export KUBECONFIG={KUBECONFIG}
   export SIMRUN_CONFIG={SETTINGS}
-  uv run uvicorn --factory simrun.service.app:serve --port 8000 --timeout-graceful-shutdown 5
+  uv run simrun serve --port 8000
 
 and use it from another shell:
 

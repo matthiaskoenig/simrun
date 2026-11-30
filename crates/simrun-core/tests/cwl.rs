@@ -1,5 +1,5 @@
 //! The CWL workflows of runs against the goldens of `simrun.cwl.to_cwl`
-//! (`scripts/rust_parity.py`, `tests/data/parity/cwl.json`): the runs of the
+//! (the python implementation of simrun 0.5 (its `scripts/rust_parity.py`), `tests/data/parity/cwl.json`): the runs of the
 //! Argo cases (split and unsplit tasks, one to eight pods, every kind of
 //! command, sources with and without snapshots), the runs of
 //! `tests/test_cwl.py`, and the refusals with their messages.

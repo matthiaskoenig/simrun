@@ -1,3 +1,0 @@
-# cwl
-
-::: simrun.cwl

@@ -1,7 +1,7 @@
 name: cluster
 
 # The tests on a k3d cluster (`tests/cluster`): k3s with Kueue, Argo Workflows,
-# BuildKit and a registry in docker, the service in the process of the tests.
+# BuildKit and a registry in docker, the service (`simrun-serve`) on the runner.
 # They take half an hour and are not part of the required checks: the job
 # `cluster` of CI-CD calls this workflow on a push to develop, on a release,
 # which waits for it, and when CI-CD is started by hand; a pull request runs it
@@ -19,13 +19,7 @@ permissions:
 
 jobs:
   cluster:
-    # the tests against the python service and against the Rust one (simrun-serve),
-    # named `cluster (python)` and `cluster (rust)` by the values of the matrix
     name: cluster
-    strategy:
-      fail-fast: false
-      matrix:
-        service: [python, rust]
     # a pull request without the label skips the job; adding another label to
     # a pull request with the label does not run it again
     if: >-
@@ -37,7 +31,7 @@ jobs:
     concurrency:
       # a newer push to a pull request supersedes its running cluster tests;
       # a push to develop and a release are groups of their own
-      group: cluster-${{ matrix.service }}-${{ github.event.pull_request.number || github.run_id }}
+      group: cluster-${{ github.event.pull_request.number || github.run_id }}
       cancel-in-progress: true
     steps:
     - uses: actions/checkout@v7
@@ -64,14 +58,25 @@ jobs:
       uses: ./.github/actions/wasm
       with:
         cache: "false"
-    - name: Cache the builds of the module and of the wheel simrun-bin
-      # the images of the runs and of the service carry the Rust binaries, a wheel
-      # which the session builds with maturin and zig (`build_bin_wheel` of
-      # tests/cluster/k3d_cluster.py), saved from develop only
+    - name: Cache the builds of the module and of the wheel simrun
+      # the images of the runs and of the service carry the wheel simrun, built
+      # below with maturin and zig as the release builds it, saved from develop only
       uses: Swatinem/rust-cache@v2
       with:
         shared-key: cluster
         save-if: ${{ github.ref == 'refs/heads/develop' }}
+    - name: Build the wheel simrun and install it
+      # the python package of the plugins for the tests and the service of the
+      # tests, the binaries for the service (`simrun-serve`) and for the images
+      # (`SIMRUN_WHEEL`, `build_wheel` of tests/cluster/k3d_cluster.py)
+      run: |
+        # the data of the wheel (the web app) is not built here, maturin needs the directory
+        mkdir -p build/wheel-data
+        uvx --from "maturin[zig]==1.16.0" maturin build --release --locked --zig \
+          --compatibility manylinux_2_28 --out "$RUNNER_TEMP/wheel"
+        wheel=$(ls "$RUNNER_TEMP"/wheel/simrun-*.whl)
+        uv pip install --no-deps "$wheel"
+        echo "SIMRUN_WHEEL=$wheel" >> "$GITHUB_ENV"
     - name: Set up node
       # the image of the service has the web app, built in frontend/
       # (`build_service_image` of tests/cluster/k3d_cluster.py)
@@ -87,7 +92,6 @@ jobs:
       env:
         SIMRUN_K3D: "1"
         SIMRUN_K3D_KEEP: "1"
-        SIMRUN_K3D_SERVICE: ${{ matrix.service }}
       run: uv run --no-sync pytest -m cluster tests/cluster --durations=0
     - name: Describe the cluster after a failure
       if: failure()

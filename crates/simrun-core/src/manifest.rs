@@ -194,8 +194,8 @@ pub enum Implementation {
         /// The operations the entry provides.
         ops: Vec<String>,
     },
-    /// `module:function` references run by the python harness of simrun
-    /// (`simrun-worker`), the implementations of the python plugins of today.
+    /// `module:function` references of a python plugin, run by the harness as
+    /// the carrier `serve` of `python -m simrun.unit_serve <type>`.
     Python {
         /// Completes the settings before a submission.
         #[serde(default, skip_serializing_if = "Option::is_none")]

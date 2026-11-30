@@ -143,6 +143,23 @@ enum Command {
         #[command(flatten)]
         json: AsJson,
     },
+    /// Write the CWL workflow of a run (CWL v1.2, JSON), the same commands as its
+    /// Argo workflow, for cwltool or Toil.
+    Cwl {
+        /// The run id.
+        run: String,
+        /// The file to write, else the standard output.
+        #[arg(long)]
+        out: Option<PathBuf>,
+        /// The default of the workflow input `scratch`, the local scratch.
+        #[arg(long, default_value = simrun_core::cwl::DEFAULT_SCRATCH)]
+        scratch: String,
+        /// Seconds a worker has to stop after SIGTERM.
+        #[arg(long, default_value_t = 60)]
+        grace_s: i64,
+        #[command(flatten)]
+        local: Local,
+    },
     /// Compare the provenance and the summaries of runs.
     Compare {
         /// The run ids.
@@ -301,6 +318,34 @@ impl From<Error> for Exit {
     }
 }
 
+/// The CWL workflow of the record of a run with the manifests of the service.
+fn cwl_document(
+    record: &Json,
+    manifests: &Json,
+    scratch: &str,
+    grace_s: i64,
+) -> Result<Json, Exit> {
+    let failed = |e: &dyn std::fmt::Display| Exit::fail(e.to_string());
+    let record =
+        simrun_core::store::RunRecord::from_json(&record.to_string()).map_err(|e| failed(&e))?;
+    let mut plans = indexmap::IndexMap::new();
+    for (task, plan) in &record.plans {
+        let plan: simrun_core::planner::TaskPlan =
+            serde_json::from_value(plan.clone()).map_err(|e| failed(&e))?;
+        plans.insert(task.clone(), plan);
+    }
+    let mut types = simrun_core::manifest::Registry::default();
+    for manifest in manifests.as_array().into_iter().flatten() {
+        let manifest =
+            simrun_core::manifest::Manifest::from_json(manifest.clone()).map_err(|e| failed(&e))?;
+        types.add(manifest).map_err(|e| failed(&e))?;
+    }
+    simrun_core::cwl::to_cwl(&record, &plans, &types, scratch, grace_s).map_err(|e| failed(&e))
+}
+
+/// The binary of the service of a cluster.
+const CLUSTER_SERVICE: &str = "simrun-serve";
+
 /// The context of a command: its installation and its output.
 struct Context {
     python: Option<String>,
@@ -380,22 +425,6 @@ fn exit_for(summary: &Json) -> i32 {
     }
 }
 
-/// The python of the python plugins: `SIMRUN_PYTHON`, else the one beside the
-/// binary (the `bin` of the environment the wheel was installed into).
-fn find_python(bin: Option<&Path>) -> Option<String> {
-    if let Ok(python) = std::env::var("SIMRUN_PYTHON")
-        && !python.is_empty()
-    {
-        return Some(python);
-    }
-    let bin = bin?;
-    ["python", "python3"]
-        .iter()
-        .map(|name| bin.join(name))
-        .find(|p| p.is_file())
-        .map(|p| p.display().to_string())
-}
-
 /// Run the command line of `args` (the program first) of the binaries of
 /// simrun `version`; the exit code.
 pub fn main(args: Vec<OsString>, version: &str) -> i32 {
@@ -411,7 +440,7 @@ pub fn main(args: Vec<OsString>, version: &str) -> i32 {
     let bin = std::env::current_exe()
         .ok()
         .and_then(|e| e.parent().map(Path::to_path_buf));
-    let python = find_python(bin.as_deref());
+    let python = local::find_python(bin.as_deref());
     let context = Context {
         python,
         version: version.to_owned(),
@@ -660,6 +689,27 @@ fn run(context: &Context, command: Command) -> Result<i32, Exit> {
             crate::edit::run_edit(&mut client, &workflow, sources, group, &stop)?;
             Ok(0)
         }
+        Command::Cwl {
+            run,
+            out,
+            scratch,
+            grace_s,
+            local,
+        } => {
+            let client = context.client(local.local, false, false)?;
+            let document = cwl_document(
+                &client.status(&run)?,
+                &client.task_type_manifests()?,
+                &scratch,
+                grace_s,
+            )?;
+            let text = simrun_core::pyjson::dumps_indent(&document, 2) + "\n";
+            match out {
+                Some(path) => std::fs::write(&path, text).map_err(|e| Exit::fail(e.to_string()))?,
+                None => Context::print(&text),
+            }
+            Ok(0)
+        }
         Command::Usage { local, json } => {
             let result = context.client(local.local, false, false)?.usage()?;
             Context::print(&if json.json {
@@ -709,11 +759,6 @@ fn serve(
     stop: bool,
 ) -> Result<i32, Exit> {
     let installation = context.installation();
-    let python = || {
-        installation.python.clone().ok_or_else(|| {
-            Exit::fail("the service needs python: no python of simrun was found (SIMRUN_PYTHON)")
-        })
-    };
     if !local {
         if idle_exit.is_some() {
             return Err(Exit::fail("--idle-exit needs --local"));
@@ -721,12 +766,21 @@ fn serve(
         if stop {
             return Err(Exit::fail("--stop needs --local"));
         }
-        // the service of a cluster is the python one
-        let error = std::process::Command::new(python()?)
-            .args(["-m", "simrun", "serve", "--host", host, "--port"])
-            .arg(port.unwrap_or(8000).to_string())
-            .exec();
-        return Err(Exit::fail(error.to_string()));
+        // the service of a cluster, `simrun-serve` beside this binary
+        let binary = installation
+            .bin
+            .as_ref()
+            .map(|d| d.join(CLUSTER_SERVICE))
+            .filter(|b| b.is_file())
+            .ok_or_else(|| Exit::fail(format!("there is no {CLUSTER_SERVICE} beside simrun")))?;
+        let mut command = std::process::Command::new(binary);
+        command
+            .args(["--host", host, "--port"])
+            .arg(port.unwrap_or(8000).to_string());
+        if let Some(python) = &installation.python {
+            command.args(["--python", python]);
+        }
+        return Err(Exit::fail(command.exec().to_string()));
     }
     if host != HOST {
         return Err(Exit::fail("the local service listens on 127.0.0.1 only"));
@@ -753,29 +807,47 @@ fn serve(
         return Ok(0);
     }
     let _ = std::io::stdout().flush();
-    let error = match local::rust_service(installation).map_err(Exit::fail)? {
-        // the process becomes the Rust service: the same pid, signals and output
-        Some(binary) => {
-            let argv = local::rust_service_argv(
-                &binary,
-                &root,
-                port.unwrap_or(0),
-                idle_exit,
-                installation,
-            );
-            std::process::Command::new(&argv[0]).args(&argv[1..]).exec()
-        }
-        None => {
-            let mut command = std::process::Command::new(python()?);
-            command.args(["-m", "simrun", "serve", "--local"]);
-            if let Some(port) = port {
-                command.args(["--port", &port.to_string()]);
-            }
-            if let Some(idle) = idle_exit {
-                command.args(["--idle-exit", &simrun_core::pyfmt::repr_float(idle)]);
-            }
-            command.exec()
-        }
-    };
+    // the process becomes the local service: the same pid, signals and output
+    let binary = local::service_binary(installation).map_err(Exit::fail)?;
+    let argv = local::service_argv(&binary, &root, port.unwrap_or(0), idle_exit, installation);
+    let error = std::process::Command::new(&argv[0]).args(&argv[1..]).exec();
     Err(Exit::fail(error.to_string()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_cwl_of_a_record_and_the_manifests_of_its_service() {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../simrun-core/tests/data/parity/cwl.json");
+        let file: Json = serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
+        let manifests: Vec<Json> = file["types"]
+            .as_object()
+            .unwrap()
+            .values()
+            .cloned()
+            .collect();
+        let mut written = 0;
+        for case in file["cases"].as_array().unwrap() {
+            // the record as the service answers it: with the plans of its tasks
+            let mut record = case["record"].clone();
+            record["plans"] = case["plans"].clone();
+            let found = cwl_document(
+                &record,
+                &Json::Array(manifests.clone()),
+                case["scratch"].as_str().unwrap(),
+                case["grace_s"].as_i64().unwrap(),
+            );
+            match found {
+                Ok(document) => {
+                    assert_eq!(document, case["document"], "{}", case["name"]);
+                    written += 1;
+                }
+                Err(exit) => assert_eq!(exit.message.as_deref(), case["error"].as_str()),
+            }
+        }
+        assert!(written > 40);
+    }
 }

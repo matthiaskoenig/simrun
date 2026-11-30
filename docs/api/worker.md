@@ -1,3 +1,0 @@
-# worker
-
-::: simrun.worker

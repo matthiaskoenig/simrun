@@ -199,13 +199,8 @@ async fn a_run_with_a_model_project_gets_the_image_of_its_environment() {
     let f = fixture_with(|settings, backend| {
         backend.set_runs_images(true);
         let wheel = wheels.path().join("simrun-0.4.0-py3-none-any.whl");
-        let bin_wheel = wheels
-            .path()
-            .join("simrun_bin-0.4.0-py3-none-manylinux_2_28_x86_64.whl");
         std::fs::write(&wheel, b"wheel").unwrap();
-        std::fs::write(&bin_wheel, b"binaries").unwrap();
         settings.simrun_wheel = Some(wheel);
-        settings.simrun_bin_wheel = Some(bin_wheel);
         settings.harness_image = Some("localhost:5000/simrun-service:0.4.0".to_owned());
         let model = settings.store.join("snapshots/model/a");
         std::fs::create_dir_all(&model).unwrap();

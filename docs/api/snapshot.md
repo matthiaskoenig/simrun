@@ -1,3 +1,0 @@
-# snapshot
-
-::: simrun.snapshot

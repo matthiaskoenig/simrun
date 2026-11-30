@@ -65,19 +65,6 @@ pub const EXIT_CONFIGURATION: i64 = 4;
 pub const EXIT_POOL_BROKEN: i64 = 137;
 /// The exit of a stop on SIGTERM: retried.
 pub const EXIT_TERMINATED: i64 = 143;
-/// The python harness the Rust harness replaces itself with for a type whose
-/// implementation is `python` (`simrun_exec::bridge`), by the Rust command.
-const BRIDGES: [(&str, &str); 3] = [
-    ("simrun-worker", "from simrun.worker import main; main()"),
-    (
-        "simrun-merge",
-        "from simrun.worker import merge_main; merge_main()",
-    ),
-    (
-        "simrun-exec",
-        "from simrun.worker import exec_main; exec_main()",
-    ),
-];
 
 fn ended(phase: Option<&str>) -> bool {
     matches!(phase, Some(SUCCEEDED | FAILED | OMITTED))
@@ -128,7 +115,7 @@ pub struct Options {
     pub memory_gb: Option<f64>,
     /// The python of the service: the base of the venvs of the runs with
     /// snapshots, activated on the `PATH` of the processes and the python of
-    /// the python harness (`SIMRUN_PYTHON`); `SIMRUN_PYTHON` of the service by
+    /// the python plugins (`SIMRUN_PYTHON`); `SIMRUN_PYTHON` of the service by
     /// default, none without (then a run with snapshots cannot run, and a
     /// python type runs with the `python3` of `PATH`).
     pub python: Option<PathBuf>,
@@ -571,7 +558,7 @@ impl LocalBackend {
                         && argv
                             .as_deref()
                             .zip(cmdline(pid))
-                            .is_some_and(|(argv, line)| same_command(argv, &line))
+                            .is_some_and(|(argv, line)| *argv == line)
                 });
             if same {
                 log::warn!(
@@ -600,25 +587,6 @@ fn pid_of(record: &Json) -> Option<u32> {
         _ => None,
     }?;
     u32::try_from(value).ok()
-}
-
-/// Whether the command line of a process is the one a backend started: the
-/// argv of its pid file, or the python harness the Rust harness replaced itself
-/// with (the bridge of a python type), whose start time stays the one of the file.
-fn same_command(argv: &[String], line: &[String]) -> bool {
-    if argv == line {
-        return true;
-    }
-    let Some(command) = argv
-        .first()
-        .and_then(|a| Path::new(a).file_name())
-        .and_then(OsStr::to_str)
-    else {
-        return false;
-    };
-    BRIDGES.iter().any(|(name, code)| {
-        *name == command && line.get(1..3) == Some(&["-c".to_owned(), (*code).to_owned()][..])
-    })
 }
 
 /// The pid files below the store, `runs/*/tasks/*/logs/*.pid`.
@@ -1329,7 +1297,7 @@ impl Inner {
         if launch.harness
             && let Some(python) = &python
         {
-            // the python of the python plugins and of the bridge of the harness
+            // the python of the python plugins, which the harness runs
             env.insert("SIMRUN_PYTHON".into(), python.into());
         }
         if error.is_none() {
@@ -1776,17 +1744,6 @@ impl Backend for LocalBackend {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn a_bridged_harness_is_the_process_of_its_file() {
-        let argv = ["/bin/simrun-worker".to_owned()];
-        let bridged = ["/venv/bin/python", "-c", BRIDGES[0].1].map(str::to_owned);
-        assert!(same_command(&argv, &argv));
-        assert!(same_command(&argv, &bridged));
-        assert!(!same_command(&argv, &["/bin/sleep".to_owned()]));
-        let exec = ["/bin/simrun-exec".to_owned(), "x".to_owned()];
-        assert!(!same_command(&exec, &bridged));
-    }
 
     #[test]
     fn a_pid_is_read_as_python_reads_it() {

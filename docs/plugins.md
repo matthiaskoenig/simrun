@@ -1,6 +1,6 @@
 # Plugins
 
-A task type comes from a plugin: a python package with entry points of the group `simrun.task_types`, each a `simrun.plugins.TaskType`. simrun itself registers the built-in type `command` and the demo `demo.squares` (`simrun.demo`), which is the smallest complete example of a split type.
+A task type comes from a plugin: a python package with entry points of the group `simrun.task_types`, each a `simrun.plugins.TaskType`, or a manifest of its own (`simrun.task-type/1`, see [Unit ABI](unit-abi.md)). The python package `simrun` of the wheel is the interface of the python plugins (its only dependency is pydantic); the binaries find their task types through `python -m simrun.manifest` and run their functions through `python -m simrun.unit_serve <type>`. simrun itself registers the built-in type `command` and the demo `demo.squares` (`simrun.demo`), which is the smallest complete example of a split type.
 
 ```toml title="pyproject.toml of the plugin"
 [project.entry-points."simrun.task_types"]
@@ -26,7 +26,7 @@ SCAN = TaskType(
 )
 ```
 
-The functions are `"module:function"` strings, so a worker process resolves them by import. `paths` is a `simrun.plugins.TaskPaths`: the store, the run and task directories, `out`, the inputs by port and the local scratch.
+The functions are `"module:function"` strings, so the process of a worker (`python -m simrun.unit_serve <type>`, one per instance of the harness) resolves them by import, once. `paths` is a `simrun.plugins.TaskPaths`: the store, the run and task directories, `out`, the inputs by port and the local scratch. What a function prints goes to the log of the task. A command of an unsplit type gets the same paths from its environment with `simrun.plugins.paths_from_env(os.environ)` (`SIMRUN_TASK_DIR`, `SIMRUN_INPUTS`, `SIMRUN_SCRATCH`, which `simrun-exec` sets).
 
 ## The contract
 
@@ -40,8 +40,8 @@ The functions are `"module:function"` strings, so a worker process resolves them
 - **`cost_setting`** names the setting which changes the cost of a task, e.g. the subset of the data of a fit: the resources are learned per value of it.
 - **`description`** says in a few words what a task of the type does; the palette of the [Editor](web-app.md#the-editor) shows it under the name of the type ("Split over servers" or "One process" without one).
 - **`hint`** is the `ResourceHint` of a type without observations: the base memory, the memory per process, the scratch and the GPUs.
-- **Rust and WebAssembly.** A type is also a manifest (`simrun.task-type/1`, `python -m simrun.manifest` writes the manifests of the installed python types), whose implementations may be a WebAssembly module, a process or native Rust besides the python functions; they speak the unit ABI `simrun.unit/1` and run in the Rust harness, see [Unit ABI](unit-abi.md). `python -m simrun.unit_serve <type>` serves the functions of a python type through that protocol.
-- **Images need simrun.** A type with an `image` of its own runs its pods in that image, which must have simrun installed (`simrun-worker`, `simrun-merge` and `simrun-exec`, which every plugin command runs through); the image of an environment has it.
+- **Rust and WebAssembly.** A type is also a manifest (`simrun.task-type/1`, `python -m simrun.manifest` writes the manifests of the installed python types), whose implementations may be a WebAssembly module, a process or native Rust besides the python functions; they speak the unit ABI `simrun.unit/1` and run in the harness, see [Unit ABI](unit-abi.md). `python -m simrun.unit_serve <type>` serves the functions of a python type through that protocol, and `python -m simrun.manifest --environment` answers the environment of the plugins (the python, the version of simrun and a hash of the entry points), by which a local service of another environment is restarted.
+- **Images need simrun.** A type with an `image` of its own runs its pods in that image, which must have the wheel simrun installed (`simrun-worker`, `simrun-merge` and `simrun-exec`, which every plugin command runs through, and `simrun.unit_serve`); the image of an environment has it.
 
 ## Exit codes
 
@@ -57,4 +57,4 @@ The functions are `"module:function"` strings, so a worker process resolves them
 
 ## Plugins of the service and of the snapshots
 
-The service imports the plugins it knows: it validates the settings with their models and counts the units of a split type when it plans a run. A task type which only exists in a snapshot (a plugin in a working tree) is unknown to the service: the service image must carry every plugin whose task types are submitted, and a new task type, a split one in particular, needs a rebuilt service image before its first run, see [The service image](deployment.md#the-service-image). The pods run the plugin of the snapshot.
+The service knows the plugins of its python: it validates the settings with the JSON Schema of their manifests and counts the units of a split type (through `python -m simrun.unit_serve`) when it plans a run. A task type which only exists in a snapshot (a plugin in a working tree) is unknown to the service: the service image must carry every plugin whose task types are submitted, and a new task type, a split one in particular, needs a rebuilt service image before its first run, see [The service image](deployment.md#the-service-image). The pods run the plugin of the snapshot.

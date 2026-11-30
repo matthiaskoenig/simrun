@@ -8,9 +8,9 @@
 //! directly or in its image with `docker run` (a container named after the run,
 //! the node and the attempt, killed with `docker kill` on a cancel). The harness
 //! is the Rust one of `simrun-exec` (native and wasm units on threads, the
-//! implementation chosen native > wasm > serve > command > python); a type
-//! whose implementation is `python` runs in the python harness, which the Rust
-//! harness replaces itself with (its bridge). The nodes and phases of a status
+//! implementation chosen native > wasm > serve > command > python, a python
+//! plugin as the processes of `python -m simrun.unit_serve`). The nodes and
+//! phases of a status
 //! are the ones of the Argo workflow of the run, so the controller decides the
 //! states of the tasks as on the cluster.
 //!

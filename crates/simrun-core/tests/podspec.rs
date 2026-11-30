@@ -1,5 +1,5 @@
 //! The environment and the commands of a pod against the goldens of
-//! `simrun.podspec` (`scripts/rust_parity.py`, `tests/data/parity/podspec.json`):
+//! `simrun.podspec` (the python implementation of simrun 0.5 (its `scripts/rust_parity.py`), `tests/data/parity/podspec.json`):
 //! `env_values`, `unsplit_argv`, `unsplit_command`, `image` and `merge_shape`
 //! over records with and without sources, every kind of task and shapes with
 //! the numbers python writes in the scientific notation.

@@ -14,7 +14,7 @@ members = [
   "crates/simrun-client",
   "crates/simrun-cli",
   "crates/simrun-mcp",
-  "crates/simrun-bin",
+  "crates/simrun",
 ]
 
 [workspace.package]

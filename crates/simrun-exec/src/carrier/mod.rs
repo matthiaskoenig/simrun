@@ -6,8 +6,9 @@
 //! - [`serve::ServeCarrier`]: a process speaking JSON lines on stdio,
 //! - [`command::CommandCarrier`]: argv templates, a process per operation.
 //!
-//! The python implementation runs through the python harness (the bridge,
-//! [`crate::bridge`]). An instance is one "process" of the ABI: `setup`
+//! The python implementation is a [`serve::ServeCarrier`] of
+//! `python -m simrun.unit_serve <type>` ([`crate::harness::python_argv`]). An
+//! instance is one "process" of the ABI: `setup`
 //! once, then units one after the other; a worker runs one instance per
 //! thread. [`call`] runs an operation to its end: it routes the asks of the
 //! implementation to the host services and tells the answers back.

@@ -77,7 +77,7 @@ When the command stopped, or its machine has not asked for 30 s (asleep, off the
 
 ## Running in the browser { #running-in-the-browser }
 
-A workflow whose tasks have a WebAssembly implementation runs in the page itself, without the service computing anything: the **browser backend**. The Editor's **Run** button has a menu of where the workflow runs: **In this browser**, or the backend of the service, **On this machine** (the local service) or **On the cluster** (`GET /backends`). The choice is kept in the browser. A workflow runs in the browser when every task has an implementation the page can run: a `wasm` module of the unit ABI ([Unit ABI](unit-abi.md)) whose host services the page provides, or a native entry of which the page has a module (`demo.squares`, the example module bundled with the app). Its plans run in the page before the run, as for a submission to the service. Otherwise the menu and a note under the bar name every task which does not, and the inspector of a task says why for each of its implementations (`python: runs in the python harness`, `wasm: requires sbmlsim.simulation/1, which the browser does not provide`, `runs the image of its settings` for a `command`).
+A workflow whose tasks have a WebAssembly implementation runs in the page itself, without the service computing anything: the **browser backend**. The Editor's **Run** button has a menu of where the workflow runs: **In this browser**, or the backend of the service, **On this machine** (the local service) or **On the cluster** (`GET /backends`). The choice is kept in the browser. A workflow runs in the browser when every task has an implementation the page can run: a `wasm` module of the unit ABI ([Unit ABI](unit-abi.md)) whose host services the page provides, or a native entry of which the page has a module (`demo.squares`, the example module bundled with the app). Its plans run in the page before the run, as for a submission to the service. Otherwise the menu and a note under the bar name every task which does not, and the inspector of a task says why for each of its implementations (`python: runs where its python plugin is installed`, `wasm: requires sbmlsim.simulation/1, which the browser does not provide`, `runs the image of its settings` for a `command`).
 
 How a run in the browser works:
 
@@ -104,12 +104,13 @@ npm run build          # into frontend/dist, which the service serves with `web:
 
 The dev server proxies the API to the service of `SIMRUN_URL`, else `http://localhost:8000`, so it runs against the service of the [local test system](testing.md#a-local-test-system): start the service as described there, submit a run or start `simrun edit`, and open `http://localhost:5173/ui/` with the token `t-mk`. The service of the local test system also serves the built app at `http://localhost:8000/ui/` once `npm run build` made `frontend/dist`.
 
-The types of the API in `frontend/packages/simrun-core/src/schema.d.ts` are generated from the OpenAPI document of the service. After a change of the API:
+The types of the API in `frontend/packages/simrun-core/src/schema.d.ts` are generated from the OpenAPI document of the service, `frontend/src/api/openapi.json`, which is maintained by hand and against which the contract tests of the service check its routes and answers. After a change of the API, edit the document, then:
 
 ```bash
-uv run python scripts/openapi.py   # frontend/src/api/openapi.json, which a test keeps equal to the API
 cd frontend && npm run types       # frontend/packages/simrun-core/src/schema.d.ts
 ```
+
+The wheel simrun carries the built app (`frontend/dist`, which the job `frontend` builds) as data, installed into `<prefix>/share/simrun/web`, where the local service finds it; the image of the service has it at `/opt/simrun/web`.
 
 Every colour of the app is a token of `frontend/src/theme.css`, a pair `light-dark(<light>, <dark>)` as in sbmlsim-web, used as a class of Tailwind (`bg-surface`, `text-fg-muted`, `ring-danger-line`) or as `var(--color-<token>)`; the default palette of Tailwind is removed, so a class of it draws nothing. `src/theme.test.ts` fails on a colour written anywhere else (a hexadecimal colour, `rgb()` and the other colour functions, a class of the palette of Tailwind, a named colour), on a class or a `var()` of a token which does not exist, and on a colour of text with less than 4.5:1 or a mark (a bar, an edge, the focus ring) with less than 3:1 against the surfaces it is drawn on, in either scheme (WCAG 1.4.3 and 1.4.11). The canvas of Vue Flow takes the tokens through `src/flow.css`.
 

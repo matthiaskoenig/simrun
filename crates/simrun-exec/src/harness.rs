@@ -1,6 +1,6 @@
 //! The commands of the harness of a pod: `simrun-worker`, `simrun-merge` and
-//! `simrun-exec`, with the environment, the exit codes and the reports of
-//! the python harness (`simrun.worker`).
+//! `simrun-exec`, with the environment, the exit codes and the reports which
+//! the python harness of simrun 0.5 had.
 //!
 //! Exit codes: 0 done, 3 a unit (or the merge, or the command) failed, 4 a
 //! configuration error, 137 an instance died (killed for its memory, retried
@@ -20,7 +20,6 @@ use serde_json::Value as Json;
 use simrun_core::manifest::{Implementation, Manifest};
 use simrun_core::value::Value;
 
-use crate::bridge::{self, Entry};
 use crate::carrier::command::{CommandCarrier, Templates};
 use crate::carrier::native::{self, NativeCarrier};
 use crate::carrier::serve::ServeCarrier;
@@ -57,8 +56,8 @@ pub fn stop_on_sigterm() -> Arc<AtomicBool> {
     stop
 }
 
-/// When the harness started: `SIMRUN_HARNESS_STARTED` (kept across the
-/// python bridge), else now.
+/// When the harness started: `SIMRUN_HARNESS_STARTED` (set by the backend
+/// which started the harness), else now.
 pub fn harness_started(env: &mut Env) -> f64 {
     if let Some(value) = env.get(HARNESS_STARTED).and_then(|v| v.parse::<f64>().ok()) {
         return value;
@@ -141,9 +140,24 @@ pub struct Host {
     pub env: BTreeMap<String, String>,
     /// The memory of an instance in bytes.
     pub memory_limit: Option<usize>,
+    /// The python of a `python` implementation, which runs as the carrier
+    /// `serve` of `python -m simrun.unit_serve <type>`.
+    pub python: String,
 }
 
-/// The carrier of an implementation (not `python`, see [`bridge`]).
+/// The argv of the process of a `python` implementation: the unit ABI over
+/// the functions of the python plugin (`simrun.unit_serve`).
+pub fn python_argv(python: &str, name: &str) -> Vec<String> {
+    vec![
+        python.to_owned(),
+        "-m".to_owned(),
+        "simrun.unit_serve".to_owned(),
+        name.to_owned(),
+    ]
+}
+
+/// The carrier of an implementation; a `python` one is the carrier `serve` of
+/// [`python_argv`].
 pub fn carrier(
     manifest: &Manifest,
     implementation: &Implementation,
@@ -209,21 +223,26 @@ pub fn carrier(
             host.settings_file,
             host.interrupter,
         )),
-        Implementation::Python { .. } => {
-            return Err(config(
-                &"the python implementation runs in the python harness",
-            ));
-        }
+        Implementation::Python { .. } => Box::new(ServeCarrier::new(
+            python_argv(&host.python, &manifest.name),
+            host.env,
+            host.dirs,
+            host.progress,
+            host.interrupter,
+        )),
     })
 }
 
 /// Install the snapshots of `SIMRUN_EDITABLE` for an implementation which
-/// runs python processes (`serve`, `command`), unless they are installed.
+/// runs python processes (`serve`, `command`, `python`), unless they are
+/// installed.
 fn install_sources(env: &Env, implementation: &Implementation) -> Result<(), ConfigurationError> {
     if env.get(SOURCES_INSTALLED).is_some()
         || !matches!(
             implementation,
-            Implementation::Serve { .. } | Implementation::Command { .. }
+            Implementation::Serve { .. }
+                | Implementation::Command { .. }
+                | Implementation::Python { .. }
         )
     {
         return Ok(());
@@ -262,10 +281,8 @@ struct Prepared {
 ///
 /// A type which none of the installed packages has may be a type of the model
 /// or of a library of the run (a python plugin or a manifest of its package):
-/// their snapshots (`SIMRUN_EDITABLE`) are installed then, as the python
-/// harness installs them before it loads the types, and the types found again;
-/// `SIMRUN_SOURCES_INSTALLED` tells the python harness of the bridge that they
-/// are.
+/// their snapshots (`SIMRUN_EDITABLE`) are installed then and the types found
+/// again; `SIMRUN_SOURCES_INSTALLED` records that they are.
 fn prepare(env: &mut Env, ops: &[&str]) -> Result<Prepared, ConfigurationError> {
     let paths = env::paths_from_env(env)?;
     let name = env
@@ -286,6 +303,10 @@ fn prepare(env: &mut Env, ops: &[&str]) -> Result<Prepared, ConfigurationError> 
     let services = Services::discover(env, &registry::prefixes(env))?;
     let implementation =
         registry::choose(&manifest, ops, &services, env.get("SIMRUN_IMPLEMENTATION"))?.clone();
+    log::info(&format!(
+        "{name}: the {} implementation",
+        implementation.kind()
+    ));
     Ok(Prepared {
         manifest,
         manifest_dir,
@@ -295,43 +316,11 @@ fn prepare(env: &mut Env, ops: &[&str]) -> Result<Prepared, ConfigurationError> 
     })
 }
 
-/// The variable which chooses the harness of a pod: `rust` (the default, this
-/// one) or `python` (the python harness, `simrun.worker`, which replaces this
-/// process), the fallback of `docs/unit-abi.md`.
-pub const HARNESS: &str = "SIMRUN_HARNESS";
-
-/// The python harness when `SIMRUN_HARNESS=python` asks for it: the exit code
-/// of a failed start or of a value which is neither `rust` nor `python`, None
-/// when this harness runs the task.
-fn requested(entry: Entry, env: &Env, args: &[String]) -> Option<i32> {
-    match env.get(HARNESS) {
-        None | Some("rust") => None,
-        Some("python") => Some(bridged(entry, env, args)),
-        Some(other) => {
-            log::error(&format!(
-                "configuration error: {HARNESS}={other} is neither rust nor python"
-            ));
-            Some(EXIT_CONFIGURATION)
-        }
-    }
-}
-
-fn bridged(entry: Entry, env: &Env, args: &[String]) -> i32 {
-    let error = bridge::exec(entry, env, args);
-    log::error(&format!(
-        "configuration error: the python harness cannot start: {error}"
-    ));
-    EXIT_CONFIGURATION
-}
-
 /// `simrun-worker`: compute units of the ledger of a split task; the
 /// coordinator (`SIMRUN_ROLE=base`) merges once the ledger is complete with
 /// `SIMRUN_MERGE=1`.
 pub fn worker_main(mut env: Env, stop: &Arc<AtomicBool>) -> i32 {
     let started = harness_started(&mut env);
-    if let Some(code) = requested(Entry::Worker, &env, &[]) {
-        return code;
-    }
     let prepared = match prepare(&mut env, &["count_units", "unit", "merge"]) {
         Ok(p) => p,
         Err(error) => {
@@ -339,9 +328,6 @@ pub fn worker_main(mut env: Env, stop: &Arc<AtomicBool>) -> i32 {
             return EXIT_CONFIGURATION;
         }
     };
-    if matches!(prepared.implementation, Implementation::Python { .. }) {
-        return bridged(Entry::Worker, &env, &[]);
-    }
     let setup = (|| -> Result<_, ConfigurationError> {
         install_sources(&env, &prepared.implementation)?;
         let settings = read_settings(&prepared.manifest, &prepared.paths.task_dir)?;
@@ -397,6 +383,7 @@ pub fn worker_main(mut env: Env, stop: &Arc<AtomicBool>) -> i32 {
         interrupter: Arc::clone(&interrupter),
         env: child_env(&env),
         memory_limit: Some((opts.per_worker_gb * env::GIB) as usize),
+        python: registry::python(&env),
     };
     let carrier: Arc<dyn Carrier> = match carrier(
         &prepared.manifest,
@@ -463,9 +450,6 @@ pub fn worker_main(mut env: Env, stop: &Arc<AtomicBool>) -> i32 {
 /// complete and write `out/.simrun-merged`.
 pub fn merge_main(mut env: Env, stop: &Arc<AtomicBool>) -> i32 {
     harness_started(&mut env);
-    if let Some(code) = requested(Entry::Merge, &env, &[]) {
-        return code;
-    }
     let prepared = match prepare(&mut env, &["count_units", "merge"]) {
         Ok(p) => p,
         Err(error) => {
@@ -473,9 +457,6 @@ pub fn merge_main(mut env: Env, stop: &Arc<AtomicBool>) -> i32 {
             return EXIT_CONFIGURATION;
         }
     };
-    if matches!(prepared.implementation, Implementation::Python { .. }) {
-        return bridged(Entry::Merge, &env, &[]);
-    }
     let setup = (|| -> Result<_, ConfigurationError> {
         install_sources(&env, &prepared.implementation)?;
         let settings = read_settings(&prepared.manifest, &prepared.paths.task_dir)?;
@@ -486,6 +467,7 @@ pub fn merge_main(mut env: Env, stop: &Arc<AtomicBool>) -> i32 {
             interrupter: Interrupter::new(),
             env: child_env(&env),
             memory_limit: None,
+            python: registry::python(&env),
         };
         let carrier = carrier(
             &prepared.manifest,
@@ -536,9 +518,6 @@ pub fn merge_main(mut env: Env, stop: &Arc<AtomicBool>) -> i32 {
 /// pass a SIGTERM on to it (killed after the grace) and write a report.
 pub fn exec_main(mut env: Env, argv: &[String], stop: &Arc<AtomicBool>) -> i32 {
     let started = harness_started(&mut env);
-    if let Some(code) = requested(Entry::Exec, &env, argv) {
-        return code;
-    }
     let argv: Vec<String> = if argv.first().is_some_and(|a| a == "--") {
         argv[1..].to_vec()
     } else {

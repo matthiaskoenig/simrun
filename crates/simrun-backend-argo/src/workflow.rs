@@ -263,10 +263,6 @@ fn env(
     )
     .map_err(invalid)?;
     values.insert("SIMRUN_ATTEMPT".to_owned(), "{{retries}}".to_owned());
-    // the Rust harness is the default of the images, the python one on request
-    if config.harness == "python" {
-        values.insert("SIMRUN_HARNESS".to_owned(), "python".to_owned());
-    }
     for (name, value) in worker {
         values.insert((*name).to_owned(), value.clone());
     }

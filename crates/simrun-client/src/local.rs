@@ -3,7 +3,7 @@
 //! service, whose instance is checked before its token is sent; `ensure_local`
 //! starts one in the background under a lock when none runs, and restarts one of
 //! another environment when it is idle; `stop_local` stops it. The service
-//! itself is `simrun-service::local` (or the python one, `simrun serve --local`).
+//! itself is `simrun-service::local`, the binary `simrun-local`.
 
 use std::fs::{File, OpenOptions};
 use std::io::Write;
@@ -15,7 +15,7 @@ use std::time::{Duration, Instant};
 
 use nix::fcntl::{Flock, FlockArg};
 use serde::{Deserialize, Serialize};
-use serde_json::{Value as Json, json};
+use serde_json::json;
 use simrun_core::pyfmt::repr_float;
 
 use crate::random::token_hex;
@@ -73,8 +73,8 @@ pub struct LocalService {
 
 /// The environment a service records in `service.json`: the python, the version
 /// of simrun and the hash of the task types of the command which started it
-/// (`simrun.local.environment()`), so a command of another environment restarts
-/// a service in the background.
+/// (`python -m simrun.manifest --environment`), so a command of another
+/// environment restarts a service in the background.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Environment {
     /// The interpreter.
@@ -88,20 +88,18 @@ pub struct Environment {
     pub types: String,
 }
 
-/// The variable which picks the local service, `python` or `rust`.
-pub const LOCAL_SERVICE_ENV: &str = "SIMRUN_LOCAL_SERVICE";
-/// The variable of the directory of the Rust binaries.
+/// The variable of the directory of the binaries of simrun (those of cargo in a
+/// checkout), else the directory of the running binary.
 pub const HARNESS_BIN_ENV: &str = "SIMRUN_HARNESS_BIN";
-/// The binary of the Rust local service.
-pub const RUST_SERVICE: &str = "simrun-local";
+/// The binary of the local service.
+pub const LOCAL_SERVICE: &str = "simrun-local";
 /// Seconds beyond the grace of the processes a stop waits for the end.
 pub const STOP_MARGIN_S: f64 = 30.0;
 /// Seconds a started service has to answer.
 pub const START_TIMEOUT_S: f64 = 10.0;
-/// The variable with what the python which started the command knows of its
-/// installation, `{"environment": ..., "web": ...}` (`python -m simrun.entry
-/// environment`), so the command does not start a python to ask.
-pub const INSTALLATION_ENV: &str = "SIMRUN_INSTALLATION";
+/// The built web app below the prefix of an installation: the data of the
+/// wheel simrun, installed into `<prefix>/share/simrun/web`.
+pub const WEB_DATA: &str = "share/simrun/web";
 
 impl Environment {
     /// The text `json.dumps(environment())` writes, the argument of the service.
@@ -114,57 +112,48 @@ impl Environment {
     }
 }
 
-/// What a command knows of its installation: the python of its python plugins
-/// and of a python service, the environment a service records, the built web
-/// app and the directory of the Rust binaries.
+/// What a command knows of its installation: the python of its python plugins,
+/// the environment a service records, the built web app and the directory of
+/// the binaries.
 #[derive(Debug, Clone, Default)]
 pub struct Installation {
     /// The python, None without one.
     pub python: Option<String>,
-    /// The environment of the command, `simrun.local.environment()`.
+    /// The environment of the command.
     pub environment: Environment,
-    /// The built web app, `simrun.local.web_dir()`.
+    /// The built web app, [`web_dir`].
     pub web: Option<PathBuf>,
-    /// The directory of the Rust binaries (`simrun-local`), from
+    /// The directory of the binaries (`simrun-local`), from
     /// `SIMRUN_HARNESS_BIN`, else the one of the command.
     pub bin: Option<PathBuf>,
 }
 
 impl Installation {
     /// The installation of a command of the binaries in `bin` of the version
-    /// `version`: `SIMRUN_INSTALLATION` when the python entry point set it, else
-    /// what `python -m simrun.entry environment` answers, else the version and no
-    /// python.
+    /// `version`: the environment `python -m simrun.manifest --environment`
+    /// answers (the python and the hash of its task types), else the version and
+    /// no python; the web app of [`web_dir`].
     pub fn find(python: Option<String>, version: &str, bin: Option<PathBuf>) -> Self {
         let bin = std::env::var_os(HARNESS_BIN_ENV)
             .filter(|v| !v.is_empty())
             .map(PathBuf::from)
             .or(bin);
-        let from = |text: &str| -> Option<(Environment, Option<PathBuf>)> {
-            let value: Json = serde_json::from_str(text).ok()?;
-            let environment = serde_json::from_value(value.get("environment")?.clone()).ok()?;
-            let web = value.get("web").and_then(Json::as_str).map(PathBuf::from);
-            Some((environment, web))
-        };
-        let given = std::env::var(INSTALLATION_ENV).ok().and_then(|t| from(&t));
-        let asked = || {
+        let asked = || -> Option<Environment> {
             let python = python.as_deref()?;
             let output = Command::new(python)
-                .args(["-m", "simrun.entry", "environment"])
+                .args(["-m", "simrun.manifest", "--environment"])
                 .stderr(Stdio::null())
                 .output()
                 .ok()?;
             output.status.success().then_some(())?;
-            from(&String::from_utf8_lossy(&output.stdout))
+            serde_json::from_slice(&output.stdout).ok()
         };
-        let (environment, web) = given.or_else(asked).unwrap_or_else(|| {
-            let environment = Environment {
-                python: python.clone().unwrap_or_default(),
-                version: version.to_owned(),
-                types: String::new(),
-            };
-            (environment, None)
+        let environment = asked().unwrap_or_else(|| Environment {
+            python: python.clone().unwrap_or_default(),
+            version: version.to_owned(),
+            types: String::new(),
         });
+        let web = bin.as_deref().and_then(web_dir);
         Self {
             python,
             environment,
@@ -172,6 +161,50 @@ impl Installation {
             bin,
         }
     }
+}
+
+/// The python of the python plugins of the binaries in `bin`: `SIMRUN_PYTHON`,
+/// else the python beside the binaries (the `bin` of the environment the wheel
+/// was installed into), else `python3` of `PATH` (an installation into the user
+/// scheme, whose scripts are not beside its python); None without one.
+pub fn find_python(bin: Option<&Path>) -> Option<String> {
+    if let Ok(python) = std::env::var("SIMRUN_PYTHON")
+        && !python.is_empty()
+    {
+        return Some(python);
+    }
+    let beside = bin.and_then(|bin| {
+        ["python", "python3"]
+            .iter()
+            .map(|name| bin.join(name))
+            .find(|p| p.is_file())
+    });
+    let found = beside.or_else(|| {
+        let path = std::env::var_os("PATH")?;
+        std::env::split_paths(&path)
+            .map(|dir| dir.join("python3"))
+            .find(|p| p.is_file())
+    })?;
+    Some(found.display().to_string())
+}
+
+/// The built web app of the binaries in `bin`: `share/simrun/web` of the prefix
+/// of the installation (`<prefix>/bin/simrun`, the data of the wheel), else
+/// `frontend/dist` of the checkout of simrun the binaries were built or synced
+/// in (`<checkout>/target/<profile>/` or `<checkout>/.venv/bin/`), else None.
+pub fn web_dir(bin: &Path) -> Option<PathBuf> {
+    let built = |dir: PathBuf| dir.join("index.html").is_file().then_some(dir);
+    let prefix = bin.parent()?;
+    if let Some(found) = built(prefix.join(WEB_DATA)) {
+        return Some(found);
+    }
+    let checkout = prefix.parent()?;
+    // the crate of the binaries tells a checkout of simrun from another project
+    let is_simrun = checkout.join("crates/simrun/Cargo.toml").is_file();
+    if is_simrun {
+        return built(checkout.join("frontend/dist"));
+    }
+    None
 }
 
 /// `.simrun/` of a project directory, created with a `.gitignore` of everything.
@@ -298,52 +331,37 @@ pub fn differences(service: &LocalService, own: &Environment) -> Vec<String> {
     found
 }
 
-/// The binary of the Rust local service, unless `SIMRUN_LOCAL_SERVICE=python`:
-/// the default when it is installed, the python one without it.
+/// The binary of the local service, `simrun-local` beside the binaries of the
+/// installation.
 ///
 /// # Errors
 ///
-/// The variable is neither `python` nor `rust`, or the binary is missing
-/// although `SIMRUN_LOCAL_SERVICE=rust` or `SIMRUN_HARNESS_BIN` asks for it.
-pub fn rust_service(installation: &Installation) -> Result<Option<PathBuf>, String> {
-    let which = std::env::var(LOCAL_SERVICE_ENV).unwrap_or_default();
-    if which == "python" {
-        return Ok(None);
-    }
-    if !which.is_empty() && which != "rust" {
-        return Err(format!(
-            "{LOCAL_SERVICE_ENV} is neither python nor rust: {}",
-            simrun_core::pyfmt::repr_str(&which)
-        ));
-    }
-    let binary = installation.bin.as_ref().map(|d| d.join(RUST_SERVICE));
-    let executable = binary.as_ref().is_some_and(|b| {
-        b.metadata()
-            .is_ok_and(|m| std::os::unix::fs::PermissionsExt::mode(&m.permissions()) & 0o111 != 0)
-    });
-    if !executable {
-        let asked = std::env::var_os(HARNESS_BIN_ENV).is_some_and(|v| !v.is_empty());
-        if which.is_empty() && !asked {
-            return Ok(None);
+/// The binary is missing or not executable.
+pub fn service_binary(installation: &Installation) -> Result<PathBuf, String> {
+    let binary = installation.bin.as_ref().map(|d| d.join(LOCAL_SERVICE));
+    match binary {
+        Some(binary)
+            if binary.metadata().is_ok_and(|m| {
+                std::os::unix::fs::PermissionsExt::mode(&m.permissions()) & 0o111 != 0
+            }) =>
+        {
+            Ok(binary)
         }
-        return Err(format!(
-            "the Rust local service has no {RUST_SERVICE} ({LOCAL_SERVICE_ENV}={which}, \
-             {HARNESS_BIN_ENV}={}, the binaries: {}); {LOCAL_SERVICE_ENV}=python runs the \
-             python service",
-            std::env::var(HARNESS_BIN_ENV).unwrap_or_else(|_| "None".to_owned()),
+        _ => Err(format!(
+            "the local service has no {LOCAL_SERVICE} (the binaries: {}, {HARNESS_BIN_ENV}={})",
             installation
                 .bin
                 .as_ref()
-                .map_or_else(|| "None".to_owned(), |b| b.display().to_string())
-        ));
+                .map_or_else(|| "None".to_owned(), |b| b.display().to_string()),
+            std::env::var(HARNESS_BIN_ENV).unwrap_or_else(|_| "None".to_owned()),
+        )),
     }
-    Ok(binary)
 }
 
-/// The command line of the Rust local service of a project directory, with the
+/// The command line of the local service of a project directory, with the
 /// python of the installation, the environment `service.json` records and the
 /// built web app.
-pub fn rust_service_argv(
+pub fn service_argv(
     binary: &Path,
     root: &Path,
     port: u16,
@@ -377,23 +395,8 @@ pub fn rust_service_argv(
 /// Start the service of `directory.parent` detached, its output to the log.
 fn spawn(directory: &Path, installation: &Installation) -> Result<std::process::Child, String> {
     let root = directory.parent().unwrap_or(directory);
-    let argv = match rust_service(installation)? {
-        Some(binary) => rust_service_argv(&binary, root, 0, Some(IDLE_EXIT_S), installation),
-        None => {
-            let python = installation.python.clone().ok_or_else(|| {
-                format!("the local service needs python or the binary {RUST_SERVICE}")
-            })?;
-            vec![
-                python,
-                "-m".into(),
-                "simrun".into(),
-                "serve".into(),
-                "--local".into(),
-                "--idle-exit".into(),
-                repr_float(IDLE_EXIT_S),
-            ]
-        }
-    };
+    let binary = service_binary(installation)?;
+    let argv = service_argv(&binary, root, 0, Some(IDLE_EXIT_S), installation);
     let failed = |e: std::io::Error| crate::py_os_error(&e, None);
     let log = OpenOptions::new()
         .create(true)

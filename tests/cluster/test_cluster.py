@@ -9,11 +9,9 @@ pod fits a node and a run of `fastest` has three pods on three nodes.
 import json
 import os
 import time
-import uuid
-from pathlib import Path
 
 import pytest
-from k3d_cluster import AGENTS, REGISTRY, TERMINAL, Service, wait_for
+from k3d_cluster import AGENTS, TERMINAL, Service, wait_for
 
 pytestmark = [
     pytest.mark.cluster,
@@ -68,32 +66,10 @@ def test_demo_run_end_to_end(service: Service) -> None:
     ).text
     assert "==> squares-w0(0) (" in logs
     assert "-merge(0)" not in logs
-    # the pods ran the Rust harness of the image (simrun-bin), native units
+    # the pods ran the harness of the image (the wheel simrun), native units
     assert "INFO simrun.harness: worker squares-w0:" in logs, logs
     assert "instances (native)" in logs, logs
     assert "simrun.worker:" not in logs, logs
-
-
-def test_the_python_harness_on_request(service_factory, cluster) -> None:
-    """`harness: python` of the cluster configuration: the pods run simrun.worker."""
-    python = cluster.config.model_copy(update={"harness": "python"})
-    with service_factory(cluster=python) as service:
-        run = service.submit("t-mk", service.workflow(n=40, sleep_s=0.05))
-        record = service.wait(run["id"])
-        assert record["state"] == "succeeded", record["message"]
-        assert service.total(run["id"]) == squares(40)
-        wait_for(
-            lambda: not service.record(run["id"])["pending_logs"],
-            120,
-            "the logs of the run were not kept",
-        )
-        logs = service.http.get(
-            f"/runs/{run['id']}/logs/squares", headers={"Authorization": "Bearer t-mk"}
-        ).text
-    # the Rust binary of the pod handed the task to the python harness
-    assert "the python harness" in logs, logs
-    assert "simrun.worker:" in logs, logs
-    assert "instances (native)" not in logs, logs
 
 
 def test_take_back_same_priority(service: Service) -> None:
@@ -242,17 +218,3 @@ def test_lost_worker(service: Service) -> None:
     record = service.wait(run["id"])
     assert record["state"] == "succeeded", record["message"]
     assert service.total(run["id"]) == squares(150)
-
-
-def test_build_image(service: Service, tmp_path: Path) -> None:
-    backend = service.backend
-    context = tmp_path / "context"
-    context.mkdir()
-    (context / "Dockerfile").write_text(
-        f"FROM {service.settings.default_image}\nCOPY hello.txt /tmp/hello.txt\n"
-    )
-    (context / "hello.txt").write_text("hello\n")
-    ref = f"{REGISTRY}/simrun-built:{uuid.uuid4().hex[:8]}"
-    assert not backend.has_image(ref)
-    backend.build_image(context, ref)
-    assert backend.has_image(ref)

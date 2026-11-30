@@ -1,5 +1,5 @@
 //! The environment of a run, the tests of `tests/test_environment.py`, the goldens
-//! of `scripts/rust_parity.py` (`environment.json`: the Dockerfiles and the image
+//! of the python implementation of simrun 0.5 (its `scripts/rust_parity.py`) (`environment.json`: the Dockerfiles and the image
 //! references, the base images, the names and the constraints files) and the
 //! python and the Rust implementation on the same snapshots.
 //!
@@ -20,7 +20,6 @@ use simrun_service::environment::{
     image_ref, load_constraints, normalise, parse_constraints, resolve_environment,
 };
 
-const BIN: &str = "simrun_bin-0.1.0-py3-none-manylinux_2_28_x86_64.whl";
 const HARNESS: &str = "reg:5000/simrun-service:0.1.0";
 const LOCK: &str = "version = 1\nrevision = 5\nrequires-python = \">=3.14\"\n";
 
@@ -122,7 +121,7 @@ fn plain(requirements: &str) -> Environment {
 
 fn docker(env: &Environment, wheel: &str, packages: &[&str]) -> String {
     let packages: Vec<String> = packages.iter().map(|&p| p.to_owned()).collect();
-    dockerfile(env, "reg:5000/uv:1", wheel, &packages, BIN, HARNESS)
+    dockerfile(env, "reg:5000/uv:1", wheel, &packages, HARNESS)
 }
 
 /// The names of pinned requirements, `_lines`.
@@ -306,16 +305,14 @@ fn dockerfile_has_no_source() {
     let made = make(dir.path(), &["extra"], "store");
     let base = "reg:5000/astral-sh/uv:0.13.7-python3.14-trixie-slim@sha256:00";
     let env = resolve(&made).unwrap();
-    let text = dockerfile(&env, base, "simrun-0.1.0.whl", &[], BIN, HARNESS);
+    let text = dockerfile(&env, base, "simrun-0.1.0.whl", &[], HARNESS);
     assert!(text.starts_with(&format!("FROM {base}\n")));
-    // the wheels come from the harness image, the context is the Dockerfile alone
+    // the wheel comes from the harness image, the context is the Dockerfile alone
     assert_eq!(text.matches("COPY").count(), 1);
     assert!(text.contains(&format!(
-        "COPY --from={HARNESS} /opt/simrun/simrun-0.1.0.whl /opt/simrun/{BIN} /tmp/"
+        "COPY --from={HARNESS} /opt/simrun/simrun-0.1.0.whl /tmp/"
     )));
-    assert!(text.contains(&format!(
-        "--no-deps --compile-bytecode /tmp/simrun-0.1.0.whl /tmp/{BIN}"
-    )));
+    assert!(text.contains("--no-deps --compile-bytecode /tmp/simrun-0.1.0.whl && "));
     assert!(!text.contains("uv pip install simrun"));
     assert!(!text.contains("snap/"));
     assert!(!text.contains("file://"));
@@ -669,7 +666,6 @@ fn the_dockerfiles_and_image_refs_of_python() {
             &text(&case["base_image"]),
             &text(&case["wheel"]),
             &packages,
-            &text(&case["bin_wheel"]),
             &text(&case["harness_image"]),
         );
         assert_eq!(found, text(&case["dockerfile"]), "{case}");
@@ -711,145 +707,4 @@ fn the_names_and_constraints_of_python() {
         parse_constraints(BUILD_CONSTRAINTS, "b").unwrap(),
         default_constraints()
     );
-}
-
-fn python() -> Option<PathBuf> {
-    if let Some(path) = std::env::var_os("SIMRUN_PYTHON") {
-        return Some(PathBuf::from(path));
-    }
-    let venv = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../.venv/bin/python");
-    if venv.is_file() {
-        Some(venv)
-    } else {
-        eprintln!("no python of the checkout (.venv): the python side is not run");
-        None
-    }
-}
-
-const PYTHON_RESOLVE: &str = r#"
-import json, sys
-from pathlib import Path
-from simrun.environment import dockerfile, image_ref, resolve_environment
-from simrun.snapshot import SourceProvenance
-
-store, sources = Path(sys.argv[1]), json.loads(sys.argv[2])
-model, *libraries = [SourceProvenance.model_validate(s) for s in sources]
-try:
-    env = resolve_environment(store, model, libraries, simrun_version="0.4.0+00")
-except (ValueError, RuntimeError) as error:
-    print(json.dumps({"error": type(error).__name__, "message": str(error)}))
-    sys.exit(0)
-text = dockerfile(
-    env, "reg:5000/uv:1", "w.whl", ["libexpat1"], bin_wheel="b.whl", harness_image="h:1"
-)
-print(json.dumps({
-    "lock": env.lock, "lock_sha256": env.lock_sha256, "requirements": env.requirements,
-    "build_requirements": list(env.build_requirements), "editable": env.editable,
-    "dockerfile": text, "image_ref": image_ref(env, "reg:5000", text),
-}))
-"#;
-
-/// The answer of the Rust implementation in the form of `PYTHON_RESOLVE`.
-fn rust_resolve(made: &Made) -> Json {
-    match resolve_environment(
-        &made.store,
-        &made.model,
-        &made.libs,
-        "3.14",
-        "0.4.0+00",
-        None,
-    ) {
-        Ok(env) => {
-            let packages = ["libexpat1".to_owned()];
-            let text = dockerfile(&env, "reg:5000/uv:1", "w.whl", &packages, "b.whl", "h:1");
-            json!({
-                "lock": env.lock, "lock_sha256": env.lock_sha256,
-                "requirements": env.requirements, "build_requirements": env.build_requirements,
-                "editable": env.editable, "image_ref": image_ref(&env, "reg:5000", &text),
-                "dockerfile": text,
-            })
-        }
-        Err(error) => {
-            let kind = match error {
-                EnvironmentError::Invalid(_) => "ValueError",
-                _ => "RuntimeError",
-            };
-            json!({"error": kind, "message": error.to_string()})
-        }
-    }
-}
-
-fn python_resolve(python: &Path, made: &Made) -> Json {
-    let sources: Vec<&SourceProvenance> = std::iter::once(&made.model).chain(&made.libs).collect();
-    let output = Command::new(python)
-        .arg("-c")
-        .arg(PYTHON_RESOLVE)
-        .arg(&made.store)
-        .arg(serde_json::to_string(&sources).unwrap())
-        .output()
-        .expect("python runs");
-    assert!(
-        output.status.success(),
-        "python failed: {}",
-        String::from_utf8_lossy(&output.stderr)
-    );
-    serde_json::from_slice(&output.stdout).expect("python answers JSON")
-}
-
-#[test]
-fn python_and_rust_resolve_the_same_environments() {
-    needs_uv!();
-    let Some(python) = python() else { return };
-    let dir = tmp();
-    let mut scenarios: Vec<(&str, Made)> = Vec::new();
-    // the libraries as sources, a dependency between them
-    scenarios.push((
-        "plain",
-        make(&dir.path().join("plain"), &["extra"], "store"),
-    ));
-    // build systems with an editable hook, a source overridden by name
-    let made = make(&dir.path().join("builds"), &[], "store");
-    project(
-        &made.store.join("snap/model"),
-        "My_Model",
-        &["lib", "pydantic[email]>=2.5"],
-        "# a comment\n[tool.uv]\nconstraint-dependencies = [\"pyyaml>=6\"]\n\
-         [tool.uv.sources]\nLib = { path = \"/does/not/exist\" }\n",
-    );
-    build_system(
-        &made.store.join("snap/model/pyproject.toml"),
-        &["hatchling"],
-        "hatchling.build",
-    );
-    build_system(
-        &made.store.join("snap/lib/pyproject.toml"),
-        &["setuptools>=61"],
-        "setuptools.build_meta",
-    );
-    append(
-        &made.store.join("snap/model/pyproject.toml"),
-        "[dependency-groups]\ndev = [\"pytest\"]\n",
-    );
-    scenarios.push(("builds", made));
-    // refusals: a local package which is no source, a model without lock
-    let made = make(&dir.path().join("host"), &[], "store");
-    let other = dir.path().join("host/other");
-    project(&other, "other", &[], "");
-    project(
-        &made.store.join("snap/model"),
-        "model",
-        &["lib", "other"],
-        &format!(
-            "[tool.uv.sources]\nother = {{ path = \"{}\" }}\n",
-            other.display()
-        ),
-    );
-    scenarios.push(("host path", made));
-    let made = make(&dir.path().join("nolock"), &[], "store");
-    std::fs::remove_file(made.store.join("snap/model/uv.lock")).unwrap();
-    scenarios.push(("no lock", made));
-    for (name, made) in &scenarios {
-        let expected = python_resolve(&python, made);
-        assert_eq!(rust_resolve(made), expected, "{name}");
-    }
 }

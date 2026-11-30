@@ -11,7 +11,7 @@
 //!
 //! The functions are pure: they take and give the objects of the API as JSON,
 //! as the python implementation reads and writes them, which the parity tests
-//! (`tests/parity.rs`) check against the goldens of `scripts/rust_parity.py`.
+//! (`tests/parity.rs`) check against the goldens of the python implementation of simrun 0.5 (its `scripts/rust_parity.py`).
 //! A refusal is [`BackendError::Invalid`](simrun_core::backend::BackendError)
 //! with the message of python (a `ValueError`, or a field of an object of the
 //! API which python indexes and which is missing). What talks to the API

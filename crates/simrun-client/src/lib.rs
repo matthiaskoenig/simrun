@@ -2,7 +2,7 @@
 //! calls of the API, the snapshots of the working trees of a submission (into a
 //! store mounted here or uploaded), the plan of the tasks of the types
 //! installed here, and the local service of a project directory, which the
-//! command line (`simrun-cli`) and the MCP server (`simrun-mcp`) go through.
+//! command line (the crate `simrun-cli`, the binary `simrun`) and the MCP server (`simrun-mcp`) go through.
 //!
 //! The protocol of the API without I/O ([`api`]) builds without the feature
 //! `native` and runs in the web app (`simrun-wasm`); everything else is

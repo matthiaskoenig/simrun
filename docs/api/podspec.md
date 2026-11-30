@@ -1,3 +1,0 @@
-# podspec
-
-::: simrun.podspec

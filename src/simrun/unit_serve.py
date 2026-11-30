@@ -3,15 +3,20 @@
 `python -m simrun.unit_serve <type>` answers the messages of the protocol on its
 standard input with the functions of the task type (`plan`, `setup`,
 `compute_unit`, `merge`, and `TaskType.units` for `count_units`), one JSON message
-per line on its standard output, its log on standard error: the carrier `serve` of the Rust harness
-(`crates/simrun-exec`) for a python plugin, which pays the import of the plugin
-once per process instead of once per unit. The protocol is described in
-`docs/unit-abi.md`.
+per line on its standard output, its log on standard error: the implementation
+`python` of a python plugin, which the harness runs as its carrier `serve`, so the
+import of the plugin is paid once per process instead of once per unit. The
+protocol is described in `docs/unit-abi.md`.
+
+What the functions of a plugin print, and what the programs they start write to
+their standard output, goes to the standard error, the log: the standard output
+of the process carries the protocol alone.
 """
 
 import argparse
 import json
 import logging
+import os
 import sys
 import traceback
 from pathlib import Path
@@ -126,6 +131,24 @@ def serve(task_type: TaskType, stdin: IO[str], stdout: IO[str]) -> None:
         stdout.flush()
 
 
+def protocol_stdout() -> IO[str]:
+    """The standard output of the protocol, with the descriptor 1 the standard error.
+
+    The descriptor of the standard output is duplicated for the protocol, then
+    replaced by the standard error, and `sys.stdout` is the standard error: a print
+    of a plugin, a library writing to the descriptor 1 and a child process write
+    into the log, never between the messages.
+
+    Returns:
+        The stream of the protocol.
+    """
+    sys.stdout.flush()
+    protocol = os.fdopen(os.dup(1), "w", encoding="utf-8")
+    os.dup2(2, 1)
+    sys.stdout = sys.stderr
+    return protocol
+
+
 def main(argv: list[str] | None = None) -> None:
     """Serve the task type of the command line.
 
@@ -144,7 +167,7 @@ def main(argv: list[str] | None = None) -> None:
     types = load_task_types()
     if args.type not in types:
         parser.error(f"unknown task type {args.type!r}")
-    serve(types[args.type], sys.stdin, sys.stdout)
+    serve(types[args.type], sys.stdin, protocol_stdout())
 
 
 if __name__ == "__main__":

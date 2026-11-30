@@ -83,7 +83,9 @@ pub fn why_not(
         }
         Implementation::Command { .. } => Some("command: runs processes".to_owned()),
         Implementation::Serve { .. } => Some("serve: runs a process".to_owned()),
-        Implementation::Python { .. } => Some("python: runs in the python harness".to_owned()),
+        Implementation::Python { .. } => {
+            Some("python: runs where its python plugin is installed".to_owned())
+        }
     }
 }
 
@@ -318,7 +320,7 @@ mod tests {
         assert_eq!(answer["tasks"][1]["implementation"], Json::Null);
         assert_eq!(
             answer["tasks"][1]["why"],
-            json!(["python: runs in the python harness"])
+            json!(["python: runs where its python plugin is installed"])
         );
         assert_eq!(answer["ok"], false);
         assert_eq!(
@@ -392,7 +394,7 @@ mod tests {
             answer["tasks"][1]["why"],
             json!([
                 "wasm: requires sbmlsim.simulation/1, which the browser does not provide",
-                "python: runs in the python harness",
+                "python: runs where its python plugin is installed",
             ])
         );
         let invalid = browser_tasks(
@@ -415,7 +417,7 @@ mod tests {
             answer["tasks"][0]["why"],
             json!([
                 "native: 'demo.squares' is not compiled into the browser",
-                "python: runs in the python harness",
+                "python: runs where its python plugin is installed",
             ])
         );
     }

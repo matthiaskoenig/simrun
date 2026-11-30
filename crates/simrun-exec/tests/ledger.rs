@@ -1,5 +1,5 @@
 //! The ledger on a directory replays the transitions of the python ledger
-//! (`tests/data/parity/ledger.json` of `scripts/rust_parity.py`), and the
+//! (`tests/data/parity/ledger.json` of the python implementation of simrun 0.5 (its `scripts/rust_parity.py`)), and the
 //! behaviour of `tests/test_ledger.py` which is the filesystem's.
 
 use std::fs::{File, FileTimes};

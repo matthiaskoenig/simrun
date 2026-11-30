@@ -1,6 +1,6 @@
 # Unit ABI
 
-A task type which splits into units implements the operations of the unit ABI `simrun.unit/1`: `describe`, `plan`, `count_units`, `setup`, `unit`, `merge` and `run`. The same messages reach an implementation through every carrier: a WebAssembly module (`wasm`), a process which speaks them on its standard input and output (`serve`), argv templates of processes (`command`) and Rust compiled into the harness (`native`); the python functions of a plugin (`python`) run in the python harness. The manifest of a task type (`simrun.task-type/1`) lists its implementations, and a harness runs the first of native, wasm, serve, command, python which provides the operations of a task and whose host services it has.
+A task type which splits into units implements the operations of the unit ABI `simrun.unit/1`: `describe`, `plan`, `count_units`, `setup`, `unit`, `merge` and `run`. The same messages reach an implementation through every carrier: a WebAssembly module (`wasm`), a process which speaks them on its standard input and output (`serve`), argv templates of processes (`command`) and Rust compiled into the harness (`native`); and the python functions of a plugin (`python`), which the harness runs as the carrier `serve` of `python -m simrun.unit_serve <type>`. The manifest of a task type (`simrun.task-type/1`) lists its implementations, and a harness runs the first of native, wasm, serve, command, python which provides the operations of a task and whose host services it has.
 
 The ABI is frozen: a change which a module or a host of version 1 would not understand is `simrun.unit/2`. A revision of version 1 may add optional fields to the messages, which a receiver ignores when it does not know them.
 
@@ -95,7 +95,7 @@ Any language with a `wasm32-wasip1` target can implement the four exports instea
 `simrun-abi check` runs a module through every operation and checks what a host relies on; exit 0 when it conforms, 1 when a check fails:
 
 ```bash
-pip install simrun-bin   # with simrun; or: cargo install --git https://github.com/matthiaskoenig/simrun simrun-bin --bin simrun-abi
+pip install simrun   # or: cargo install --git https://github.com/matthiaskoenig/simrun simrun --bin simrun-abi
 simrun-abi check model.wasm --settings @settings.json [--manifest sbmlsim.scan.json] [--input data=path] [--service sbmlsim.simulation/1="sbmlsim-core serve-simulations"]
 ```
 
@@ -116,30 +116,27 @@ simrun-abi check model.wasm --settings @settings.json [--manifest sbmlsim.scan.j
 
 `--max-units` computes only the first units of a large task (the merge is not checked then), `--keep <dir>` keeps the outputs of the runs, `--json` prints the checks as JSON. `simrun-abi serve <module>` hosts a module as a process of the protocol and `simrun-abi call <module> <op> ...` runs one operation, so a module also runs through the carriers `serve` and `command`.
 
-## The Rust harness
+## The harness { #the-harness }
 
-The harness of the pods exists twice: the Rust one, the default, the binaries `simrun-worker`, `simrun-merge`, `simrun-exec` and `simrun-abi` of the crate `simrun-bin` (on the library `simrun-exec`), which the wheel `simrun-bin` installs with simrun, and the python one (`simrun.worker`), the fallback. They read the same environment (`SIMRUN_*` of `simrun.podspec`), keep the same ledger (`units/` with `pending/`, `claimed/<i>@<worker>`, `done/`, `size` and `heartbeats/`, one rename per transition, NFS >= 4.1), write the same reports (`workers/<worker>-<attempt>.json`) and progress lines, and exit with the same codes: 0 done, 3 a unit or the merge or the command failed, 4 a configuration error, 137 an instance died (killed for its memory, retried with more memory), 143 stopped on SIGTERM. Both work on one ledger at the same time, which `tests/test_rust_harness.py` checks with the parity of the outputs, the ledgers, the reports and the progress.
-
-The commands `simrun-worker`, `simrun-merge` and `simrun-exec` of an installation are the Rust binaries, so a pod runs the Rust harness. `SIMRUN_HARNESS=python` makes them hand a task over to the python one, which replaces the Rust process (`python -c "from simrun.worker import main; main()"` with the python of `SIMRUN_PYTHON`); on the cluster `harness: python` of the cluster configuration sets it in every pod. The python entry points (`simrun.worker.main`, `merge_main`, `exec_main`, which the python local service starts) hand a task over to the Rust binaries unless `SIMRUN_HARNESS=python`: the ones of the installed wheel `simrun-bin`, or of the directory `SIMRUN_HARNESS_BIN` (the local service passes both variables from its environment to its tasks). Without the binaries the python harness runs; `SIMRUN_HARNESS=rust`, or a `SIMRUN_HARNESS_BIN` without the binary, is a configuration error (exit 4) then:
+The harness of the pods is the binaries `simrun-worker`, `simrun-merge` and `simrun-exec` of the wheel simrun (the crate `crates/simrun` on the library `simrun-exec`), which every image of an environment installs with the wheel, and which the local backend runs on this machine. It reads the environment `SIMRUN_*` of a pod (`simrun_core::podspec`), keeps the ledger (`units/` with `pending/`, `claimed/<i>@<worker>`, `done/`, `size` and `heartbeats/`, one rename per transition, NFS >= 4.1), writes the reports (`workers/<worker>-<attempt>.json`) and the progress lines, and exits with the codes 0 done, 3 a unit or the merge or the command failed, 4 a configuration error, 137 an instance died (killed for its memory, retried with more memory), 143 stopped on SIGTERM. The ledger, the reports and the progress are the ones of the python harness of simrun 0.5, which the fixtures of its tests hold.
 
 ```bash
-simrun submit examples/squares.yaml --local                       # the Rust harness of simrun-bin
-SIMRUN_HARNESS=python simrun submit examples/squares.yaml --local   # the python one
-cargo build --release -p simrun-bin                                # the binaries of a checkout
+simrun submit examples/squares.yaml --local                       # the harness of the installed wheel
+cargo build --release -p simrun                                    # the binaries of a checkout
 SIMRUN_HARNESS_BIN=$PWD/target/release simrun submit examples/squares.yaml --local
 ```
 
-It finds the task types in the built-in manifests, in the directories of `SIMRUN_TASK_TYPES`, in `share/simrun/task-types/` of the environment (`VIRTUAL_ENV`, the prefix of `SIMRUN_PYTHON`) and, for a type found nowhere else, among the python plugins (`python -m simrun.manifest`). A type whose implementation is `python` runs in the python harness, which replaces the Rust one in its process (`SIMRUN_HARNESS=python`). Its own variables:
+It finds the task types in the built-in manifests, in the directories of `SIMRUN_TASK_TYPES`, in `share/simrun/task-types/` of the environment (`VIRTUAL_ENV`, the prefix of `SIMRUN_PYTHON`) and, for a type found nowhere else, among the python plugins (`python -m simrun.manifest`); a type which none of these has may be one of the sources of the run, whose snapshots (`SIMRUN_EDITABLE`) it installs then and looks again. A type whose implementation is `python` runs as the carrier `serve` of `python -m simrun.unit_serve <type>`: a process per instance, which imports the plugin once and answers the messages with its functions (`setup`, `compute_unit`, `merge`, the count of `TaskType.units`), what the functions print going to the log, since the standard output of the process carries the protocol alone. Its own variables:
 
 | variable | meaning |
 | --- | --- |
 | `SIMRUN_IMPLEMENTATION` | the kind of implementation to run instead of the first of the order (`native`, `wasm`, `serve`, `command`, `python`) |
-| `SIMRUN_PYTHON` | the interpreter of the python plugins and of the bridge, `python3` by default |
+| `SIMRUN_PYTHON` | the interpreter of the python plugins, `python3` by default |
 | `SIMRUN_SERVICES` | directories of service manifests |
 | `SIMRUN_GRACE_S` | seconds the running units get after SIGTERM, 60 by default |
 | `SIMRUN_CGROUP_ROOT` | the cgroup v2 directory, `/sys/fs/cgroup` by default (the tests) |
 
-The images of the cluster install the wheel `simrun-bin` with the simrun wheel (`simrun_bin_wheel` and `simrun_wheel` of the settings of the service, see [the service image](deployment.md#the-service-image)), so the pods run the Rust harness; the tests on the k3d cluster check it, and the python harness of `harness: python`.
+The images of the cluster install the wheel simrun (`simrun_wheel` of the settings of the service, see [the service image](deployment.md#the-service-image)), so the pods run its harness; the tests on the k3d cluster check it.
 
 ## The browser host
 

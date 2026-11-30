@@ -1,11 +1,21 @@
+# simrun is the wheel of its binaries (maturin, bindings `bin`, the crate
+# crates/simrun) with the python package of its plugins (src/simrun): `pip install
+# simrun` installs the command line, the services, the harness of the pods and the
+# MCP server, and `simrun.plugins`, `simrun.manifest` and `simrun.unit_serve`, which
+# python task types (sbmlsim) are written with. Built for linux and macOS; Windows
+# is not supported (docs/installation.md).
 [build-system]
-requires = ["hatchling"]
-build-backend = "hatchling.build"
+requires = ["maturin>=1.16,<2"]
+# maturin, which refuses a build on Windows with a clear message (build_backend/)
+build-backend = "simrun_build"
+backend-path = ["build_backend"]
 
 [project]
 name = "simrun"
-dynamic = ["version"]
-description = "Runner of simulation workflows on a k3s cluster with Argo Workflows and Kueue."
+# static, so uv reads the metadata without a build; bumped with the crates
+# (.bumpversion.toml)
+version = "0.5.0"
+description = "Runner of simulation workflows on a k3s cluster with Argo Workflows and Kueue, locally and in the browser."
 readme = "README.md"
 requires-python = ">=3.14"
 license = "MIT"
@@ -19,13 +29,14 @@ maintainers = [
 classifiers = [
 	"Development Status :: 3 - Alpha",
 	"Environment :: Console",
-	"Framework :: FastAPI",
 	"Intended Audience :: Science/Research",
 	"Intended Audience :: System Administrators",
+	"Operating System :: MacOS",
 	"Operating System :: POSIX :: Linux",
 	"Programming Language :: Python :: 3.14",
 	"Programming Language :: Python :: 3.15",
 	"Programming Language :: Python :: Implementation :: CPython",
+	"Programming Language :: Rust",
 	"Topic :: Scientific/Engineering",
 	"Topic :: System :: Clustering",
 	"Topic :: System :: Distributed Computing",
@@ -38,43 +49,19 @@ keywords = [
 	"argo workflows",
 	"kueue",
 	"mcp",
+	"webassembly",
 	"computational modeling",
 ]
 dependencies = [
-	# the service: the API and its server
-	"fastapi>=0.162",
-	"uvicorn>=0.54.0",
-	# the multipart body of an upload of a snapshot
-	"python-multipart>=0.0.33",
-	# the MCP server of the agents
-	"fastmcp>=4.1",
-	# the cluster: Argo workflows and the API of Kubernetes
-	"hera>=7.2",
-	"kubernetes>=37",
-	# the client, the command line and the models
-	"httpx>=0.28.1",
+	# the settings of the task types of the python plugins
 	"pydantic>=2.14",
-	"pyyaml>=6.0.3",
-	"rich>=14",
-	"typer>=0.27",
-	# the pyproject.toml of the temporary project of an environment
-	"tomlkit>=0.15.2",
-	# the Rust binaries of the same release (crates/simrun-bin): the harness of the
-	# pods, `simrun-worker`, `simrun-merge` and `simrun-exec`, and the local service;
-	# built for linux only, elsewhere simrun runs its python harness and service
-	"simrun-bin==0.5.0; sys_platform == 'linux'",
 ]
 
 [project.optional-dependencies]
-# the CWL export of a run (`simrun.cwl`), validated with cwl-utils and run with
-# cwltool, locally or on Slurm
-cwl = [
-	"cwl-utils>=0.46",
-	"cwltool>=3.3.20260925135507",
-]
 dev = [
-	"simrun[cwl]",
 	"bump-my-version>=1.6.7",
+	# the wheel as the release builds it, `maturin build`
+	"maturin>=1.16,<2",
 	"ruff>=0.17.4",
 	"pre-commit>=4.7.0",
 	"ty>=0.0.98",
@@ -84,17 +71,14 @@ dev = [
 	"tox-uv>=1.36.1",
 	"pytest>=9.2.0",
 	"pytest-xdist>=3.8.0",
+	# the tests on the k3d cluster and the smoke workflows: the API of the service,
+	# the workflows and the manifests of the cluster
+	"httpx>=0.28.1",
+	"pyyaml>=6.0.3",
+	"kubernetes>=37",
 	"zensical>=0.0.73",
 	"mkdocstrings-python>=2.0.10",
 ]
-
-[project.scripts]
-# the Rust command line and MCP server of simrun-bin when installed, else the python
-# ones (`simrun.entry`, `SIMRUN_CLI=python`)
-simrun = "simrun.entry:cli"
-simrun-mcp = "simrun.entry:mcp"
-# `simrun-worker`, `simrun-merge` and `simrun-exec` are the Rust binaries of the
-# dependency simrun-bin; `SIMRUN_HARNESS=python` makes them run `simrun.worker`
 
 [project.entry-points."simrun.task_types"]
 command = "simrun.plugins_builtin:COMMAND"
@@ -108,21 +92,25 @@ Issues = "https://github.com/matthiaskoenig/simrun/issues"
 Changelog = "https://github.com/matthiaskoenig/simrun/tree/develop/release-notes"
 Download = "https://pypi.org/project/simrun"
 
-[tool.hatch.version]
-path = "./src/simrun/__init__.py"
-
-[tool.hatch.build.targets.wheel]
-# the package with its data, `build_constraints.txt`
-packages = ["src/simrun"]
-# the built web app, gitignored: the release copies frontend/dist there before the
-# build (docs/development.md); a build without it has no web app
-artifacts = ["src/simrun/web/**"]
-
-[tool.hatch.build.targets.sdist]
-# the built web app, so a wheel built from the sdist has it too
-artifacts = ["src/simrun/web/**"]
-# the Rust workspace is no part of the python package (yet), see docs/development.md
-exclude = ["/crates", "/Cargo.toml", "/Cargo.lock", "/rust-toolchain.toml"]
+[tool.maturin]
+# the binaries of crates/simrun and the python package src/simrun in one wheel
+manifest-path = "crates/simrun/Cargo.toml"
+bindings = "bin"
+python-source = "src"
+python-packages = ["simrun"]
+# the built web app, gitignored: the job `wheels` copies frontend/dist to
+# build/wheel-data/data/share/simrun/web before a build (docs/development.md), which
+# is installed into `<prefix>/share/simrun/web`, where the binaries find it; a
+# build without it has no web app
+data = "build/wheel-data"
+# the binaries without their symbols, a third of their size
+strip = true
+# the sdist has the whole workspace, its Cargo.lock and the built web app
+include = [
+	{ path = "build/wheel-data/**/*", format = "sdist" },
+	{ path = "build_backend/simrun_build.py", format = "sdist" },
+	{ path = "rust-toolchain.toml", format = "sdist" },
+]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
@@ -130,11 +118,6 @@ testpaths = ["tests"]
 # The tests on the k3d cluster are not part of a normal run, they need docker and
 # create a cluster: `SIMRUN_K3D=1 pytest -m cluster` runs them
 addopts = "-n auto -m 'not cluster'"
-filterwarnings = [
-    # beartype (through fastmcp and py-key-value) checks a protocol which is not
-    # runtime checkable with issubclass, which python 3.15 deprecates
-    "ignore:<class 'key_value.aio.protocols.key_value.AsyncKeyValue'> isn't explicitly decorated with @runtime_checkable:DeprecationWarning",
-]
 markers = [
     "cluster: needs a running k3s cluster, run on demand with `-m cluster`",
 ]
@@ -146,19 +129,23 @@ markers = [
 root = ["./src", "./tests/cluster", "./tests/smoke"]
 
 [tool.ty.src]
-include = ["src", "tests", "scripts"]
+include = ["src", "tests", "scripts", "build_backend"]
 
 [tool.ty.terminal]
 # warnings are failures: keep the codebase free of any diagnostic
 error-on-warning = true
 
 [tool.uv]
-# the version is read from `__init__.py`: a bump of it refreshes the metadata
-# of the editable install, which `importlib.metadata` reads
-cache-keys = [{ file = "pyproject.toml" }, { file = "src/simrun/__init__.py" }]
-
-[tool.uv.sources]
-# the binaries of this checkout, built by maturin when the environment is synced
-# (`--no-install-package simrun-bin` leaves them out, as the jobs of the python
-# tests do); a published simrun depends on the simrun-bin of PyPI
-simrun-bin = { path = "crates/simrun-bin" }
+# the wheel is built again when a source of the workspace changes
+cache-keys = [
+	{ file = "pyproject.toml" },
+	{ file = "src/simrun/**/*.py" },
+	{ file = "Cargo.toml" },
+	{ file = "Cargo.lock" },
+	{ file = "crates/*/Cargo.toml" },
+	{ file = "crates/*/src/**/*.rs" },
+	# what the crates include in their binaries
+	{ file = "crates/*/manifests/*.json" },
+	{ file = "crates/*/schemas/*.json" },
+	{ file = "crates/*/data/*" },
+]

@@ -48,7 +48,7 @@ use simrun_exec::sources::shadow_tree;
 /// name which a model repository does not use.
 pub const SHADOWS_DIR: &str = ".simrun-store";
 /// The pinned versions of the build backends, the file `build_constraints.txt` of
-/// simrun (written into `data/` by `scripts/rust_parity.py`).
+/// simrun (written into `data/` by the python implementation of simrun 0.5 (its `scripts/rust_parity.py`)).
 pub const BUILD_CONSTRAINTS: &str = include_str!("../data/build_constraints.txt");
 /// The name of the file of [`BUILD_CONSTRAINTS`] in its messages.
 pub const BUILD_CONSTRAINTS_FILE: &str = "build_constraints.txt";
@@ -78,7 +78,7 @@ with open(out, "w") as handle:
 /// outside of the image, so a build downloads only the wheels an earlier one did
 /// not.
 pub const UV_CACHE: &str = "/root/.cache/uv";
-/// The directory of the wheels of simrun and simrun-bin in the harness image, the
+/// The directory of the wheel simrun in the harness image, the
 /// image of the service (`deploy/service/Dockerfile`).
 pub const HARNESS_DIR: &str = "/opt/simrun";
 /// A requirement locked from a git repository, e.g. `pkpdsim @ git+https://...`.
@@ -695,15 +695,15 @@ pub fn image_ref(env: &Environment, registry: &str, dockerfile_text: &str) -> St
 /// The packages are installed with their bytecode compiled, so a pod does not
 /// compile the modules it imports, and with the downloads of uv in a cache of
 /// `BuildKit` ([`UV_CACHE`]), so a build after a change of a dependency downloads
-/// only what changed. `simrun` and its binaries `simrun-bin` are the last layer: a
-/// new harness rebuilds only it. The pinned requirements are written with a
-/// heredoc, and the wheels are copied from the harness image ([`HARNESS_DIR`] of
+/// only what changed. The wheel `simrun` (the binaries of the harness) is the last
+/// layer: a new harness rebuilds only it. The pinned requirements are written with
+/// a heredoc, and the wheel is copied from the harness image ([`HARNESS_DIR`] of
 /// the image of the service), so the build context is the Dockerfile alone. The
 /// model and the libraries are installed at pod start.
 ///
 /// `base_image` is the base image with uv and the python of the environment in the
-/// registry of the cluster, `wheel` and `bin_wheel` the file names of the wheels of
-/// simrun and `simrun-bin` in [`HARNESS_DIR`] of `harness_image`, and
+/// registry of the cluster, `wheel` the file name of the wheel simrun in
+/// [`HARNESS_DIR`] of `harness_image`, and
 /// `system_packages` the Debian packages installed before the requirements (`git`
 /// as well when a requirement is locked from a git repository).
 pub fn dockerfile(
@@ -711,7 +711,6 @@ pub fn dockerfile(
     base_image: &str,
     wheel: &str,
     system_packages: &[String],
-    bin_wheel: &str,
     harness_image: &str,
 ) -> String {
     let mut packages: Vec<&str> = system_packages.iter().map(String::as_str).collect();
@@ -745,9 +744,9 @@ pub fn dockerfile(
          SIMRUN_REQUIREMENTS\n\
          {uv_run} uv pip install --no-deps --compile-bytecode {strategy}-r \
          /tmp/requirements.txt && rm /tmp/requirements.txt\n\
-         COPY --from={harness_image} {HARNESS_DIR}/{wheel} {HARNESS_DIR}/{bin_wheel} /tmp/\n\
-         {uv_run} uv pip install --no-deps --compile-bytecode /tmp/{wheel} /tmp/{bin_wheel} && \
-         rm /tmp/{wheel} /tmp/{bin_wheel}\n",
+         COPY --from={harness_image} {HARNESS_DIR}/{wheel} /tmp/\n\
+         {uv_run} uv pip install --no-deps --compile-bytecode /tmp/{wheel} && \
+         rm /tmp/{wheel}\n",
         python = env.python,
         requirements = rstrip(&env.requirements),
     )

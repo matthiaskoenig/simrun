@@ -1,3 +1,0 @@
-# cli
-
-::: simrun.cli

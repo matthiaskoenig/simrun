@@ -9,24 +9,19 @@ to run in minutes and find what breaks a real model before the migration of the
 models does.
 
 The commands run in an environment of their own, `.tools/smoke/venv`: this
-checkout of simrun (with its Rust binaries, the wheel simrun-bin built from
-`crates/simrun-bin`) and the checkouts of sbmlsim and pkdb_models installed editable,
-so the client plans with the plugin of sbmlsim and the local service knows its task
-types. The harness and the local service are the Rust ones, the defaults, unless
-`--harness python` and `--service python` ask for the fallback; on k3d the harness of
-the pods is the one of the cluster configuration of the service (`harness`).
+checkout of simrun (the wheel simrun with its binaries, built by maturin) and the
+checkouts of sbmlsim and pkdb_models installed editable, so the client plans with
+the plugin of sbmlsim and the local service knows its task types.
 
     uv run python tests/smoke/run.py                 # --local, on this machine
     uv run python tests/smoke/run.py --k3d           # on the local test system
-    uv run python tests/smoke/run.py --k3d --cluster-service rust   # the Rust service there
     uv run python tests/smoke/run.py --local --k3d   # both, one after the other
     uv run python tests/smoke/run.py --only sbmlsim  # one of the workflows
-    uv run python tests/smoke/run.py --harness python --service python  # the fallback
     uv run python tests/smoke/run.py --harness-bin target/debug  # the binaries of cargo
 
-`--k3d` runs a service from the environment (the python one, `--cluster-service
-rust` the Rust one) against the cluster of the local test system (`tests/cluster/local.py up` first, which also builds the wheel of the pods
-from this checkout), on a free port, and stops it at the end. After every run the
+`--k3d` runs the service of the environment (`simrun-serve`) against the cluster of
+the local test system (`tests/cluster/local.py up` first, which also builds the
+wheel of the pods from this checkout), on a free port, and stops it at the end. After every run the
 timeline of its tasks shows where the time went (`timeline.py`), with the load of
 the machine, which other work on it changes. The exit code is 0 when every run
 succeeded.
@@ -45,7 +40,6 @@ from pathlib import Path
 
 import httpx
 import timeline
-import yaml
 
 REPO = Path(__file__).resolve().parents[2]
 SMOKE = Path(__file__).resolve().parent
@@ -91,35 +85,23 @@ def _free_port() -> int:
 
 
 @contextlib.contextmanager
-def k3d_service(harness: str, service: str) -> Generator[dict[str, str]]:
-    """A service of the environment against the local test system; its variables.
+def k3d_service(harness_bin: Path | None) -> Generator[dict[str, str]]:
+    """The service of the environment against the local test system; its variables.
 
-    The settings are the ones of the local test system with the harness of the pods;
-    the service is the python one (uvicorn) or the Rust one (`simrun-serve` of the
-    wheel simrun-bin, its python plugins planned with the python of the
-    environment), as the image of the service runs them (`SIMRUN_SERVICE`).
+    The settings are the ones of the local test system; the service is
+    `simrun-serve` of the environment (or of `--harness-bin`), its python plugins
+    planned with the python of the environment, as the image of the service runs it.
     """
     if not K3D.is_file():
         sys.exit(f"{K3D} is missing: run `uv run python tests/cluster/local.py up`")
-    settings = yaml.safe_load(K3D.read_text())
-    settings["cluster"]["harness"] = harness
-    config = TOOLS / "k3d-settings.yaml"
-    config.write_text(yaml.safe_dump(settings, sort_keys=False))
     port = _free_port()
-    env = os.environ | {"KUBECONFIG": str(KUBECONFIG), "SIMRUN_CONFIG": str(config)}
-    if service == "rust":
-        command = [
-            str(VENV / "bin" / "simrun-serve"),
-            *("--host", "127.0.0.1", "--port", str(port)),
-            *("--python", str(VENV / "bin" / "python")),
-        ]
-    else:
-        command = [
-            str(VENV / "bin" / "uvicorn"),
-            *("--factory", "simrun.service.app:serve"),
-            *("--host", "127.0.0.1", "--port", str(port)),
-            *("--log-level", "warning", "--timeout-graceful-shutdown", "5"),
-        ]
+    env = os.environ | {"KUBECONFIG": str(KUBECONFIG), "SIMRUN_CONFIG": str(K3D)}
+    binaries = harness_bin or VENV / "bin"
+    command = [
+        str(binaries / "simrun-serve"),
+        *("--host", "127.0.0.1", "--port", str(port)),
+        *("--python", str(VENV / "bin" / "python")),
+    ]
     process = subprocess.Popen(command, env=env)
     url = f"http://127.0.0.1:{port}"
     try:
@@ -188,31 +170,11 @@ def main() -> None:
     parser.add_argument("--k3d", action="store_true", help="on the local test system")
     parser.add_argument("--only", choices=["sbmlsim", "pkdb_models"])
     parser.add_argument(
-        "--harness",
-        choices=["python", "rust"],
-        default="rust",
-        help="the harness of the tasks, locally and in the pods (docs/unit-abi.md)",
-    )
-    parser.add_argument(
-        "--service",
-        choices=["python", "rust"],
-        default="rust",
-        help="the local service of the local runs (docs/local.md), the Rust one "
-        "runs every task with the Rust harness",
-    )
-    parser.add_argument(
-        "--cluster-service",
-        choices=["python", "rust"],
-        default="python",
-        help="the service of the runs on k3d: the python one (uvicorn), the default "
-        "of the image of the service, or the Rust one (simrun-serve)",
-    )
-    parser.add_argument(
         "--harness-bin",
         type=Path,
         default=None,
-        help="the binaries of the Rust harness and service instead of the ones of "
-        "the environment, e.g. target/debug (cargo build -p simrun-bin)",
+        help="the binaries of simrun instead of the ones of the environment, e.g. "
+        "target/debug (cargo build -p simrun)",
     )
     args = parser.parse_args()
     sbmlsim = args.sbmlsim.expanduser().resolve()
@@ -226,14 +188,10 @@ def main() -> None:
     }
     # the variables of a service of the caller are not the ones of the smoke runs
     env = {k: v for k, v in os.environ.items() if not k.startswith("SIMRUN_")}
-    env["SIMRUN_HARNESS"] = args.harness
-    env["SIMRUN_LOCAL_SERVICE"] = args.service
-    if args.harness_bin is not None:
-        env["SIMRUN_HARNESS_BIN"] = str(args.harness_bin.resolve())
-    print(
-        f"smoke: the {args.harness} harness, the {args.service} local service"
-        + (f", the {args.cluster_service} service on k3d" if args.k3d else "")
-    )
+    harness_bin = None if args.harness_bin is None else args.harness_bin.resolve()
+    if harness_bin is not None:
+        env["SIMRUN_HARNESS_BIN"] = str(harness_bin)
+        print(f"smoke: the binaries of {harness_bin}")
     results: dict[str, bool] = {}
     if args.local or not args.k3d:
         for name, sources in selected.items():
@@ -242,7 +200,7 @@ def main() -> None:
             [str(simrun), "serve", "--local", "--stop"], cwd=LOCAL, env=env, check=False
         )
     if args.k3d:
-        with k3d_service(args.harness, args.cluster_service) as service:
+        with k3d_service(harness_bin) as service:
             for name, sources in selected.items():
                 results[f"{name} on k3d"] = run(simrun, name, sources, env | service)
     failed = [name for name, ok in results.items() if not ok]

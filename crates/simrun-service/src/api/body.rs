@@ -1,7 +1,7 @@
 //! The bodies and query parameters of the routes, validated as `FastAPI` validates
 //! them: the JSON decoded, then the fields of the model with pydantic's lax
 //! semantics (the schemas of the python models, `data/bodies.json`, written by
-//! `scripts/rust_parity.py`), a workflow by the core. A refusal is a 422 whose
+//! the python implementation of simrun 0.5 (its `scripts/rust_parity.py`)), a workflow by the core. A refusal is a 422 whose
 //! `detail` is the list of the errors, `{"type", "loc", "msg", "input"}`, the
 //! location starting with `body` or `query`.
 

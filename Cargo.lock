@@ -2497,6 +2497,25 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e3a9fe34e3e7a50316060351f37187a3f546bce95496156754b601a5fa71b76e"
 
 [[package]]
+name = "simrun"
+version = "0.5.0"
+dependencies = [
+ "clap",
+ "nix",
+ "serde_json",
+ "simrun-backend-argo",
+ "simrun-backend-local",
+ "simrun-cli",
+ "simrun-client",
+ "simrun-core",
+ "simrun-exec",
+ "simrun-mcp",
+ "simrun-service",
+ "tempfile",
+ "tokio",
+]
+
+[[package]]
 name = "simrun-backend-argo"
 version = "0.1.0"
 dependencies = [
@@ -2536,30 +2555,12 @@ dependencies = [
 ]
 
 [[package]]
-name = "simrun-bin"
-version = "0.5.0"
-dependencies = [
- "clap",
- "nix",
- "serde_json",
- "simrun-backend-argo",
- "simrun-backend-local",
- "simrun-cli",
- "simrun-client",
- "simrun-core",
- "simrun-exec",
- "simrun-mcp",
- "simrun-service",
- "tempfile",
- "tokio",
-]
-
-[[package]]
 name = "simrun-cli"
 version = "0.1.0"
 dependencies = [
  "clap",
  "getrandom 0.4.3",
+ "indexmap",
  "log",
  "nix",
  "serde_json",
