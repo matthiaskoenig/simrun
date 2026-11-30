@@ -32,15 +32,23 @@ struct Cli {
 
 #[derive(clap::Args)]
 struct Host {
-    /// The settings of a task: JSON, or @<file> of JSON.
-    #[arg(long, default_value = "{}")]
+    #[arg(
+        long,
+        default_value = "{}",
+        help = "The settings of a task: JSON, or @<file> of JSON."
+    )]
     settings: String,
-    /// An input port, <port>=<directory>; repeated.
-    #[arg(long = "input", value_name = "PORT=DIR")]
+    #[arg(
+        long = "input",
+        value_name = "PORT=DIR",
+        help = "An input port, <port>=<directory>; repeated."
+    )]
     inputs: Vec<String>,
-    /// A host service, <name>/<version>=<argv> (split by white space) of a
-    /// process which answers JSON lines; repeated. simrun.echo/1 is built in.
-    #[arg(long = "service", value_name = "NAME=ARGV")]
+    #[arg(
+        long = "service",
+        value_name = "NAME=ARGV",
+        help = "A host service, <name>/<version>=<argv> (split by white space) of a process which answers JSON lines; repeated. simrun.echo/1 is built in."
+    )]
     services: Vec<String>,
 }
 
