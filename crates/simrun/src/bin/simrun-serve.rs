@@ -12,7 +12,11 @@ use simrun_core::backend::Backend;
 use simrun_service::cluster;
 
 #[derive(Parser)]
-#[command(name = "simrun-serve", about = "The service of simrun on a cluster")]
+#[command(
+    name = "simrun-serve",
+    about = "The service of simrun on a cluster",
+    version
+)]
 struct Cli {
     /// The address to listen on.
     #[arg(long, default_value = "0.0.0.0")]

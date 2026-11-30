@@ -22,7 +22,8 @@ use simrun_service::local::{
 #[derive(Parser)]
 #[command(
     name = "simrun-local",
-    about = "The local service of a project directory"
+    about = "The local service of a project directory",
+    version
 )]
 struct Cli {
     #[command(subcommand)]

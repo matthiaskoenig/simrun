@@ -16,6 +16,8 @@ export SIMRUN_STORE=/mnt/cluster
 
 Every command takes `--json` (except `logs`, which prints the logs as text, `cwl`, which writes a document, and `edit`, which runs until it is stopped) and prints machine-readable JSON instead of tables. A refusal of the service is printed to stderr with exit code 1.
 
+`simrun --version` prints the version of simrun, as every binary of the wheel does (`simrun-mcp`, `simrun-serve`, `simrun-local`, `simrun-worker`, `simrun-merge`, `simrun-exec`, `simrun-abi`).
+
 With `--local` on a command, no variable is needed: it talks to the local service of the current directory, see [Local mode](local.md).
 
 ## Commands
