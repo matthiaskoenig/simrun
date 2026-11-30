@@ -55,6 +55,14 @@
   pointer-events: none;
 }
 
+/* a label with no free spot near its edge, shown on hover and while the edge is selected, above the nodes */
+.vue-flow .edge-label.edge-tooltip {
+  z-index: 2000;
+  border: 1px solid var(--color-line);
+  background: var(--color-surface);
+  color: var(--color-fg);
+}
+
 .vue-flow .vue-flow__minimap {
   background-color: var(--color-surface);
   border: 1px solid var(--color-line);

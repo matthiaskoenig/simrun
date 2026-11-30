@@ -1,21 +1,27 @@
 <!--
-  An edge of the canvases, the edge type `port`: a bezier curve from an output
-  handle to an input handle with an arrowhead whose tip is the visible edge of
-  the input handle, and the label of the edge (the output port it reads) on the
-  middle of the curve when the curve is long enough to stay visible on both
-  sides of it, above the curve otherwise (`lib/edge-geometry.ts`). The label
-  is measured where it is drawn, in the layer of the labels of Vue Flow, above
-  every edge and below the nodes, so no other edge crosses it.
+  An edge of the canvases, the edge type `port`: a line from an output handle
+  to an input handle, Vue Flow's bezier where it passes every card and a way
+  around the cards otherwise, with an arrowhead whose tip is the visible edge
+  of the input handle (`lib/edge-geometry.ts`). Its label (the output port it
+  reads) is placed together with the labels of the other edges of the canvas
+  (`lib/edge-labels.ts`), and the lines of the canvas are laid out together
+  (`lib/edge-layout.ts`): on the middle of the line, beside it, or as a
+  tooltip shown on hover and while the edge is selected. The label is measured
+  where it is drawn, in the layer of the labels of Vue Flow, above every edge
+  and below the nodes; a tooltip is raised above the nodes.
 -->
 <script setup lang="ts">
-import { EdgeLabelRenderer } from "@vue-flow/core";
-import { computed, nextTick, onMounted, ref, watch, type CSSProperties } from "vue";
-import { edgeShape, estimateLabelText, labelBox, placeLabel, type Size } from "../lib/edge-geometry";
+import { EdgeLabelRenderer, useVueFlow } from "@vue-flow/core";
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch, watchEffect, type CSSProperties } from "vue";
+import { edgeShape, estimateLabelText, labelBox, type Rect, type Size } from "../lib/edge-geometry";
+import { useEdgeLayout } from "../lib/edge-layout";
 
 // Vue Flow passes every prop of an edge (`EdgeProps`); these are the ones the edge draws with
 defineOptions({ inheritAttrs: false });
 const props = defineProps<{
   id: string;
+  source: string;
+  sourceHandleId?: string | null;
   sourceX: number;
   sourceY: number;
   targetX: number;
@@ -23,9 +29,17 @@ const props = defineProps<{
   label?: unknown;
   style?: CSSProperties;
   interactionWidth?: number;
+  selected?: boolean;
 }>();
 
-const shape = computed(() => edgeShape({ x: props.sourceX, y: props.sourceY }, { x: props.targetX, y: props.targetY }));
+// the cards of the canvas, in flow coordinates
+const { id: flowId, getNodes } = useVueFlow();
+const cards = computed<Rect[]>(() =>
+  getNodes.value
+    .filter((node) => !node.hidden && node.dimensions.width > 0 && node.dimensions.height > 0)
+    .map((node) => ({ x: node.computedPosition.x, y: node.computedPosition.y, ...node.dimensions })),
+);
+
 const text = computed(() => (typeof props.label === "string" ? props.label : ""));
 const stroke = computed(() => String(props.style?.stroke ?? "var(--color-edge)"));
 // the width of the invisible path which takes the clicks, the default of Vue Flow's edges
@@ -47,21 +61,54 @@ onMounted(() => {
 watch(text, () => void nextTick(measure));
 
 const box = computed(() => measured.value ?? labelBox(estimateLabelText(text.value)));
-const label = computed(() => placeLabel(shape.value.curve, box.value));
+
+const edges = useEdgeLayout(flowId, () => cards.value);
+watchEffect(() =>
+  edges.set({
+    id: props.id,
+    source: { x: props.sourceX, y: props.sourceY },
+    target: { x: props.targetX, y: props.targetY },
+    net: `${props.source}.${props.sourceHandleId ?? ""}`,
+    label: text.value ? box.value : null,
+  }),
+);
+onBeforeUnmount(() => {
+  edges.remove(props.id);
+  edges.release();
+});
+// the shape of the edge laid out with the others, its own until the layout has it
+const shape = computed(
+  () => edges.shape(props.id) ?? edgeShape({ x: props.sourceX, y: props.sourceY }, { x: props.targetX, y: props.targetY }, cards.value),
+);
+const placement = computed(() => edges.label(props.id));
+
+// a label which is a tooltip shows while the pointer is on the edge or the edge is selected
+const hovered = ref(false);
+const shown = computed(() => placement.value !== undefined && (placement.value.mode !== "tooltip" || hovered.value || props.selected === true));
 </script>
 
 <template>
-  <path :id="id" class="vue-flow__edge-path" :d="shape.path" :style="style" />
-  <path :d="shape.path" fill="none" stroke-opacity="0" :stroke-width="hitWidth" class="vue-flow__edge-interaction" />
+  <path :id="id" class="vue-flow__edge-path" :d="shape.path" :style="style" @mouseenter="hovered = true" @mouseleave="hovered = false" />
+  <path
+    :d="shape.path"
+    fill="none"
+    stroke-opacity="0"
+    :stroke-width="hitWidth"
+    class="vue-flow__edge-interaction"
+    @mouseenter="hovered = true"
+    @mouseleave="hovered = false"
+  />
   <polygon data-arrow :points="shape.arrow" :style="{ fill: stroke }" />
   <EdgeLabelRenderer v-if="text">
+    <!-- hidden by visibility, so a tooltip keeps the size it is placed with -->
     <div
       ref="labelEl"
       data-label
       :data-edge="id"
-      :data-on-edge="label.onEdge"
+      :data-mode="placement?.mode"
       class="edge-label"
-      :style="{ transform: `translate(${label.x - box.width / 2}px, ${label.y - box.height / 2}px)` }"
+      :class="{ 'edge-tooltip': placement?.mode === 'tooltip', invisible: !shown }"
+      :style="placement ? { transform: `translate(${placement.x - box.width / 2}px, ${placement.y - box.height / 2}px)` } : undefined"
     >
       {{ text }}
     </div>

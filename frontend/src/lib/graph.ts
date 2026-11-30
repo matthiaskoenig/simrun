@@ -16,6 +16,11 @@ import { estimateLabelText, labelBox, labelGap } from "./edge-geometry";
 export const NODE_PX = 256;
 /** The least distance of two columns, a node and its edges. */
 export const COLUMN_PX = 320;
+/**
+ * The smallest zoom of the canvases, small enough that the view fits a
+ * workflow of several columns with its padding on a phone (390 px).
+ */
+export const MIN_ZOOM = 0.1;
 /** The distance of two rows, a node with its worker bars and some air. */
 export const ROW_PX = 200;
 

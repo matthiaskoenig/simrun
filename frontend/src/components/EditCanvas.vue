@@ -17,7 +17,7 @@ import { MiniMap } from "@vue-flow/minimap";
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import type { TaskEstimate, TaskTypeView, Workflow } from "../api/client";
 import { DRAG_TYPE, addTask, connect, disconnect, inputPorts, panInto, removeTask } from "../lib/edit-graph";
-import { COLUMN_PX, layout } from "../lib/graph";
+import { COLUMN_PX, MIN_ZOOM, layout } from "../lib/graph";
 import { kindOf } from "../lib/kinds";
 import EditNode from "./EditNode.vue";
 import FlowEdge from "./FlowEdge.vue";
@@ -68,6 +68,12 @@ const nodes = computed<Node[]>(() => props.workflow.tasks.map((task) => ({ id: t
 
 const selectedEdge = ref<string | null>(null);
 
+/** The number of output ports of a task, 0 for a task of an unknown type. */
+function outputsOf(id: string): number {
+  const spec = specs.value.get(id);
+  return (spec && typesByName.value.get(spec.type)?.outputs.length) ?? 0;
+}
+
 const edges = computed<Edge[]>(() =>
   props.workflow.tasks.flatMap((task) =>
     Object.entries(task.inputs ?? {}).flatMap(([port, input]): Edge[] => {
@@ -85,7 +91,9 @@ const edges = computed<Edge[]>(() =>
           sourceHandle: sourcePort,
           target: task.id,
           targetHandle: port,
-          label: sourcePort,
+          // the name of the output is on the row of its handle: a label only tells which of several outputs the edge reads
+          label: outputsOf(source) === 1 ? undefined : sourcePort,
+          ariaLabel: `${source}.${sourcePort} to ${task.id}.${port}`,
           style: { stroke, strokeWidth: 2 },
         },
       ];
@@ -225,7 +233,7 @@ defineExpose({ onConnect, rename });
       id="editor"
       :nodes="nodes"
       :edges="edges"
-      :min-zoom="0.3"
+      :min-zoom="MIN_ZOOM"
       :max-zoom="1.6"
       :nodes-connectable="true"
       :delete-key-code="null"

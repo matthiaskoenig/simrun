@@ -1,6 +1,8 @@
 import { flushPromises, mount } from "@vue/test-utils";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { TaskTypeView, Workflow } from "../api/client";
+import { VueFlow, type Edge } from "@vue-flow/core";
+import { MIN_ZOOM } from "../lib/graph";
 import EditCanvas from "./EditCanvas.vue";
 
 const type = (name: string, inputs: string[], outputs: string[]): TaskTypeView => ({
@@ -43,6 +45,33 @@ function mountCanvas(wf: Workflow = workflow) {
 }
 
 describe("EditCanvas", () => {
+  it("labels an edge only when its source has several outputs, whose names the rows of the handles show", async () => {
+    const many = [...types, type("split", [], ["left", "right"])];
+    const wf = {
+      name: "w",
+      tasks: [
+        { id: "a", type: "gen", settings: {} },
+        { id: "s", type: "split", settings: {} },
+        { id: "b", type: "use", settings: {}, inputs: { x: "a.out", y: "s.right" } },
+      ],
+    } as Workflow;
+    const wrapper = mount(EditCanvas, {
+      props: { workflow: wf, types: many, estimate: {}, taskErrors: {}, selected: null },
+      attachTo: document.body,
+    });
+    await flushPromises();
+    const flow = wrapper.findComponent(VueFlow);
+    const edges = flow.props("edges") as Edge[];
+    expect(edges.map((e) => [e.id, e.type, e.label])).toEqual([
+      ["a.out->b.x", "port", undefined],
+      ["s.right->b.y", "port", "right"],
+    ]);
+    expect(edges.map((e) => e.ariaLabel)).toEqual(["a.out to b.x", "s.right to b.y"]);
+    // small enough that a workflow of several columns fits a phone
+    expect(flow.props("minZoom")).toBe(MIN_ZOOM);
+    wrapper.unmount();
+  });
+
   it("renders a node per task and a handle per port", async () => {
     const wrapper = mountCanvas();
     await flushPromises();
