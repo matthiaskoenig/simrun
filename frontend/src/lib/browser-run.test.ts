@@ -12,10 +12,9 @@ describe("browserOf", () => {
     expect(browserOf(runRecord({ backend: "browser" }), false)).toBe("other");
   });
 
-  it("is none for a run of a backend of the service, or a record without a backend", () => {
+  it("is none for a run of a backend of the service", () => {
     expect(browserOf(runRecord({ backend: "argo" }), false)).toBeNull();
     expect(browserOf(runRecord({ backend: "local" }), false)).toBeNull();
-    expect(browserOf(runRecord({ backend: null }), false)).toBeNull();
     expect(browserOf(runRecord(), false)).toBeNull();
   });
 });

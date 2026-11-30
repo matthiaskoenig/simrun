@@ -189,7 +189,6 @@ fn source(snapshot: &str, path: Option<&Path>) -> SourceProvenance {
         snapshot: snapshot.to_owned(),
         patch: None,
         path: path.map(|p| p.to_string_lossy().into_owned()),
-        rest: IndexMap::new(),
     }
 }
 
@@ -240,8 +239,7 @@ impl Fixture {
             pending_cancel: false,
             pending_logs: false,
             local_commands: run.local_commands,
-            backend: Some("local".into()),
-            rest: IndexMap::new(),
+            backend: "local".into(),
             workflow,
         };
         let mut plans: IndexMap<String, TaskPlan> = IndexMap::new();
@@ -1244,8 +1242,7 @@ fn a_closed_backend_refuses_a_run() {
         pending_cancel: false,
         pending_logs: false,
         local_commands: None,
-        backend: Some("local".into()),
-        rest: IndexMap::new(),
+        backend: "local".into(),
     };
     let refused = f.backend.submit(
         &record,

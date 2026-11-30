@@ -1,4 +1,4 @@
-//! The index of the runs in SQLite beside the run store, `simrun.service.index`.
+//! The index of the runs in SQLite beside the run store.
 //!
 //! The store stays the source of truth: the index is rebuilt from the records at
 //! the start of the service and updated after every record the service writes
@@ -9,10 +9,9 @@
 //! of every run. The controller follows only the live runs (not ended, or with a
 //! release, a cancellation or the logs pending).
 //!
-//! The table and its rows are the ones of the python index (the same columns, the
-//! times as `datetime.isoformat()` writes them, the summary as pydantic writes it),
-//! so the python and the Rust service read each other's files; the file is shared
-//! with the learned resources (`simrun.sqlite` of the local service).
+//! The times are written as `datetime.isoformat()` writes them and the summary as
+//! [`RunSummary::to_json_compact`] writes it; the file is shared with the learned
+//! resources (`simrun.sqlite` of the local service).
 
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
@@ -195,16 +194,12 @@ impl RunIndex {
         }
         let con = index.connect()?;
         con.query_row("PRAGMA journal_mode=WAL", [], |_| Ok(()))?;
-        let columns = table_columns(&con, "runs")?;
-        if !columns.is_empty() && !columns.iter().any(|c| c == "pending_logs") {
-            con.execute("DROP TABLE runs", [])?;
-        }
         con.execute(
             "CREATE TABLE IF NOT EXISTS runs (\
              id TEXT PRIMARY KEY, owner TEXT NOT NULL, agent TEXT, grp TEXT, \
              workflow TEXT NOT NULL, state TEXT NOT NULL, created TEXT NOT NULL, \
              finished TEXT, pending_release TEXT, pending_cancel INTEGER NOT NULL, \
-             pending_logs INTEGER NOT NULL DEFAULT 0, \
+             pending_logs INTEGER NOT NULL, \
              snapshots TEXT NOT NULL, summary TEXT NOT NULL)",
             [],
         )?;
@@ -353,14 +348,6 @@ impl RunIndex {
             })
             .collect()
     }
-}
-
-/// The columns of a table, none when it does not exist.
-pub(crate) fn table_columns(con: &Connection, table: &str) -> Result<Vec<String>, rusqlite::Error> {
-    let mut query = con.prepare(&format!("PRAGMA table_info({table})"))?;
-    query
-        .query_map([], |row| row.get::<_, String>(1))?
-        .collect()
 }
 
 /// The run store of the service: every record it writes is indexed too,

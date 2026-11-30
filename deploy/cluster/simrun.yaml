@@ -1,8 +1,7 @@
-# The service of simrun: the API (`uvicorn --factory simrun.service.app:serve`) and
-# the controller, on the run store and a local volume for its SQLite file, with the
-# rights of `simrun.service.argo_backend.ArgoBackend`. The image of the service is
-# simrun with its dependencies, pushed to the registry; the tokens are a Secret
-# (`simrun.service.auth.load_tokens`).
+# The service of simrun: the API and the controller (`simrun-serve`), on the run
+# store and a local volume for its SQLite file, with the rights of the Argo backend
+# (`simrun_backend_argo::kube::ArgoBackend`). The image of the service is the wheel
+# simrun with its dependencies, pushed to the registry; the tokens are a Secret.
 apiVersion: v1
 kind: ServiceAccount
 metadata:

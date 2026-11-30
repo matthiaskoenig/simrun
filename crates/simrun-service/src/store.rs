@@ -179,8 +179,7 @@ mod tests {
             pending_cancel: false,
             pending_logs: false,
             local_commands: None,
-            backend: None,
-            rest: IndexMap::new(),
+            backend: "fake".to_owned(),
         }
     }
 

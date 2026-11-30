@@ -28,7 +28,7 @@ The local service is `simrun-local` of the wheel (`crates/simrun-service`); a `-
 
 The command passes it the python of the python task types, of their units and of the tasks (`--python`, see [the python of the plugins](installation.md#the-python-of-the-plugins)), the environment `service.json` records (`--environment`: the python, the simrun version and the hash of the task types, which `python -m simrun.manifest --environment` answers), so a command of another environment restarts it, and the built web app (`--web`). The service runs every task through the harness of the wheel (`simrun-worker`, `simrun-exec`, see [Unit ABI](unit-abi.md#the-harness)), a python task type as the processes of `python -m simrun.unit_serve <type>`.
 
-The files of `.simrun/` are the ones of simrun 0.5, whose python service the directory may have had before: the store, the index and the tokens are read as they are. The settings of a python task type are validated against the JSON Schema of its manifest, so a validator of its settings model which the schema does not hold is checked by the type when the task runs (or by its `plan`), not at the submission.
+The settings of a python task type are validated against the JSON Schema of its manifest, so a validator of its settings model which the schema does not hold is checked by the type when the task runs (or by its `plan`), not at the submission.
 
 ## The web app
 

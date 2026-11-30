@@ -41,10 +41,6 @@ uv run --project simrun simrun --help
 
 The binaries run the task types of the python plugins (e.g. [sbmlsim](https://github.com/matthiaskoenig/sbmlsim)) with a python which has simrun and the plugins installed: `SIMRUN_PYTHON`, else the python beside the binaries (the environment the wheel was installed into), else `python3` of the `PATH`. An installation into a virtual environment or with `uv tool` finds it by itself; set `SIMRUN_PYTHON` when the binaries are not beside the python of the plugins (e.g. `pip install --user`).
 
-## Upgrading from simrun 0.5
-
-simrun 0.5 installed its binaries with a second wheel, `simrun-bin`, which is no longer released: the wheel `simrun` carries them. Uninstall it before the upgrade, `pip uninstall simrun-bin`, since its files would overlap with the ones of `simrun` (`uv sync` of a project removes it by itself).
-
 ## Check the installation
 
 ```bash

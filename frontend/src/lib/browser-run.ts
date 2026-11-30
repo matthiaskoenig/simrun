@@ -18,7 +18,7 @@ export type BrowserRun = "this" | "other";
  * `run` is its record or its item of the list, `here` a run of the store of
  * this browser.
  */
-export function browserOf(run: { backend?: string | null }, here: boolean): BrowserRun | null {
+export function browserOf(run: { backend: string }, here: boolean): BrowserRun | null {
   if (here) return "this";
   return run.backend === BROWSER_BACKEND ? "other" : null;
 }

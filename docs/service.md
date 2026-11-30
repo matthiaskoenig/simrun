@@ -6,11 +6,7 @@ The service is the HTTP API which the command line, the MCP server, the web app 
 SIMRUN_CONFIG=/etc/simrun/settings.yaml simrun-serve --host 0.0.0.0 --port 8000 --python /opt/venv/bin/python
 ```
 
-`simrun serve` (without `--local`) runs it as well. It reads the settings of `SIMRUN_CONFIG`, runs the python task types of the plugins of its `--python` (their units counted by `python -m simrun.unit_serve` and their settings validated by the JSON Schema of their manifests, as the [local service](local.md#the-service) does) and talks to the cluster with kube-rs (the service account of the pod, else `KUBECONFIG`). The setting `backend` names the backend: `argo` (Argo Workflows, Kueue and BuildKit, the default), `local` (the processes of this machine) or `fake` (one in memory, which the test of the image of the service uses); the python names of simrun 0.5 (`simrun.service.argo_backend:backend`, `simrun.service.local_backend:backend`, `simrun.testing:FakeBackend`) are read as these, another name is refused.
-
-## The python service of simrun 0.5
-
-Up to simrun 0.5 the service of a cluster was a python service (FastAPI); since 0.6 it is `simrun-serve`, and the python service is retired. Both have the same API, settings, tokens, records, index and learned resources, so either takes up the runs of the other on one store. A cluster which needs the python service again runs the image and the manifests of the tag 0.5.0 (`deploy/cluster` and `deploy/service/Dockerfile` of 0.5.0, the image `simrun-service:0.5.0` with `SIMRUN_SERVICE=python`, and the settings of 0.5.0, which name the wheel `simrun-bin` beside the one of simrun) on the same store, see [Cluster deployment](deployment.md). The fallback is kept for the release 0.6, until the service of Rust has run on the cluster for a week.
+`simrun serve` (without `--local`) runs it as well. It reads the settings of `SIMRUN_CONFIG`, runs the python task types of the plugins of its `--python` (their units counted by `python -m simrun.unit_serve` and their settings validated by the JSON Schema of their manifests, as the [local service](local.md#the-service) does) and talks to the cluster with kube-rs (the service account of the pod, else `KUBECONFIG`). The setting `backend` names the backend: `argo` (Argo Workflows, Kueue and BuildKit, the default), `local` (the processes of this machine) or `fake` (one in memory, which the test of the image of the service uses); another name is refused.
 
 ## Authentication
 

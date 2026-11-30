@@ -42,7 +42,7 @@ fn the_service_of_the_settings_answers_with_its_backend() {
         root.join("settings.yaml"),
         format!(
             "store: {0}/store\ndb: {0}/simrun.sqlite\ntokens: {0}/tokens.yaml\nowner: mk\n\
-             backend: simrun.testing:FakeBackend\ncluster: {{registry: 'localhost:5000'}}\n",
+             backend: fake\ncluster: {{registry: 'localhost:5000'}}\n",
             root.display()
         ),
     )

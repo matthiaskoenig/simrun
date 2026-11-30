@@ -79,10 +79,6 @@ The plugins are installed with their dependencies at the versions of the lock of
 
 A client without the store mounted (`SIMRUN_STORE`) uploads its snapshots through the API, and the service spools an upload to its temporary directory (`TMPDIR`, else `/tmp`) before it moves the files into the store: the container's `/tmp` must hold up to `max_upload_bytes` (2 GiB by default) per concurrent upload, so give the pod the ephemeral storage for it or mount a volume at `/tmp`.
 
-## The python service of simrun 0.5
-
-Up to simrun 0.5 the image ran the python service (uvicorn) by default and the wheels of simrun and of its binaries (`simrun-bin`); since 0.6 it runs `simrun-serve` and carries the one wheel. A cluster which must fall back to the python service for the release 0.6 applies `deploy/cluster` of the tag 0.5.0 with the image `simrun-service:0.6.2` built from the tag (its Dockerfile, its context with both wheels and `SIMRUN_SERVICE=python`, the default of that image): the store, the index and the learned resources are the ones of 0.6, which the service of either version reads and writes. The images of the environments it builds then carry the harness of 0.5.
-
 ## Builds of the images of the environments
 
 An image is built by a Job of `buildctl`, which sends the build context (a ConfigMap of its files, owned by the Job; the Dockerfile alone, which copies the wheel simrun from the `harness_image`) to the BuildKit daemon of the cluster and pushes the image to the registry with the credentials of the optional Secret `simrun-registry-auth`; whether the registry has an image is asked its API.

@@ -2,10 +2,7 @@
 //!
 //! Layout: `<store>/runs/<id>/run.json` the record, `<store>/runs/<id>/tasks/<task>/`
 //! a task (`settings.json`, `provenance.json`, `out/`, `units/`, `workers/`,
-//! `logs/`, `progress.jsonl`). The records are the pydantic models of the python
-//! implementation with their field names, order, enums and defaults; a field this
-//! implementation does not know is kept in `rest` and written again after the
-//! known ones, so a record of another version loses nothing on a rewrite. A record
+//! `logs/`, `progress.jsonl`). A record has every field, in a fixed order; it
 //! is written as pydantic's `model_dump_json(indent=2)` writes it
 //! ([`RunRecord::to_json`]): the separators and the escapes of `serde_json` (which
 //! pydantic-core writes with) and the floats as pydantic writes them
@@ -128,11 +125,7 @@ pub struct SourceProvenance {
     /// Stored `git diff HEAD --binary`, relative to the store root.
     pub patch: Option<String>,
     /// The working tree of a source recorded without a snapshot.
-    #[serde(default)]
     pub path: Option<String>,
-    /// Fields of another version, kept on a rewrite.
-    #[serde(flatten)]
-    pub rest: IndexMap<String, Json>,
 }
 
 /// How the local backend runs the `command` tasks of a run.
@@ -183,37 +176,25 @@ pub struct RunRecord {
     /// A message, e.g. the failure.
     pub message: Option<String>,
     /// Time the image of the run was ready and its workflow was submitted.
-    #[serde(default)]
     pub built: Option<Timestamp>,
     /// The attempts of the pods killed for memory per worker.
-    #[serde(default)]
     pub oom_kills: IndexMap<String, Vec<i64>>,
     /// The time the service first saw a coordinator which merges succeed without
     /// the marker of its merge, by task id.
-    #[serde(default)]
     pub merge_pending: IndexMap<String, Timestamp>,
     /// A reserved node whose release failed.
-    #[serde(default)]
     pub pending_release: Option<String>,
     /// Whether the workflow must still be cancelled.
-    #[serde(default)]
     pub pending_cancel: bool,
     /// Whether the logs of the pods of an ended run must still be kept.
-    #[serde(default)]
     pub pending_logs: bool,
     /// How the local backend runs the `command` tasks of the run.
-    #[serde(default)]
     pub local_commands: Option<LocalCommands>,
     /// The backend which ran the run: the name of the backend of the service
     /// which took it (`local`, `argo`, as `GET /backends` names it), or
     /// [`BROWSER_BACKEND`] for a run of the web app in a browser, uploaded with
-    /// `POST /runs/import`. None in a record of simrun 0.6.1 and before, which
-    /// is written again without it, byte for byte.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub backend: Option<String>,
-    /// Fields of another version, kept on a rewrite.
-    #[serde(flatten, skip_serializing_if = "IndexMap::is_empty")]
-    pub rest: IndexMap<String, Json>,
+    /// `POST /runs/import`.
+    pub backend: String,
 }
 
 impl RunRecord {
@@ -378,10 +359,8 @@ pub struct RunSummary {
     /// A message, e.g. the failure.
     pub message: Option<String>,
     /// The backend which ran the run, [`RunRecord::backend`]: the list of the
-    /// runs marks the runs of a browser. None in a summary of simrun 0.6.1 and
-    /// before (the index of the runs keeps it), which is written again without it.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub backend: Option<String>,
+    /// runs marks the runs of a browser.
+    pub backend: String,
 }
 
 /// A new run id, `YYYYMMDD-HHMMSS-<6 hex>`, of a time and three random bytes.

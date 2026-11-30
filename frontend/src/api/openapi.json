@@ -982,15 +982,8 @@
             "title": "Agent"
           },
           "backend": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Backend"
+            "title": "Backend",
+            "type": "string"
           },
           "created": {
             "format": "date-time",
@@ -1074,24 +1067,25 @@
           }
         },
         "required": [
-          "id",
-          "state",
-          "group",
-          "submitted_by",
           "agent",
-          "priority",
-          "tasks",
+          "backend",
           "created",
           "finished",
+          "group",
+          "id",
           "message",
           "owner",
+          "priority",
+          "state",
+          "submitted_by",
+          "tasks",
           "workflow"
         ],
         "title": "RunItem",
         "type": "object"
       },
       "RunRecord": {
-        "description": "The record of a run.\n\nAttributes:\n    id: Run id, `YYYYMMDD-HHMMSS-<6 hex>`.\n    submitted_by: Submitting user.\n    owner: Owner of the run.\n    agent: Agent which submitted the run.\n    priority: Priority in the queue.\n    group: Group of the run.\n    workflow: The workflow.\n    sources: Provenance of the snapshots of the sources.\n    image: Container image.\n    reserve: Reservation.\n    state: State of the run.\n    tasks: State of every task.\n    plans: The task plans as dicts.\n    backend_name: Name of the backend workflow.\n    created: Time of creation.\n    built: Time the image of the run was ready and the submission of its workflow\n        began, None while its environment is resolved and built.\n    finished: Time of the end.\n    message: A message, e.g. the failure.\n    oom_kills: The attempts of the pods killed for memory per worker (the worker\n        id, the task id of an unsplit task, `<task>-merge` of a merge).\n    merge_pending: The time the service first saw the coordinator of a split task\n        which merges succeeded without the marker of its merge, by task id; the\n        task waits for the marker until `MERGE_MARKER_GRACE_S` of\n        `simrun.service.controller` after it.\n    pending_release: A reserved node whose release failed, retried by the service.\n    pending_cancel: Whether the workflow must still be cancelled, e.g. one which\n        may have been created by a submission that failed.\n    pending_logs: Whether the logs of the pods of an ended run must still be\n        kept in the store (`simrun.service.logs`).\n    local_commands: How the local backend runs the `command` tasks of the run:\n        `direct` its args, `docker` in its image; None the choice of the\n        backend. The Argo backend ignores it.\n    backend: The backend which ran the run: the name of the backend of the\n        service which took it (`local`, `argo`, as `GET /backends` names it),\n        or `browser` for a run of the web app in a browser, uploaded with\n        `POST /runs/import`. None in a record of simrun 0.6.1 and before.",
+        "description": "The record of a run.\n\nAttributes:\n    id: Run id, `YYYYMMDD-HHMMSS-<6 hex>`.\n    submitted_by: Submitting user.\n    owner: Owner of the run.\n    agent: Agent which submitted the run.\n    priority: Priority in the queue.\n    group: Group of the run.\n    workflow: The workflow.\n    sources: Provenance of the snapshots of the sources.\n    image: Container image.\n    reserve: Reservation.\n    state: State of the run.\n    tasks: State of every task.\n    plans: The task plans as dicts.\n    backend_name: Name of the backend workflow.\n    created: Time of creation.\n    built: Time the image of the run was ready and the submission of its workflow\n        began, None while its environment is resolved and built.\n    finished: Time of the end.\n    message: A message, e.g. the failure.\n    oom_kills: The attempts of the pods killed for memory per worker (the worker\n        id, the task id of an unsplit task, `<task>-merge` of a merge).\n    merge_pending: The time the service first saw the coordinator of a split task\n        which merges succeeded without the marker of its merge, by task id; the\n        task waits for the marker until the grace period of the\n        controller after it.\n    pending_release: A reserved node whose release failed, retried by the service.\n    pending_cancel: Whether the workflow must still be cancelled, e.g. one which\n        may have been created by a submission that failed.\n    pending_logs: Whether the logs of the pods of an ended run must still be\n        kept in the store.\n    local_commands: How the local backend runs the `command` tasks of the run:\n        `direct` its args, `docker` in its image; None the choice of the\n        backend. The Argo backend ignores it.\n    backend: The backend which ran the run: the name of the backend of the\n        service which took it (`local`, `argo`, as `GET /backends` names it),\n        or `browser` for a run of the web app in a browser, uploaded with\n        `POST /runs/import`.",
         "properties": {
           "agent": {
             "anyOf": [
@@ -1105,15 +1099,8 @@
             "title": "Agent"
           },
           "backend": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Backend"
+            "title": "Backend",
+            "type": "string"
           },
           "backend_name": {
             "anyOf": [
@@ -1230,12 +1217,10 @@
             "type": "string"
           },
           "pending_cancel": {
-            "default": false,
             "title": "Pending Cancel",
             "type": "boolean"
           },
           "pending_logs": {
-            "default": false,
             "title": "Pending Logs",
             "type": "boolean"
           },
@@ -1295,23 +1280,31 @@
           }
         },
         "required": [
-          "id",
-          "submitted_by",
-          "owner",
           "agent",
-          "priority",
-          "group",
-          "workflow",
-          "sources",
-          "image",
-          "reserve",
-          "state",
-          "tasks",
-          "plans",
+          "backend",
           "backend_name",
+          "built",
           "created",
           "finished",
-          "message"
+          "group",
+          "id",
+          "image",
+          "local_commands",
+          "merge_pending",
+          "message",
+          "oom_kills",
+          "owner",
+          "pending_cancel",
+          "pending_logs",
+          "pending_release",
+          "plans",
+          "priority",
+          "reserve",
+          "sources",
+          "state",
+          "submitted_by",
+          "tasks",
+          "workflow"
         ],
         "title": "RunRecord",
         "type": "object"
@@ -1330,7 +1323,7 @@
         "type": "string"
       },
       "RunSummary": {
-        "description": "The state of a run without its workflow and plans.\n\nAttributes:\n    backend: The backend which ran the run (`backend` of its record), which the\n        list of the runs marks for a run of a browser. None for a run of simrun\n        0.6.1 and before.",
+        "description": "The state of a run without its workflow and plans.\n\nAttributes:\n    backend: The backend which ran the run (`backend` of its record), which the\n        list of the runs marks for a run of a browser.",
         "properties": {
           "agent": {
             "anyOf": [
@@ -1344,15 +1337,8 @@
             "title": "Agent"
           },
           "backend": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Backend"
+            "title": "Backend",
+            "type": "string"
           },
           "created": {
             "format": "date-time",
@@ -1416,16 +1402,17 @@
           }
         },
         "required": [
-          "id",
-          "state",
-          "group",
-          "submitted_by",
           "agent",
-          "priority",
-          "tasks",
+          "backend",
           "created",
           "finished",
-          "message"
+          "group",
+          "id",
+          "message",
+          "priority",
+          "state",
+          "submitted_by",
+          "tasks"
         ],
         "title": "RunSummary",
         "type": "object"
@@ -3140,7 +3127,7 @@
     },
     "/runs/import": {
       "post": {
-        "description": "Take a run computed elsewhere, e.g. in the browser, into the store.\n\nThe body is an uncompressed tar (`application/x-tar`) of `run.json` and the\ndirectories of the tasks, see `simrun.service.run_import`. The run gets the\nidentity of the caller, has no workflow and is not followed by the\ncontroller. 413 for a body above `max_upload_bytes`, 422 for one which is\nnot the archive of a run which ended, 409 for a run the store has.",
+        "description": "Take a run computed elsewhere, e.g. in the browser, into the store.\n\nThe body is an uncompressed tar (`application/x-tar`) of `run.json` and the\ndirectories of the tasks, with the layout of a run in the store. The run gets the\nidentity of the caller, has no workflow and is not followed by the\ncontroller. 413 for a body above `max_upload_bytes`, 422 for one which is\nnot the archive of a run which ended, 409 for a run the store has.",
         "operationId": "import_run_runs_import_post",
         "requestBody": {
           "content": {

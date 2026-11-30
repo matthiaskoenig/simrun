@@ -167,7 +167,6 @@ pub fn provenance(repo: &Path, name: &str) -> Result<SourceProvenance, SourceErr
         snapshot: String::new(),
         patch: None,
         path: Some(resolved.to_string_lossy().into_owned()),
-        rest: indexmap::IndexMap::new(),
     })
 }
 

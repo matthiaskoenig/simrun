@@ -20,7 +20,7 @@ use simrun_core::value::{Map, Value};
 use simrun_core::workflow::ResourceOverride;
 use simrun_exec::report::WorkerReport;
 
-use crate::index::{BUSY_TIMEOUT, table_columns};
+use crate::index::BUSY_TIMEOUT;
 use crate::service_log;
 
 /// Bytes of a GiB.
@@ -60,7 +60,7 @@ pub fn key_of_text(text: &str) -> ResourceKey {
 /// Observations of the workers of past tasks in a SQLite file on a local volume.
 ///
 /// A connection is opened per call, so the store is safe to use from several
-/// threads (and processes, the python service among them).
+/// threads and processes.
 #[derive(Debug, Clone)]
 pub struct ResourceStore {
     db: PathBuf,
@@ -68,8 +68,7 @@ pub struct ResourceStore {
 }
 
 impl ResourceStore {
-    /// Open the store, creating the file and the table if needed; a table of an
-    /// earlier version gets the column `run`.
+    /// Open the store, creating the file and the table if needed.
     pub fn open(db: impl Into<PathBuf>) -> Result<Self, rusqlite::Error> {
         let store = Self {
             db: db.into(),
@@ -84,35 +83,10 @@ impl ResourceStore {
         con.execute(
             "CREATE TABLE IF NOT EXISTS observations (\
              key TEXT NOT NULL, per_worker_gb REAL, seconds_per_unit REAL, \
-             oom INTEGER NOT NULL, created REAL NOT NULL, \
-             run TEXT NOT NULL DEFAULT '')",
+             oom INTEGER NOT NULL, created REAL NOT NULL, run TEXT NOT NULL, \
+             core_seconds REAL, settings TEXT NOT NULL)",
             [],
         )?;
-        if !table_columns(&con, "observations")?
-            .iter()
-            .any(|c| c == "run")
-        {
-            con.execute(
-                "ALTER TABLE observations ADD COLUMN run TEXT NOT NULL DEFAULT ''",
-                [],
-            )?;
-        }
-        if !table_columns(&con, "observations")?
-            .iter()
-            .any(|c| c == "core_seconds")
-        {
-            // a store of simrun 0.4 and before
-            con.execute("ALTER TABLE observations ADD COLUMN core_seconds REAL", [])?;
-        }
-        if !table_columns(&con, "observations")?
-            .iter()
-            .any(|c| c == "settings")
-        {
-            con.execute(
-                "ALTER TABLE observations ADD COLUMN settings TEXT NOT NULL DEFAULT ''",
-                [],
-            )?;
-        }
         con.execute(
             "CREATE INDEX IF NOT EXISTS observations_key ON observations (key)",
             [],

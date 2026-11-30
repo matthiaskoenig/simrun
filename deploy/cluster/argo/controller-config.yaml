@@ -2,7 +2,7 @@
 # by the requests of all its containers and the limits equal the requests for every
 # pod of simrun. The init container copies the argoexec binary (about 150 MB) into
 # the pod, whose page cache counts against its limit: with 128Mi it was killed for
-# memory now and then. `simrun.service.argo_backend.EXECUTOR_CPU` and `EXECUTOR_MEMORY_GB`
+# memory now and then. `EXECUTOR_CPU` and `EXECUTOR_MEMORY_GB` of `simrun_backend_argo::nodes`
 # are these values.
 apiVersion: v1
 kind: ConfigMap

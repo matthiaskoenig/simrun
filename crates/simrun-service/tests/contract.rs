@@ -1,6 +1,5 @@
-//! The contract of the HTTP API: the exchanges of the python service, recorded by
-//! the python service of simrun 0.5 (its `scripts/exchanges.py`) into `tests/data/exchanges/`, replayed against the Rust
-//! service.
+//! The contract of the HTTP API: the recorded exchanges of `tests/data/exchanges/`,
+//! replayed against the service.
 //!
 //! Every recording names the service of its scenario (the owner, the tokens, the
 //! default image, the nodes of the backend with their reservations, the task
@@ -12,16 +11,13 @@
 //! directory of the service). Every answer is checked against the response schema
 //! of `frontend/src/api/openapi.json` for its route and status, and the routes of
 //! the router are the paths and methods of the document.
-//!
-//! Where the Rust service answers differently by design, [`by_design`] says how
-//! the recorded answer is read; nothing else differs.
 
 #![allow(missing_docs)]
 
 use std::collections::{BTreeSet, HashMap};
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, LazyLock};
+use std::sync::Arc;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use axum::Router;
@@ -46,14 +42,6 @@ use tower::ServiceExt;
 /// The response headers of the contract, besides the status and the body.
 const HEADERS: [&str; 3] = ["content-type", "content-disposition", "www-authenticate"];
 
-static PYDANTIC_TEXT: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"^\d+ validation errors? for ").unwrap());
-static PYDANTIC_INPUT: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r", input_value=.*?, input_type=\w+\]").unwrap());
-static PYDANTIC_LINK: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"\n    For further information visit https://errors\.pydantic\.dev/\S+").unwrap()
-});
-
 fn data() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data/exchanges")
 }
@@ -61,37 +49,6 @@ fn data() -> PathBuf {
 fn openapi() -> Json {
     let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../frontend/src/api/openapi.json");
     serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap()
-}
-
-/// How the Rust service answers differently from the python one by design
-/// (`docs/local.md`, "What differs from the python service"), applied to the
-/// recorded answer before the comparison:
-///
-/// - an error of the validation of a body or a parameter has no `ctx` (the
-///   context of the error of pydantic, e.g. the bound of a number), only `type`,
-///   `loc`, `msg` and `input`;
-/// - a refusal whose detail is the text of a validation error of pydantic (the
-///   file list or the scan of an upload of a snapshot) has its count, title,
-///   locations, messages and types, without the `input_value` and `input_type`
-///   of an error and the link to the documentation of the release of pydantic.
-fn by_design(value: &Json) -> Json {
-    match value {
-        Json::String(text) if PYDANTIC_TEXT.is_match(text) => {
-            let text = PYDANTIC_INPUT.replace_all(text, "]");
-            Json::String(PYDANTIC_LINK.replace_all(&text, "").into_owned())
-        }
-        Json::Object(map) => {
-            let error = map.contains_key("loc") && map.contains_key("msg");
-            Json::Object(
-                map.iter()
-                    .filter(|(k, _)| !(error && k.as_str() == "ctx"))
-                    .map(|(k, v)| (k.clone(), by_design(v)))
-                    .collect(),
-            )
-        }
-        Json::Array(items) => Json::Array(items.iter().map(by_design).collect()),
-        other => other.clone(),
-    }
 }
 
 /// The normalization of the recorder: the ids by their order, the times and the
@@ -259,7 +216,7 @@ impl Replay {
             if sent["headers"].get("Content-Type").is_none() {
                 request = request.header("content-type", "application/json");
             }
-            let text = python_json(json);
+            let text = spaced_json(json);
             Body::from(self.normalizer.real(&text))
         } else if let Some(raw) = sent["body_base64"].as_str() {
             Body::from(
@@ -399,19 +356,19 @@ impl Replay {
     }
 }
 
-/// The JSON text of a body as the recorder sends it, `json.dumps` of python:
+/// The JSON text of a body as the recordings send it:
 /// `", "` and `": "` between the items.
-fn python_json(value: &Json) -> String {
+fn spaced_json(value: &Json) -> String {
     match value {
         Json::Object(map) => {
             let items: Vec<String> = map
                 .iter()
-                .map(|(k, v)| format!("{}: {}", Json::String(k.clone()), python_json(v)))
+                .map(|(k, v)| format!("{}: {}", Json::String(k.clone()), spaced_json(v)))
                 .collect();
             format!("{{{}}}", items.join(", "))
         }
         Json::Array(items) => {
-            let items: Vec<String> = items.iter().map(python_json).collect();
+            let items: Vec<String> = items.iter().map(spaced_json).collect();
             format!("[{}]", items.join(", "))
         }
         other => other.to_string(),
@@ -419,14 +376,14 @@ fn python_json(value: &Json) -> String {
 }
 
 /// Where two values differ: the path and the two values of every difference.
-fn differences(at: &str, python: &Json, rust: &Json, found: &mut Vec<String>) {
-    match (python, rust) {
+fn differences(at: &str, expected: &Json, answered: &Json, found: &mut Vec<String>) {
+    match (expected, answered) {
         (Json::Object(a), Json::Object(b)) => {
             for key in a.keys().chain(b.keys().filter(|k| !a.contains_key(*k))) {
                 let (x, y) = (a.get(key), b.get(key));
                 match (x, y) {
                     (Some(x), Some(y)) => differences(&format!("{at}/{key}"), x, y, found),
-                    _ => found.push(format!("{at}/{key}: python {x:?}, rust {y:?}")),
+                    _ => found.push(format!("{at}/{key}: expected {x:?}, answered {y:?}")),
                 }
             }
         }
@@ -435,7 +392,7 @@ fn differences(at: &str, python: &Json, rust: &Json, found: &mut Vec<String>) {
                 differences(&format!("{at}/{i}"), x, y, found);
             }
         }
-        (a, b) if a != b => found.push(format!("{at}: python {a}, rust {b}")),
+        (a, b) if a != b => found.push(format!("{at}: expected {a}, answered {b}")),
         _ => {}
     }
 }
@@ -618,7 +575,7 @@ async fn replay(recording: &Json, document: &Json) -> (Vec<String>, usize) {
         let mut expected = serde_json::Map::new();
         for key in ["status", "headers", "json", "text", "events", "archive"] {
             if let Some(value) = step.get(key) {
-                expected.insert(key.to_owned(), by_design(value));
+                expected.insert(key.to_owned(), value.clone());
             }
         }
         let expected = Json::Object(expected);
@@ -650,10 +607,7 @@ fn recordings() -> Vec<Json> {
         .filter(|p| p.extension().is_some_and(|x| x == "json"))
         .collect();
     files.sort();
-    assert!(
-        !files.is_empty(),
-        "no recordings: the recordings of the python service of simrun 0.5 are fixtures"
-    );
+    assert!(!files.is_empty(), "no recordings in tests/data/exchanges");
     files
         .iter()
         .map(|p| serde_json::from_str(&std::fs::read_to_string(p).unwrap()).unwrap())
@@ -661,7 +615,7 @@ fn recordings() -> Vec<Json> {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn the_rust_service_answers_the_exchanges_of_the_python_service() {
+async fn the_service_answers_the_recorded_exchanges() {
     let document = openapi();
     let mut problems = Vec::new();
     let mut exchanges = 0;
@@ -713,9 +667,9 @@ fn the_routes_are_the_paths_and_methods_of_the_document() {
     assert!(missing.is_empty(), "the router does not serve {missing:?}");
 }
 
-/// The operations the python service never answers with a success: no python
-/// task type has a module of a `wasm` implementation (the tests of `api/tests.rs`
-/// serve one).
+/// The operations no recording answers with a success: no task type of the
+/// recordings has a module of a `wasm` implementation (the tests of
+/// `api/tests.rs` serve one).
 const NO_SUCCESS: [(&str, &str); 1] = [("GET", "/task-types/{name}/modules/{file}")];
 
 #[test]
@@ -759,7 +713,7 @@ fn the_schemas_of_the_document_refuse_a_wrong_answer() {
         json!({"status": 200, "headers": {"content-type": "application/json"}, "json": {
             "id": "r", "state": state, "group": null, "submitted_by": "mk", "agent": null,
             "priority": "owner", "tasks": {}, "created": "2026-11-29T10:00:00Z",
-            "finished": null, "message": null}})
+            "finished": null, "message": null, "backend": "argo"}})
     };
     assert_eq!(
         schema_errors(&document, "GET", "/runs/r/wait", &summary("queued")),

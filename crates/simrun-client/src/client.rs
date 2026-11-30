@@ -347,28 +347,14 @@ impl Client {
         unreachable!("the last attempt returns")
     }
 
-    /// The files of a scan the store lacks; a service without the route of the
-    /// uploads (simrun 0.1.0) named as such.
+    /// The files of a scan the store lacks.
     fn missing(&self, name: &str, files: &Json) -> Result<Json, Error> {
-        match self.json(
+        self.json(
             "POST",
             &format!("/snapshots/{name}/missing"),
             &[],
             Some(files),
-        ) {
-            Err(Error::Refused { status, detail })
-                if (status == 404 || status == 405) && api::NO_ROUTE.contains(&detail.as_str()) =>
-            {
-                Err(Error::refused(
-                    status,
-                    format!(
-                        "the service is too old for uploads of snapshots; set {} to the store as mounted here",
-                        api::STORE_ENV
-                    ),
-                ))
-            }
-            other => other,
-        }
+        )
     }
 
     /// The task types installed here, discovered once.
@@ -1016,9 +1002,6 @@ fn multipart(
     )?;
     let mut tar = tar::Builder::new(file);
     tar.follow_symlinks(false);
-    // a file with holes as a regular member, which every service takes (a GNU
-    // sparse member is refused by the services before 0.5.0)
-    tar.sparse(false);
     for path in lacking {
         match tar.append_path_with_name(repo.join(path), path) {
             Ok(()) => {}
@@ -1068,7 +1051,7 @@ mod tests {
     use std::io::Read;
 
     #[test]
-    fn a_file_with_holes_is_a_regular_member_of_an_upload() {
+    fn a_file_with_holes_is_uploaded_whole() {
         let dir = tempfile::tempdir().unwrap();
         let file = std::fs::File::create(dir.path().join("holes.bin")).unwrap();
         file.set_len(1 << 20).unwrap();
@@ -1088,7 +1071,6 @@ mod tests {
         let mut archive = tar::Archive::new(&bytes[start..]);
         let mut members = archive.entries().unwrap();
         let mut member = members.next().unwrap().unwrap();
-        assert_eq!(member.header().entry_type(), tar::EntryType::Regular);
         let mut data = Vec::new();
         member.read_to_end(&mut data).unwrap();
         assert_eq!(data.len(), 1 << 20);

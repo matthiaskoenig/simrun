@@ -21,9 +21,6 @@ pub const REQUEST_TIMEOUT_S: f64 = 60.0;
 pub const UPLOAD_READ_TIMEOUT_S: f64 = 600.0;
 /// An upload is sent again when the latest snapshot changed since `missing`.
 pub const UPLOAD_ATTEMPTS: u32 = 3;
-/// The details of a service without the route of a request, e.g. one of simrun
-/// 0.1.0 without the uploads of snapshots.
-pub const NO_ROUTE: &[&str] = &["Not Found", "Method Not Allowed"];
 /// The first pause of a retry, doubled up to [`BACKOFF_MAX_S`].
 pub const BACKOFF_START_S: f64 = 1.0;
 /// The pause before a stream which ended is opened again.

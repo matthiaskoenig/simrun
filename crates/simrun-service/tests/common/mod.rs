@@ -236,8 +236,7 @@ impl Service {
             pending_cancel: false,
             pending_logs: false,
             local_commands: None,
-            backend: Some("fake".into()),
-            rest: IndexMap::new(),
+            backend: "fake".into(),
         };
         self.submitter.submit(&record).unwrap();
         if request.wait {
