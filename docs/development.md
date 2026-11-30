@@ -255,7 +255,7 @@ A release is made from `develop`. Since `develop` only accepts pull requests, th
 2. write the release notes for the version in `release-notes/x.y.z.md` and add them to `docs/release-notes.md`
 3. make sure everything passes: `tox run-parallel`, `ruff check`, `uv run ty check`
 4. check the version bump: `uvx bump-my-version bump [major|minor|patch] --dry-run -vv`
-5. bump the version: `uvx bump-my-version bump [major|minor|patch]`, which updates `src/simrun/__init__.py`, `CITATION.cff`, the version of the wheel (`pyproject.toml`, `crates/simrun/Cargo.toml`) and of the service (`crates/simrun-service/src/lib.rs`), the version of the npm package simrun-core (`frontend/packages/simrun-core/package.json` and `frontend/package-lock.json`), the deployment, and `uv.lock` and `Cargo.lock` with `uv lock` and `cargo update --workspace --offline` (its `pre_commit_hooks`), and commits. It does not create the tag; a squash or rebase merge would rewrite the commit and leave the tag behind on a commit which is not part of `develop`
+5. bump the version: `uvx bump-my-version bump [major|minor|patch]`, which updates `src/simrun/__init__.py`, `CITATION.cff` (its version and `date-released`, the day of the bump), the version of the wheel (`pyproject.toml`, `crates/simrun/Cargo.toml`) and of the service (`crates/simrun-service/src/lib.rs`), the version of the npm package simrun-core (`frontend/packages/simrun-core/package.json` and `frontend/package-lock.json`), the deployment, and `uv.lock` and `Cargo.lock` with `uv lock` and `cargo update --workspace --offline` (its `pre_commit_hooks`), and commits. It does not create the tag; a squash or rebase merge would rewrite the commit and leave the tag behind on a commit which is not part of `develop`
 6. push the branch, open the pull request against `develop` and merge it once the checks are green
 7. tag the merged commit on `develop` and push the tag:
 
@@ -285,7 +285,7 @@ A release is made from `develop`. Since `develop` only accepts pull requests, th
     .venv/bin/simrun --help          # the binaries of the wheel
     ```
 
-9. once Zenodo has archived the release, update the citation information, i.e., `date-released` and `doi` in `CITATION.cff` and the DOI badge and the citation of `README.md` and `docs/index.md`. `bump-my-version` only updates the version, not the date and the DOI, which are only known after the release. These changes go in through a pull request like everything else
+9. once Zenodo has archived the release, update the citation information, i.e., `doi` in `CITATION.cff` and the DOI badge and the citation of `README.md` and `docs/index.md`, and `date-released` when the tag was pushed on a later day than the bump. `bump-my-version` updates the version and the date, not the DOI, which is only known after the release. These changes go in through a pull request like everything else
 
 ### PyPI, npm and Zenodo
 
