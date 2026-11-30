@@ -1,15 +1,15 @@
-//! The HTTP API of the service, the routes of `simrun.service.app` in axum.
+//! The HTTP API of the service, its routes in axum.
 //!
 //! Every route needs a bearer token of the tokens file (`crate::auth`); only the
 //! files of the web app at `/ui/` (setting `web`) answer without one. The
-//! answers are those of the python service: the same bodies (JSON of the
-//! pydantic models, the fields in their order), status codes and refusals,
-//! `{"detail": "<text>"}` for a refusal of the service (422 with the joined
-//! errors of a workflow, 409, 404, 401) and `{"detail": [<errors>]}` for a body
-//! or a parameter `FastAPI` refuses. A submission is validated, its resources
-//! resolved and its tasks planned on the nodes of the backend, its record
-//! (`submitting`) and the settings of every task written, and the rest is the
-//! controller's in the background (`Engine::start_submission`).
+//! bodies of the answers are JSON as pydantic writes a model (the fields in
+//! their order); a refusal is `{"detail": "<text>"}` for a refusal of the
+//! service (422 with the joined errors of a workflow, 409, 404, 401) and
+//! `{"detail": [<errors>]}` for a body or a parameter `FastAPI` refuses. A
+//! submission is validated, its resources resolved and its tasks planned on the
+//! nodes of the backend, its record (`submitting`) and the settings of every
+//! task written, and the rest is the controller's in the background
+//! (`Engine::start_submission`).
 
 pub mod archive;
 pub mod body;
@@ -218,7 +218,7 @@ type Route = (&'static str, &'static str, MethodRouter<Arc<Service>>);
 
 /// The routes of the API, a method each; the paths and methods are the ones of
 /// `frontend/src/api/openapi.json` (`tests/contract.rs` compares them, and replays
-/// the exchanges of the python service against them).
+/// the recorded exchanges against them).
 fn routes() -> Vec<Route> {
     vec![
         ("/validate", "POST", post(runs::validate)),
@@ -246,8 +246,8 @@ fn routes() -> Vec<Route> {
         ("/runs", "POST", post(runs::submit)),
         ("/runs", "GET", get(runs::list_runs)),
         ("/runs/import", "POST", post(run_import::import_run)),
-        // `import` is no run: a GET or a DELETE answers as for an unknown run, as
-        // `/runs/{run_id}` of the python service does
+        // `import` is no run: a GET or a DELETE answers as `/runs/{run_id}` does
+        // for an unknown run
         ("/runs/import", "GET", get(runs::get_import)),
         ("/runs/import", "DELETE", delete(runs::delete_import)),
         ("/me", "GET", get(runs::me)),

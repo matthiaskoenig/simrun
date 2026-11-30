@@ -121,7 +121,7 @@ fn refused(status: u16, detail: String) -> EstimateError {
 }
 
 /// The nodes a run is planned on: all, or the one it reserves, which must be
-/// free (`_nodes` of the service).
+/// free.
 fn nodes_of(nodes: &[Node], reserve: Option<&str>) -> Result<Vec<Node>, EstimateError> {
     let Some(name) = reserve else {
         return Ok(nodes.to_vec());

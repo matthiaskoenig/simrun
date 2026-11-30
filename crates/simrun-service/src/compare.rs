@@ -1,5 +1,5 @@
 //! The comparison of runs: provenance and the summaries of their tasks side by
-//! side, `simrun.service.compare`.
+//! side.
 
 use std::path::Path;
 

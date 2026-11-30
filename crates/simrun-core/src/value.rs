@@ -2,7 +2,7 @@
 //!
 //! A workflow is read from YAML or JSON into a [`Value`], validated against a
 //! schema and only then turned into typed structs. The value keeps what the
-//! validation of the python implementation distinguishes: integers and floats,
+//! validation distinguishes: integers and floats,
 //! the timestamps of YAML and mapping keys which are no strings.
 
 use std::fmt;
@@ -212,7 +212,7 @@ impl Value {
         }
     }
 
-    /// The value in the typed encoding of the parity tests, which keeps what JSON
+    /// The value in the typed encoding of the golden tests, which keeps what JSON
     /// loses: `{"int": "<digits>"}`, `{"float": "<repr>"}`, `{"timestamp": null}`
     /// and `{"map": [[key, value], ...]}`.
     pub fn typed(&self) -> serde_json::Value {

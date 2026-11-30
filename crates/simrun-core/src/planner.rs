@@ -1,10 +1,9 @@
-//! The planner: the shape of a worker pod and the number of pieces of a task, as
-//! `simrun.planner` plans them.
+//! The planner: the shape of a worker pod and the number of pieces of a task.
 //!
-//! The arithmetic is the one of the python implementation, operation by
-//! operation in the same order on the same doubles, so that a plan of the Rust
-//! implementation is the plan of the python one (the parity tests compare them
-//! on the cases of `tests/test_planner.py` and on a sweep of random cases).
+//! The arithmetic is fixed operation by operation, in the same order on the
+//! same doubles, so that a plan is reproducible to the last bit (the golden
+//! tests compare the plans with `tests/data/goldens/planner.json`, hand-picked
+//! cases and a sweep of random ones).
 
 use serde::{Deserialize, Serialize};
 
@@ -87,9 +86,8 @@ pub struct PodShape {
     pub retry_memory_gb: i64,
     /// Memory per worker process of a retry in GiB.
     pub retry_per_worker_gb: f64,
-    /// Local scratch in GiB, a number as python keeps it: the `0` (an int) of a
-    /// command without the setting `scratch_gb`, whose default pydantic does not
-    /// validate, else a float.
+    /// Local scratch in GiB: the `0` (an int) of a command without the setting
+    /// `scratch_gb`, whose default is not validated, else a float.
     pub scratch_gb: serde_json::Number,
     /// Number of GPUs.
     pub gpus: i64,
@@ -126,10 +124,6 @@ pub struct TaskPlan {
     pub extra_priority: String,
     /// Number of units, None for an unsplit task.
     pub units: Option<i64>,
-    /// Whether the coordinator of a split task merges once its ledger is
-    /// complete, so the task has no merge pod.
-    #[serde(default)]
-    pub coordinator_merges: bool,
 }
 
 /// A plan and the warnings of its making.
@@ -137,11 +131,11 @@ pub struct TaskPlan {
 pub struct Planned {
     /// The plan.
     pub plan: TaskPlan,
-    /// What the python implementation logs as a warning.
+    /// The warnings of the planning.
     pub warnings: Vec<String>,
 }
 
-/// The resources requested for a task, `simrun.resources.ResolvedResources`.
+/// The resources requested for a task.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ResolvedResources {
     /// Base memory in GiB.
@@ -160,8 +154,8 @@ pub struct ResolvedResources {
     pub source: String,
 }
 
-/// The number of processes the cores and the memory allow,
-/// `simrun.worker.processes`: `min(cores, floor((memory - base) / per_worker))`,
+/// The number of processes the cores and the memory allow:
+/// `min(cores, floor((memory - base) / per_worker))`,
 /// at least 1.
 ///
 /// # Errors
@@ -343,9 +337,9 @@ fn integer(settings: &Value, key: &str) -> i64 {
     }
 }
 
-/// The scratch of the settings of a command as python reads it: a value given is
-/// validated into a float, a default (the `0` of `command`) is not validated by
-/// pydantic and keeps its type, an int when it is a whole number.
+/// The scratch of the settings of a command: a value given is validated into a
+/// float, a default (the `0` of `command`) is not validated and keeps its type,
+/// an int when it is a whole number.
 fn scratch_of(settings: &Value, given: &Value) -> serde_json::Number {
     let value = number(settings, "scratch_gb");
     let defaulted = given.as_map().is_none_or(|m| m.get("scratch_gb").is_none());
@@ -472,7 +466,6 @@ pub fn plan_task(
                 base_priority: base,
                 extra_priority: extra,
                 units: None,
-                coordinator_merges: true,
             },
             warnings,
         });
@@ -507,7 +500,6 @@ pub fn plan_task(
             base_priority: base,
             extra_priority: extra,
             units,
-            coordinator_merges: true,
         },
         warnings,
     })
@@ -518,7 +510,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_scratch_of_a_command_is_a_number_as_python_reads_it() {
+    fn the_scratch_of_a_command_is_a_float_unless_defaulted() {
         let settings =
             |text: &str| crate::value::Value::from_json(&serde_json::from_str(text).unwrap());
         let given = settings(r#"{"scratch_gb": 0}"#);

@@ -1,6 +1,5 @@
 //! The commands of the harness of a pod: `simrun-worker`, `simrun-merge` and
-//! `simrun-exec`, with the environment, the exit codes and the reports which
-//! the python harness of simrun 0.5 had.
+//! `simrun-exec`, with their environment, exit codes and reports.
 //!
 //! Exit codes: 0 done, 3 a unit (or the merge, or the command) failed, 4 a
 //! configuration error, 137 an instance died (killed for its memory, retried

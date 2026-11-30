@@ -112,19 +112,17 @@ def read(store: Path, run_id: str) -> Timeline:
             report = json.loads(path.read_text())
             latest[report["worker"]] = report
         for report in latest.values():
-            if report.get("started") is None:
-                continue
             started = report["started"]
-            work_started = started + report.get("prepare_seconds", 0.0)
+            work_started = started + report["prepare_seconds"]
             ended = work_started + report["seconds"]
             task.workers += 1
             task.processes += report["processes"]
-            task.cpu_s += report.get("cpu_seconds", 0.0)
+            task.cpu_s += report["cpu_seconds"]
             if report.get("throttled_seconds") is not None:
                 task.throttled_s = (task.throttled_s or 0.0) + report[
                     "throttled_seconds"
                 ]
-            task.prepare_s = max(task.prepare_s, report.get("prepare_seconds", 0.0))
+            task.prepare_s = max(task.prepare_s, report["prepare_seconds"])
             task.started = min(started, task.started or started)
             task.work_started = min(work_started, task.work_started or work_started)
             task.ended = max(ended, task.ended or ended)
@@ -192,14 +190,6 @@ def add_k3d(timeline: Timeline) -> None:
                 if state and state.get("finishedAt"):
                     times["finished"] = _epoch(state["finishedAt"])
         timeline.tasks[task_id].pods.append(times)
-    for task in timeline.tasks.values():
-        # the reports of simrun 0.3.0 have no start: the main containers instead,
-        # whose work includes the preparation
-        mains = [p["main"] for p in task.pods if "main" in p]
-        ends = [p["finished"] for p in task.pods if "finished" in p]
-        if task.started is None and mains and ends:
-            task.started = task.work_started = min(mains)
-            task.ended = max(ends)
 
 
 def _offset(timeline: Timeline, value: float | None) -> str:

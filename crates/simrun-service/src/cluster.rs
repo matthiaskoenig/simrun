@@ -1,4 +1,4 @@
-//! The service of a cluster, `uvicorn --factory simrun.service.app:serve`: the
+//! The service of a cluster: the
 //! settings of `SIMRUN_CONFIG`, the HTTP API on a host and port, the controller in
 //! a thread of its own, on the backend the caller makes (the Argo backend of
 //! `simrun-backend-argo` on a cluster).
@@ -28,13 +28,6 @@ pub const LOCAL_BACKEND: &str = "local";
 /// The backend in memory of the setting `backend`, which the test of the image of
 /// the service uses: workflows which change only when a test says so.
 pub const FAKE_BACKEND: &str = "fake";
-/// The names of the three backends in the settings of simrun 0.5, the python
-/// callables which made them, which the service still reads.
-const PYTHON_BACKENDS: [(&str, &str); 3] = [
-    ("simrun.service.argo_backend:backend", ARGO_BACKEND),
-    ("simrun.service.local_backend:backend", LOCAL_BACKEND),
-    ("simrun.testing:FakeBackend", FAKE_BACKEND),
-];
 
 /// Which backend the setting `backend` names: `argo` without it.
 ///
@@ -42,13 +35,7 @@ const PYTHON_BACKENDS: [(&str, &str); 3] = [
 ///
 /// Another name.
 pub fn backend_of(settings: &ServiceSettings) -> Result<&'static str, String> {
-    let named = settings.backend.as_deref().map(|name| {
-        PYTHON_BACKENDS
-            .iter()
-            .find(|(python, _)| *python == name)
-            .map_or(name, |(_, backend)| backend)
-    });
-    match named {
+    match settings.backend.as_deref() {
         None | Some(ARGO_BACKEND) => Ok(ARGO_BACKEND),
         Some(LOCAL_BACKEND) => Ok(LOCAL_BACKEND),
         Some(FAKE_BACKEND) => Ok(FAKE_BACKEND),
@@ -161,11 +148,10 @@ mod tests {
         assert_eq!(backend_of(&settings), Ok("argo"));
         settings.backend = Some(LOCAL_BACKEND.to_owned());
         assert_eq!(backend_of(&settings), Ok("local"));
-        // the names of simrun 0.5
-        settings.backend = Some("simrun.service.argo_backend:backend".to_owned());
-        assert_eq!(backend_of(&settings), Ok("argo"));
-        settings.backend = Some("simrun.testing:FakeBackend".to_owned());
+        settings.backend = Some(FAKE_BACKEND.to_owned());
         assert_eq!(backend_of(&settings), Ok("fake"));
+        settings.backend = Some("simrun.service.argo_backend:backend".to_owned());
+        assert!(backend_of(&settings).is_err());
         settings.backend = Some("my.module:backend".to_owned());
         assert!(
             backend_of(&settings)

@@ -1,4 +1,4 @@
-//! The log of the service on its standard error, as the python service logs:
+//! The log of the service on its standard error:
 //! `<time> <LEVEL> <name>: <message>`; the local service in the background
 //! writes it to `.simrun/service.log`.
 

@@ -1,11 +1,10 @@
-//! The parts of a pod which every backend shares, `simrun.podspec`: the image,
+//! The parts of a pod which every backend shares: the image,
 //! the shape of a merge, the command of an unsplit task and the environment
 //! `SIMRUN_*` of the harness.
 //!
 //! The functions are pure: they take the root of the store and the scratch
-//! directory as the pod sees them and give the same texts as the python
-//! implementation, which the parity test (`tests/podspec.rs`) checks against
-//! the goldens of the python implementation of simrun 0.5 (its `scripts/rust_parity.py`).
+//! directory as the pod sees them, and the golden test (`tests/podspec.rs`)
+//! checks their texts against `tests/data/goldens/podspec.json`.
 
 use indexmap::IndexMap;
 
@@ -27,7 +26,7 @@ pub const STALE_MARGIN_S: i64 = 60;
 /// The name of the type whose settings name its image and argv.
 pub const COMMAND_TYPE: &str = "command";
 
-/// A task which cannot run as given, `ValueError` of the python implementation.
+/// A task which cannot run as given.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 #[error("{0}")]
 pub struct PodspecError(pub String);
@@ -60,8 +59,8 @@ pub fn import_root(record: &RunRecord, store: &str) -> Option<String> {
     }
 }
 
-/// The environment of the worker harness: the variables by name in the order
-/// of the python implementation, `PYTHONPATH` the root of the model
+/// The environment of the worker harness: the variables by name in a fixed
+/// order, `PYTHONPATH` the root of the model
 /// ([`import_root`]); the caller adds the ones of its backend.
 ///
 /// # Errors

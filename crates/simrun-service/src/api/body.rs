@@ -1,7 +1,7 @@
 //! The bodies and query parameters of the routes, validated as `FastAPI` validates
 //! them: the JSON decoded, then the fields of the model with pydantic's lax
-//! semantics (the schemas of the python models, `data/bodies.json`, written by
-//! the python implementation of simrun 0.5 (its `scripts/rust_parity.py`)), a workflow by the core. A refusal is a 422 whose
+//! semantics (the schemas of the models, `data/bodies.json`), a workflow by
+//! the core. A refusal is a 422 whose
 //! `detail` is the list of the errors, `{"type", "loc", "msg", "input"}`, the
 //! location starting with `body` or `query`.
 
@@ -135,7 +135,7 @@ pub fn workflow_errors(value: &Value, loc: &[Loc]) -> Result<Workflow, Vec<Field
     })
 }
 
-/// Validate a body as the model `name` of the python service; a field
+/// Validate a body as the model `name`; a field
 /// `workflow` is validated as a workflow.
 ///
 /// # Errors

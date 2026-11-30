@@ -1,6 +1,6 @@
 //! The unit ledger of a split task as a state machine over a store: units are
 //! `pending`, `claimed` by a worker or `done`, and every transition is one
-//! atomic rename of the store, as `simrun.ledger.Ledger` does on a directory.
+//! atomic rename of the store, as a rename of a file in a directory.
 //!
 //! A store names a unit `<i>` in `pending` and `done` and `<i>@<worker>` in
 //! `claimed`. Workers touch heartbeats, so that the claims of a worker which
@@ -81,7 +81,7 @@ pub enum LedgerError<E> {
 }
 
 impl<E: fmt::Display> fmt::Display for LedgerError<E> {
-    /// The messages of the `ValueError`s of `simrun.ledger`.
+    /// The messages of the refused transitions.
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::InvalidWorker(worker) => write!(f, "invalid worker id {}", repr_str(worker)),
@@ -469,7 +469,7 @@ impl LedgerStore for MemoryStore {
 
 #[cfg(test)]
 mod tests {
-    //! The tests of `tests/test_ledger.py` on the memory store.
+    //! The tests of the ledger on the memory store.
     use super::*;
 
     fn ledger(n: u64) -> Ledger<MemoryStore> {

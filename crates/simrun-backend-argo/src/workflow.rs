@@ -1,15 +1,14 @@
-//! The Argo workflow of a run, `simrun.argo`: one DAG, a scatter of workers per
+//! The Argo workflow of a run: one DAG, a scatter of workers per
 //! split task.
 //!
 //! A split task of `pods` pods is the DAG tasks `<task>-w0`, the coordinator
 //! (`SIMRUN_ROLE=base`, the base priority), and `<task>-extra` over
 //! `withSequence: {start: 1, count: pods - 1}` (`SIMRUN_ROLE=extra`, the extra
 //! priority, left out for one pod, continuing on failure) of one worker
-//! template running `simrun-worker`; a coordinator which merges
-//! (`TaskPlan::coordinator_merges`, `SIMRUN_MERGE=1`) has no node
-//! `<task>-merge` running `simrun-merge`. An unsplit task is one pod running
-//! its command. A task waits for the tasks it reads from, a split one for
-//! their merge (its `<task>-w0` when that merges).
+//! template running `simrun-worker`; the coordinator merges the units once its
+//! ledger is complete (`SIMRUN_MERGE=1`). An unsplit task is one pod running
+//! its command. A task waits for the tasks it reads from, a split one for its
+//! coordinator `<task>-w0`.
 //!
 //! Every pod carries the Kueue labels of the `LocalQueue` and of the priority,
 //! the `priorityClassName`, the annotation of one node per pod, requests equal
@@ -237,11 +236,8 @@ fn last_node(
     if !split.get(task_id).copied().unwrap_or(false) {
         return Ok(task_id.to_owned());
     }
-    Ok(if plan_of(plans, task_id)?.coordinator_merges {
-        format!("{task_id}-w0")
-    } else {
-        format!("{task_id}-merge")
-    })
+    plan_of(plans, task_id)?;
+    Ok(format!("{task_id}-w0"))
 }
 
 /// The environment of a pod; `worker` holds the variables of a worker pod.
@@ -376,7 +372,7 @@ fn dag_task(
     Json::Object(task)
 }
 
-/// The Argo workflow of a run, the manifest `simrun.argo.to_argo` writes.
+/// The Argo workflow of a run, its manifest.
 ///
 /// The settings of every task are written to `<task dir>/settings.json` before
 /// the workflow is submitted; the manifest does not carry them.
@@ -435,22 +431,20 @@ pub fn to_argo(
         }
         let image = podspec::image(record, task, task_type).map_err(invalid)?;
         let worker = parameter("worker");
-        let mut variables = vec![
+        let variables = vec![
             ("SIMRUN_WORKER", worker.clone()),
             ("SIMRUN_ROLE", parameter("role")),
             (
                 "SIMRUN_STALE_S",
                 (config.grace_s + podspec::STALE_MARGIN_S).to_string(),
             ),
+            ("SIMRUN_MERGE", "1".to_owned()),
         ];
-        if plan.coordinator_merges {
-            variables.push(("SIMRUN_MERGE", "1".to_owned()));
-        }
         let template = format!("{id}-worker");
         let pod = Pod {
             env: env(record, task, task_type, shape, config, &variables)?,
             name: template.clone(),
-            image: image.clone(),
+            image,
             command: vec![podspec::WORKER_COMMAND.to_owned()],
             mounts: mounts(record, &format!("{}/{id}/{worker}", record.id), config),
             shape,
@@ -495,23 +489,6 @@ pub fn to_argo(
                 &extra,
             ));
         }
-        if plan.coordinator_merges {
-            continue;
-        }
-        let merge_shape = podspec::merge_shape(shape, task_type.hint.memory_base_gb);
-        let merge = format!("{id}-merge");
-        let pod = Pod {
-            env: env(record, task, task_type, &merge_shape, config, &[])?,
-            name: merge.clone(),
-            image,
-            command: vec![podspec::MERGE_COMMAND.to_owned()],
-            mounts: mounts(record, &format!("{}/{id}/merge", record.id), config),
-            shape: &merge_shape,
-            priority: plan.base_priority.clone(),
-            inputs: false,
-        };
-        templates.push(pod.template(config));
-        tasks.push(dag_task(&merge, &merge, &[format!("{id}-w0")], &Map::new()));
     }
     templates.insert(0, json!({"dag": {"tasks": tasks}, "name": ENTRYPOINT}));
 

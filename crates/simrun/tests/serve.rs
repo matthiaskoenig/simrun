@@ -42,7 +42,7 @@ fn the_service_of_the_settings_answers_with_its_backend() {
         root.join("settings.yaml"),
         format!(
             "store: {0}/store\ndb: {0}/simrun.sqlite\ntokens: {0}/tokens.yaml\nowner: mk\n\
-             backend: simrun.testing:FakeBackend\ncluster: {{registry: 'localhost:5000'}}\n",
+             backend: fake\ncluster: {{registry: 'localhost:5000'}}\n",
             root.display()
         ),
     )
@@ -77,7 +77,7 @@ fn the_service_of_the_settings_answers_with_its_backend() {
 }
 
 #[test]
-fn a_backend_only_python_has_is_refused() {
+fn a_backend_of_a_module_is_refused() {
     let dir = tempfile::tempdir().unwrap();
     let settings = dir.path().join("settings.yaml");
     std::fs::write(

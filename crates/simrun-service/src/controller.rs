@@ -1,19 +1,17 @@
-//! The controller: follows the workflows of the runs and records their end,
-//! `simrun.service.controller`.
+//! The controller: follows the workflows of the runs and records their end.
 //!
 //! The state of a run is the service's, not the one of the backend: a split task
-//! is done when its `<task>-merge` node succeeded (when its coordinator
-//! `<task>-w0` merges, `TaskPlan::coordinator_merges`, there is no such node and it
-//! is done when `<task>-w0` succeeded and wrote `out/.simrun-merged`; without the
-//! marker it waits for it, running, up to [`MERGE_MARKER_GRACE_S`] from the first
-//! poll which saw the coordinator succeeded (`RunRecord::merge_pending`), and fails
-//! after it) and failed when its `<task>-w0` or its merge failed, an extra worker
-//! never fails a task; an unsplit task is its node `<task>`. When every task is
+//! is done when its coordinator `<task>-w0`, which merges the units, succeeded
+//! and wrote `out/.simrun-merged`; without the marker it waits for it, running,
+//! up to [`MERGE_MARKER_GRACE_S`] from the first poll which saw the coordinator
+//! succeeded (`RunRecord::merge_pending`), and fails after it. It failed when its
+//! `<task>-w0` failed, an extra worker never fails a task; an unsplit task is its
+//! node `<task>`. When every task is
 //! done the run succeeded, when a task failed the run failed; in both cases the
 //! controller stops the workflow and releases the reserved node.
 //!
-//! A pod is retried once with the retry memory after a kill for memory: a worker, a
-//! merge or an unsplit task killed for memory again with the retry memory fails the
+//! A pod is retried once with the retry memory after a kill for memory: a worker
+//! or an unsplit task killed for memory again with the retry memory fails the
 //! run, whose message names the retry memory. A kill for memory needs the evidence
 //! of the out of memory killer: the reason `OOMKilled` of the backend, or the
 //! report of an attempt which exited 137 counting kills of the out of memory killer
@@ -21,7 +19,7 @@
 //!
 //! The states of the tasks and the out of memory kills are stored in the record at
 //! every poll. When the workflow is gone the tasks are resolved from these states
-//! and from the store: a split task whose merge wrote `out/.simrun-merged` is done,
+//! and from the store: a split task whose coordinator wrote `out/.simrun-merged` is done,
 //! one which waits for the marker of its merge keeps the run open until the marker
 //! is there or its wait is over; only the tasks still undetermined fail.
 //!
@@ -139,7 +137,7 @@ pub enum ControllerError {
     /// The backend failed.
     #[error(transparent)]
     Backend(#[from] BackendError),
-    /// The run has ended, e.g. for a cancellation; `ValueError` of python.
+    /// The run has ended, e.g. for a cancellation.
     #[error("{0}")]
     Ended(String),
     /// A task of a record has a type the service does not know.
@@ -281,16 +279,14 @@ fn is_worker(key: &str, task_id: &str) -> bool {
 }
 
 /// The state of a split task from the phases of its nodes; `merge_state` is the
-/// state after its coordinator which merges succeeded, asked only then.
+/// state after its coordinator, which merges, succeeded, asked only then.
 fn split_state(
     task_id: &str,
     nodes: &IndexMap<String, String>,
-    coordinator_merges: bool,
     merge_state: impl FnOnce() -> TaskState,
 ) -> TaskState {
     let w0 = nodes.get(&format!("{task_id}-w0")).map(String::as_str);
-    let merge = nodes.get(&format!("{task_id}-merge")).map(String::as_str);
-    if coordinator_merges && w0 == Some("Succeeded") {
+    if w0 == Some("Succeeded") {
         return merge_state();
     }
     let extras: Vec<&str> = nodes
@@ -298,21 +294,18 @@ fn split_state(
         .filter(|(node, _)| is_extra(node, task_id))
         .map(|(_, phase)| phase.as_str())
         .collect();
-    let failed = |p: Option<&str>| p.is_some_and(|p| FAILED_PHASES.contains(&p));
-    let any = |phase: &str| w0 == Some(phase) || merge == Some(phase) || extras.contains(&phase);
-    if merge == Some("Succeeded") {
-        TaskState::Done
-    } else if failed(w0) || failed(merge) {
+    let any = |phase: &str| w0 == Some(phase) || extras.contains(&phase);
+    if w0.is_some_and(|p| FAILED_PHASES.contains(&p)) {
         TaskState::Failed
     } else if w0.is_some_and(|p| SKIPPED_PHASES.contains(&p)) {
         TaskState::Skipped
-    } else if any("Running") || w0 == Some("Succeeded") {
+    } else if any("Running") {
         TaskState::Running
     } else if any(PREEMPTED_PHASE) {
         TaskState::Preempted
     } else if any(RETRYING_PHASE) {
         TaskState::Retrying
-    } else if w0.is_some() || merge.is_some() || !extras.is_empty() {
+    } else if w0.is_some() || !extras.is_empty() {
         TaskState::Queued
     } else {
         TaskState::Waiting
@@ -332,8 +325,7 @@ fn unsplit_state(phase: Option<&str>) -> TaskState {
     }
 }
 
-/// The plans of the tasks of a run from its record; a plan written before
-/// `coordinator_merges` existed reads it as false.
+/// The plans of the tasks of a run from its record.
 pub fn task_plans(record: &RunRecord) -> Result<IndexMap<String, TaskPlan>> {
     record
         .plans
@@ -354,24 +346,21 @@ fn task_type<'a>(types: &'a Registry, task: &TaskSpec) -> Result<&'a Manifest> {
 
 /// The state of every task of a workflow from the phases of its nodes.
 ///
-/// A task is running when one of its pods runs (or its coordinator is done and
-/// the merge waits), preempted when none runs and a pod evicted waits for its
-/// retry, retrying when none runs and a pod which failed otherwise waits for its
-/// retry, queued when it has pods of which none runs, waiting without pods. The
-/// state of a split task whose plan merges in the coordinator is
-/// `merge_state(task)` once `<task>-w0` succeeded.
+/// A task is running when one of its pods runs, preempted when none runs and a
+/// pod evicted waits for its retry, retrying when none runs and a pod which
+/// failed otherwise waits for its retry, queued when it has pods of which none
+/// runs, waiting without pods. The state of a split task is `merge_state(task)`
+/// once its coordinator `<task>-w0` succeeded.
 pub fn task_states(
     workflow: &Workflow,
     types: &Registry,
     status: &BackendStatus,
-    plans: &IndexMap<String, TaskPlan>,
     mut merge_state: impl FnMut(&str) -> TaskState,
 ) -> Result<IndexMap<String, TaskState>> {
     let mut out = IndexMap::new();
     for task in &workflow.tasks {
         let state = if task_type(types, task)?.splittable {
-            let merges = plans.get(&task.id).is_some_and(|p| p.coordinator_merges);
-            split_state(&task.id, &status.tasks, merges, || merge_state(&task.id))
+            split_state(&task.id, &status.tasks, || merge_state(&task.id))
         } else {
             unsplit_state(status.tasks.get(&task.id).map(String::as_str))
         };
@@ -468,18 +457,6 @@ pub fn read_report(text: &str) -> std::result::Result<WorkerReport, String> {
     })
 }
 
-/// Whether a JSON value is true as python's `bool` takes it.
-fn truthy(value: Option<&Json>) -> bool {
-    match value {
-        None | Some(Json::Null) => false,
-        Some(Json::Bool(b)) => *b,
-        Some(Json::Number(n)) => n.as_f64().is_some_and(|f| f != 0.0),
-        Some(Json::String(s)) => !s.is_empty(),
-        Some(Json::Array(a)) => !a.is_empty(),
-        Some(Json::Object(o)) => !o.is_empty(),
-    }
-}
-
 /// A number of a plan as python's `str` writes it.
 fn py_number(value: Option<&Json>) -> String {
     match value {
@@ -528,13 +505,13 @@ pub fn closed(
 /// The failure of a task whose coordinator succeeded without its merge.
 fn unmerged_message(task_id: &str) -> String {
     format!(
-        "task {task_id} failed: {task_id}-w0 ended without merging the units; the harness \
-         of its image does not merge in the coordinator, it needs a simrun newer than 0.1.0"
+        "task {task_id} failed: {task_id}-w0 ended without the marker of its merge \
+         (out/.simrun-merged)"
     )
 }
 
-/// The keys of the pods of a task: a worker `<task>-w<n>`, a merge `<task>-merge`
-/// or an unsplit task `<task>`.
+/// The keys of the pods of a task: a worker `<task>-w<n>` or an unsplit task
+/// `<task>`.
 #[derive(Debug, Clone, PartialEq)]
 enum PodKey {
     /// The key itself.
@@ -951,54 +928,30 @@ impl Controller {
         record.plans.get(task_id)
     }
 
-    fn coordinator_merges(record: &RunRecord, task_id: &str) -> bool {
-        truthy(Self::plan_of(record, task_id).and_then(|p| p.get("coordinator_merges")))
-    }
-
     /// The keys of the pods of a task with what their shapes say of the retry
-    /// memory; a split task whose coordinator merges has no merge pod.
+    /// memory: the workers of a split task, the pod of an unsplit one.
     fn pods(
         &self,
         task: &TaskSpec,
         shape: Option<&Json>,
-        coordinator_merges: bool,
     ) -> Result<Vec<(PodKey, Option<RetryMemory>)>> {
         let task_type = task_type(&self.types, task)?;
-        let worker = shape.map(|shape| RetryMemory {
+        let memory = shape.map(|shape| RetryMemory {
             memory: py_number(shape.get("retry_memory_gb")),
             per_process: py_number(shape.get("retry_per_worker_gb")),
         });
-        if !task_type.splittable {
-            return Ok(vec![(PodKey::Exact(task.id.clone()), worker)]);
-        }
-        let workers = (PodKey::Workers(task.id.clone()), worker);
-        if coordinator_merges {
-            return Ok(vec![workers]);
-        }
-        // the merge: one process, the memory of one worker process besides the base
-        let merge = shape.map(|shape| {
-            let per_process = shape.get("retry_per_worker_gb");
-            let value = per_process.and_then(Json::as_f64).unwrap_or(0.0);
-            RetryMemory {
-                memory: ((task_type.hint.memory_base_gb + value).ceil() as i64).to_string(),
-                per_process: py_number(per_process),
-            }
-        });
-        Ok(vec![
-            workers,
-            (PodKey::Exact(format!("{}-merge", task.id)), merge),
-        ])
+        let key = if task_type.splittable {
+            PodKey::Workers(task.id.clone())
+        } else {
+            PodKey::Exact(task.id.clone())
+        };
+        Ok(vec![(key, memory)])
     }
 
-    /// The task of a pod key: a worker, a merge or an unsplit task.
+    /// The task of a pod key: a worker or an unsplit task.
     fn task_of<'a>(&self, record: &'a RunRecord, key: &str) -> Result<Option<&'a TaskSpec>> {
         for task in &record.workflow.tasks {
-            let merges = Self::coordinator_merges(record, &task.id);
-            if self
-                .pods(task, None, merges)?
-                .iter()
-                .any(|(p, _)| p.matches(key))
-            {
+            if self.pods(task, None)?.iter().any(|(p, _)| p.matches(key)) {
                 return Ok(Some(task));
             }
         }
@@ -1092,8 +1045,7 @@ impl Controller {
             let Some(shape) = Self::plan_of(record, &task.id).and_then(|p| p.get("shape")) else {
                 continue;
             };
-            let merges = Self::coordinator_merges(record, &task.id);
-            let pods = self.pods(task, Some(shape), merges)?;
+            let pods = self.pods(task, Some(shape))?;
             for (key, killed) in kills {
                 let mut exits: IndexMap<i64, Option<i64>> = IndexMap::new();
                 for a in failed.get(key).into_iter().flatten() {
@@ -1161,15 +1113,14 @@ impl Controller {
         }
     }
 
-    /// Whether the coordinator of a task which merges succeeded without merging.
+    /// Whether the coordinator of a split task succeeded without merging.
     fn unmerged(
         &self,
         record: &RunRecord,
         task: &TaskSpec,
         nodes: &IndexMap<String, String>,
     ) -> Result<bool> {
-        Ok(Self::coordinator_merges(record, &task.id)
-            && task_type(&self.types, task)?.splittable
+        Ok(task_type(&self.types, task)?.splittable
             && nodes.get(&format!("{}-w0", task.id)).map(String::as_str) == Some("Succeeded")
             && !self.merged(record, &task.id))
     }
@@ -1177,8 +1128,8 @@ impl Controller {
     /// Why a task failed: the exit of its last failed pod, for the run message.
     ///
     /// Exit 3 and 4 are the analysis and a configuration error of the harness; a
-    /// `command` task exits as its command does. A coordinator which succeeded
-    /// without merging ran the harness of simrun 0.1.0, which does not merge.
+    /// `command` task exits as its command does, and a coordinator which
+    /// succeeded without the marker of its merge failed to merge.
     fn failure(
         &self,
         record: &RunRecord,
@@ -1230,13 +1181,9 @@ impl Controller {
     fn next(&self, record: &RunRecord, status: &BackendStatus) -> Result<RunRecord> {
         let now = Timestamp::now();
         let mut pending = record.merge_pending.clone();
-        let tasks = task_states(
-            &record.workflow,
-            &self.types,
-            status,
-            &task_plans(record)?,
-            |task_id| self.merge_state(record, task_id, &mut pending, now),
-        )?;
+        let tasks = task_states(&record.workflow, &self.types, status, |task_id| {
+            self.merge_state(record, task_id, &mut pending, now)
+        })?;
         // only the tasks which still wait for their marker
         let merging: IndexMap<String, Timestamp> = pending
             .into_iter()

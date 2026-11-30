@@ -1,4 +1,4 @@
-//! The admission of the waiting tasks of one machine, `simrun.admission`: the
+//! The admission of the waiting tasks of one machine: the
 //! cores and the memory each task gets when it starts.
 //!
 //! The plan of a task is the most it can use (the processes its units and the

@@ -1,5 +1,5 @@
 //! The carrier `command`: argv templates, one process per operation, with
-//! the rules of `simrun.podspec`: `{settings}` (the settings file of the
+//! the rules of `simrun_core::podspec`: `{settings}` (the settings file of the
 //! task), `{out}` (its output directory), `{index}` (a unit), `{scratch}` and
 //! a part with `{input}` repeated per input port, sorted by port, as
 //! `<port>=<path>`. `count_units` is a setting of the planned settings or an

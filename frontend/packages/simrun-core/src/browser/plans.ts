@@ -1,6 +1,6 @@
 /**
  * The plans of the tasks of a workflow before it is submitted from the browser,
- * as the client of the command line plans them (`simrun.client.plan_tasks`).
+ * as the client of the command line plans them (`simrun_client::plan`).
  *
  * The core of the page (`taskPlans` of `simrun-wasm`) names the tasks whose type
  * has a plan and the implementation of the plan which runs in the browser: a

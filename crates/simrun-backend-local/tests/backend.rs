@@ -1,10 +1,8 @@
-//! The local backend end to end, the tests of `tests/service/test_local_backend.py`
-//! ported: the tasks of runs as processes on this machine with the Rust harness
-//! of the workspace (`simrun-worker`, `simrun-exec`), `command` tasks as `sh`
-//! scripts, a fake `docker` on the `PATH`, and the outputs of the native
-//! implementation of `demo.squares` and of the example unit module compared
-//! with the ones of the python backend (`tests/data/squares.json`, written by
-//! the python implementation of simrun 0.5 (its `scripts/rust_parity.py`)).
+//! The local backend end to end: the tasks of runs as processes on this machine
+//! with the Rust harness of the workspace (`simrun-worker`, `simrun-exec`),
+//! `command` tasks as `sh` scripts, a fake `docker` on the `PATH`, and the
+//! outputs of the native implementation of `demo.squares` and of the example
+//! unit module compared with the goldens (`tests/data/squares.json`).
 //!
 //! The harness binaries are those of `SIMRUN_HARNESS_BIN`, else `cargo build -p
 //! simrun --bins` builds them into the target directory of the workspace
@@ -189,7 +187,6 @@ fn source(snapshot: &str, path: Option<&Path>) -> SourceProvenance {
         snapshot: snapshot.to_owned(),
         patch: None,
         path: path.map(|p| p.to_string_lossy().into_owned()),
-        rest: IndexMap::new(),
     }
 }
 
@@ -240,8 +237,7 @@ impl Fixture {
             pending_cancel: false,
             pending_logs: false,
             local_commands: run.local_commands,
-            backend: Some("local".into()),
-            rest: IndexMap::new(),
+            backend: "local".into(),
             workflow,
         };
         let mut plans: IndexMap<String, TaskPlan> = IndexMap::new();
@@ -480,7 +476,7 @@ fn files(dir: &Path) -> IndexMap<String, String> {
     out
 }
 
-fn python_squares() -> (Json, IndexMap<String, String>) {
+fn squares_golden() -> (Json, IndexMap<String, String>) {
     let golden: Json = serde_json::from_str(include_str!("data/squares.json")).unwrap();
     let files = golden["files"]
         .as_object()
@@ -494,8 +490,8 @@ fn python_squares() -> (Json, IndexMap<String, String>) {
 }
 
 #[test]
-fn native_and_wasm_tasks_run_without_python_as_the_python_backend_runs_them() {
-    let (settings, expected) = python_squares();
+fn native_and_wasm_tasks_run_without_python_and_give_the_goldens() {
+    let (settings, expected) = squares_golden();
     let types_dir = tempfile::tempdir().unwrap();
     let squares: Json = serde_json::from_str(include_str!(
         "../../simrun-core/manifests/demo.squares.json"
@@ -556,7 +552,7 @@ fn a_python_implementation_runs_as_the_processes_of_unit_serve() {
     let Some(python) = repository_python() else {
         return;
     };
-    let (settings, expected) = python_squares();
+    let (settings, expected) = squares_golden();
     let f = fixture_with(|o, _| {
         o.cores = Some(2);
         o.python = Some(python.clone());
@@ -1244,8 +1240,7 @@ fn a_closed_backend_refuses_a_run() {
         pending_cancel: false,
         pending_logs: false,
         local_commands: None,
-        backend: Some("local".into()),
-        rest: IndexMap::new(),
+        backend: "local".into(),
     };
     let refused = f.backend.submit(
         &record,

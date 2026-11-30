@@ -1,6 +1,5 @@
 //! [`ArgoBackend`]: the backend of the service on a cluster of Argo Workflows and
-//! Kueue, `simrun.service.argo_backend.ArgoBackend`, over the Kubernetes API with
-//! kube-rs.
+//! Kueue, over the Kubernetes API with kube-rs.
 //!
 //! The calls of the trait [`Backend`] are synchronous, kube-rs is asynchronous:
 //! the backend has a runtime of its own, a call runs there and its caller waits

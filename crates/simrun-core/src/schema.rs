@@ -5,8 +5,7 @@
 //! the semantics of pydantic in its lax mode: `"3"` is an integer, `1` is a float
 //! and `"yes"` is a boolean, a union tries its members strictly first. Every
 //! error is the one pydantic reports, its location, message and type, so that
-//! the service and the Editor show the same refusals as the python
-//! implementation.
+//! the service and the Editor show the same refusals.
 //!
 //! The schema is a subset of JSON Schema, the keywords pydantic writes for the
 //! types a workflow holds: `type`, `properties`, `required`,

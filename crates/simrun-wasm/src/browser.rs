@@ -195,7 +195,7 @@ pub fn browser_tasks(registry: &Registry, request: &BrowserRequest) -> Json {
 }
 
 /// The tasks of a workflow whose types have a plan, as the browser plans them
-/// before a submission (`simrun.client.plan_tasks`): every such task with its
+/// before a submission: every such task with its
 /// settings as written and the implementation whose `plan` runs in the browser
 /// (`implementation`), or the reasons none does (`why`), e.g. a plan of python,
 /// which runs where its type is installed (`simrun edit`). A task of a type

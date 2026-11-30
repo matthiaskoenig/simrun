@@ -1,8 +1,7 @@
 //! The commands of the harness end to end: `simrun-worker`, `simrun-merge`
 //! and `simrun-exec` on task directories as the service lays them out, with
-//! every carrier, the behaviour of `tests/test_worker.py` and
-//! `tests/test_exec.py` (the exit codes, the ledger, the reports, the
-//! progress), and the conformance kit on the example module and on faulty
+//! every carrier, their behaviour (the exit codes, the ledger, the reports,
+//! the progress), and the conformance kit on the example module and on faulty
 //! ones.
 
 use std::path::{Path, PathBuf};
@@ -199,7 +198,7 @@ fn code(output: &Output) -> i32 {
     output.status.code().unwrap_or(-1)
 }
 
-/// The outputs of `demo.squares` as the python implementation writes them.
+/// The outputs of `demo.squares`.
 fn assert_squares(store: &Store, n: i64) {
     for i in 0..n {
         let text = std::fs::read_to_string(store.out().join(format!("squares/{i}.json"))).unwrap();
@@ -213,7 +212,7 @@ fn assert_squares(store: &Store, n: i64) {
 }
 
 #[test]
-fn every_carrier_gives_the_outputs_of_the_python_implementation() {
+fn every_carrier_gives_the_outputs_of_demo_squares() {
     for task_type in [
         "demo.squares",
         "test.wasm",

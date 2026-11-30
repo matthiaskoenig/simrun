@@ -16,7 +16,7 @@ use serde_json::Value as Json;
 use crate::py::str_of;
 use simrun_core::backend::BackendError;
 
-/// The suffixes and their exponents, `_EXPONENTS`.
+/// The suffixes and their exponents.
 const EXPONENTS: [(char, i32); 10] = [
     ('n', -3),
     ('u', -2),
@@ -179,7 +179,7 @@ mod tests {
     }
 
     #[test]
-    fn refusals_of_python() {
+    fn the_refusals_and_their_messages() {
         assert_eq!(
             of("abc").unwrap_err().to_string(),
             "Invalid number format: abc"

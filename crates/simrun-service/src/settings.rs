@@ -1,5 +1,5 @@
-//! The settings of the service, `ServiceSettings` of `simrun.service.app`, read
-//! from the YAML file named by `SIMRUN_CONFIG`.
+//! The settings of the service, read from the YAML file named by
+//! `SIMRUN_CONFIG`.
 
 use std::path::{Path, PathBuf};
 
@@ -69,7 +69,8 @@ pub struct ServiceSettings {
     /// simrun ([`crate::environment::BUILD_CONSTRAINTS`]) by default.
     #[serde(default)]
     pub build_constraints: Option<PathBuf>,
-    /// `module:callable` returning the backend, for the python service.
+    /// The backend: `argo` (the default), `local` or `fake`
+    /// ([`crate::cluster::backend_of`]).
     #[serde(default)]
     pub backend: Option<String>,
     /// Directory of the built web app, served at `/ui/` without a token; None

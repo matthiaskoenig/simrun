@@ -1,4 +1,4 @@
-//! Datetimes as the records of the python implementation hold them.
+//! Datetimes as the records of the runs hold them.
 //!
 //! pydantic writes a datetime in ISO 8601 with the microseconds only when they are
 //! not zero and `Z` for UTC (`2026-11-29T12:00:00.123456Z`), another offset as

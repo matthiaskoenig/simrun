@@ -1,5 +1,5 @@
 //! The local service of a project: the service with the local backend in
-//! `.simrun/`, `simrun.local` of the python implementation.
+//! `.simrun/`.
 //!
 //! `.simrun/` of a project directory holds the store, the index, the token of the
 //! user and, while the service runs, `service.json` (instance, pid, port, token,
@@ -14,10 +14,6 @@
 //! the idle exit) gives the open requests [`GRACEFUL_SHUTDOWN_S`], then cancels
 //! the runs of the backend, waits for their processes and records them; a
 //! service which starts kills the processes one which died left behind.
-//!
-//! The files are the ones the python local service writes, so the python client
-//! (`simrun.local.ensure_local`, `read_service`, `stop_local`) finds, checks,
-//! uses and stops either service.
 
 use std::fs::File;
 use std::io::Write;
@@ -715,7 +711,7 @@ mod tests {
     }
 
     #[test]
-    fn the_service_file_is_written_as_python_writes_it() {
+    fn the_service_file_is_written_as_json_dumps_writes_it() {
         let service = LocalService {
             instance: "i".into(),
             pid: 7,

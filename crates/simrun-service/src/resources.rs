@@ -1,10 +1,9 @@
-//! The store of the resources learned from the reports of workers,
-//! `simrun.resources.ResourceStore`: the observations in the table `observations`
-//! of a SQLite file, keyed by the text of a key (`type\x1fmodel\x1fvariant`).
+//! The store of the resources learned from the reports of workers: the
+//! observations in the table `observations` of a SQLite file, keyed by the text
+//! of a key (`type\x1fmodel\x1fvariant`).
 //!
-//! The table and its rows are the ones of the python store, so the python and the
-//! Rust service learn from each other's runs; the resolution of a request from the
-//! observations of its key is the pure part of `simrun_core::resources`.
+//! The resolution of a request from the observations of its key is the pure
+//! part of `simrun_core::resources`.
 
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -20,7 +19,7 @@ use simrun_core::value::{Map, Value};
 use simrun_core::workflow::ResourceOverride;
 use simrun_exec::report::WorkerReport;
 
-use crate::index::{BUSY_TIMEOUT, table_columns};
+use crate::index::BUSY_TIMEOUT;
 use crate::service_log;
 
 /// Bytes of a GiB.
@@ -29,7 +28,7 @@ pub const GIB: f64 = 1_073_741_824.0;
 /// The core seconds and the seconds of a unit of observations.
 type WorkRows = Vec<(Option<f64>, Option<f64>)>;
 
-/// The digest of the settings of a task, `simrun.resources.settings_digest`:
+/// The digest of the settings of a task:
 /// SHA-256 of their JSON with sorted keys, by which the work of the same task is
 /// learned.
 pub fn settings_digest(settings: &IndexMap<String, Value>) -> String {
@@ -60,7 +59,7 @@ pub fn key_of_text(text: &str) -> ResourceKey {
 /// Observations of the workers of past tasks in a SQLite file on a local volume.
 ///
 /// A connection is opened per call, so the store is safe to use from several
-/// threads (and processes, the python service among them).
+/// threads and processes.
 #[derive(Debug, Clone)]
 pub struct ResourceStore {
     db: PathBuf,
@@ -68,8 +67,7 @@ pub struct ResourceStore {
 }
 
 impl ResourceStore {
-    /// Open the store, creating the file and the table if needed; a table of an
-    /// earlier version gets the column `run`.
+    /// Open the store, creating the file and the table if needed.
     pub fn open(db: impl Into<PathBuf>) -> Result<Self, rusqlite::Error> {
         let store = Self {
             db: db.into(),
@@ -84,35 +82,10 @@ impl ResourceStore {
         con.execute(
             "CREATE TABLE IF NOT EXISTS observations (\
              key TEXT NOT NULL, per_worker_gb REAL, seconds_per_unit REAL, \
-             oom INTEGER NOT NULL, created REAL NOT NULL, \
-             run TEXT NOT NULL DEFAULT '')",
+             oom INTEGER NOT NULL, created REAL NOT NULL, run TEXT NOT NULL, \
+             core_seconds REAL, settings TEXT NOT NULL)",
             [],
         )?;
-        if !table_columns(&con, "observations")?
-            .iter()
-            .any(|c| c == "run")
-        {
-            con.execute(
-                "ALTER TABLE observations ADD COLUMN run TEXT NOT NULL DEFAULT ''",
-                [],
-            )?;
-        }
-        if !table_columns(&con, "observations")?
-            .iter()
-            .any(|c| c == "core_seconds")
-        {
-            // a store of simrun 0.4 and before
-            con.execute("ALTER TABLE observations ADD COLUMN core_seconds REAL", [])?;
-        }
-        if !table_columns(&con, "observations")?
-            .iter()
-            .any(|c| c == "settings")
-        {
-            con.execute(
-                "ALTER TABLE observations ADD COLUMN settings TEXT NOT NULL DEFAULT ''",
-                [],
-            )?;
-        }
         con.execute(
             "CREATE INDEX IF NOT EXISTS observations_key ON observations (key)",
             [],

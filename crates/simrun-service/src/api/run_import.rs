@@ -1,5 +1,5 @@
 //! A run computed elsewhere, e.g. in the browser, taken into the store
-//! (`POST /runs/import`), `simrun.service.run_import` of the python service.
+//! (`POST /runs/import`).
 //!
 //! The archive is an uncompressed tar with the layout of a run in the store:
 //! `run.json` at its top and the directories of the tasks below `tasks/<task>/`,
@@ -14,8 +14,7 @@
 //! whose identity is the caller's as a submission sets it, and the directory of
 //! the run renamed into `runs/<id>` under the lock of the records, then indexed:
 //! a run appears complete or not at all. The record keeps the backend which ran
-//! the run (`backend`); an archive of the web app of simrun 0.6.1 and before
-//! names none and is a run of the browser.
+//! the run (`backend`).
 
 use std::fs::File;
 use std::io::{Read, Seek, SeekFrom, Write};
@@ -29,7 +28,7 @@ use futures_util::StreamExt;
 use indexmap::IndexMap;
 use serde_json::Value as Json;
 use simrun_core::pyfmt::repr_str;
-use simrun_core::store::{BROWSER_BACKEND, RECORD_FILE, RunRecord};
+use simrun_core::store::{RECORD_FILE, RunRecord};
 
 use super::{ApiError, Service, blocking, body, json_response};
 use crate::auth::{Identity, IdentityKind, priority_of};
@@ -206,7 +205,7 @@ fn is_run_id(id: &str) -> bool {
         })
 }
 
-/// The errors of a validation as `_errors` of the python service writes them:
+/// The errors of a validation as one text:
 /// `<loc>: <msg>`, the location without `body`, joined by `; `.
 fn joined(error: &ApiError) -> String {
     let Json::Array(errors) = &error.detail else {
@@ -239,14 +238,12 @@ fn joined(error: &ApiError) -> String {
 fn record(text: &[u8]) -> Result<RunRecord, ApiError> {
     let value: Json =
         serde_json::from_slice(text).map_err(|_| refused(format!("{RECORD_FILE} is not JSON")))?;
-    let mut record: RunRecord = body::model("RunRecord", Some(&value)).map_err(|e| {
+    let record: RunRecord = body::model("RunRecord", Some(&value)).map_err(|e| {
         refused(format!(
             "{RECORD_FILE} is not a valid run record: {}",
             joined(&e)
         ))
     })?;
-    // pydantic ignores the fields the record does not have
-    record.rest = IndexMap::new();
     if !is_run_id(&record.id) {
         return Err(refused(format!(
             "run id {} is not of the form YYYYMMDD-HHMMSS-<6 hex>",
@@ -389,10 +386,6 @@ impl Service {
         record.agent = (identity.kind == IdentityKind::Agent).then(|| identity.name.clone());
         record.priority = priority_of(identity, &self.settings.owner);
         record.backend_name = None;
-        // the web app is the one which uploads runs; its archives before 0.6.2 name no backend
-        record
-            .backend
-            .get_or_insert_with(|| BROWSER_BACKEND.to_owned());
         record.merge_pending = IndexMap::new();
         record.pending_release = None;
         record.pending_cancel = false;

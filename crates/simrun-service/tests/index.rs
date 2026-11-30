@@ -1,4 +1,4 @@
-//! The tests of the index, `tests/service/test_index.py` and `tests/test_store.py`.
+//! The tests of the index and of the run store.
 
 mod common;
 
@@ -38,7 +38,6 @@ fn record(run_id: &str) -> RunRecord {
             snapshot: format!("snapshots/model/{run_id}"),
             patch: None,
             path: None,
-            rest: IndexMap::new(),
         }],
         image: Some("localhost:5000/base:1".into()),
         reserve: None,
@@ -56,8 +55,7 @@ fn record(run_id: &str) -> RunRecord {
         pending_cancel: false,
         pending_logs: false,
         local_commands: None,
-        backend: Some("argo".into()),
-        rest: IndexMap::new(),
+        backend: "argo".into(),
     }
 }
 
@@ -180,22 +178,6 @@ fn the_record_is_written_before_the_index() {
         store.index().runs(&RunFilter::default()).unwrap(),
         [] as [simrun_service::index::IndexedRun; 0]
     );
-}
-
-#[test]
-fn an_index_of_an_earlier_version_is_dropped() {
-    let dir = tempfile::tempdir().unwrap();
-    let db = dir.path().join("db.sqlite");
-    let con = rusqlite::Connection::open(&db).unwrap();
-    con.execute("CREATE TABLE runs (id TEXT PRIMARY KEY, state TEXT)", [])
-        .unwrap();
-    con.execute("INSERT INTO runs VALUES ('old', 'queued')", [])
-        .unwrap();
-    drop(con);
-    let index = RunIndex::open(&db).unwrap();
-    assert_eq!(index.live_ids().unwrap(), [] as [std::string::String; 0]);
-    index.put(&record("a")).unwrap();
-    assert_eq!(index.live_ids().unwrap(), ["a"]);
 }
 
 #[test]
@@ -324,9 +306,7 @@ fn the_controller_follows_a_run_whose_index_row_cannot_be_written() {
     service.store.index().remove(&run_id).unwrap();
     service.store.mark_unindexed(&run_id);
     service.backend.start(&name);
-    service
-        .backend
-        .set_node(&name, "squares-merge", "Succeeded");
+    service.backend.set_node(&name, "squares-w0", "Succeeded");
     service.reconcile();
     assert_eq!(service.state(&run_id), RunState::Succeeded);
     let (run,) = {
@@ -402,7 +382,7 @@ fn any_unended() {
 
 #[test]
 fn record_round_trip_and_unknown_runs() {
-    // tests/test_store.py
+    // the run store
     let dir = tempfile::tempdir().unwrap();
     let store = RunStore::new(dir.path());
     let run_id = store.new_run_id();
@@ -435,15 +415,14 @@ fn record_round_trip_and_unknown_runs() {
 }
 
 #[test]
-fn the_summary_of_the_index_names_the_backend_and_reads_a_row_without_one() {
+fn the_summary_of_the_index_names_the_backend() {
     let dir = tempfile::tempdir().unwrap();
-    let db = dir.path().join("db.sqlite");
-    let index = RunIndex::open(&db).unwrap();
+    let index = RunIndex::open(dir.path().join("db.sqlite")).unwrap();
     index
-        .put(&with("a", |r| r.backend = Some("browser".into())))
+        .put(&with("a", |r| r.backend = "browser".into()))
         .unwrap();
-    index.put(&with("b", |r| r.backend = None)).unwrap();
-    let backend = |index: &RunIndex, id: &str| {
+    index.put(&with("b", |_| {})).unwrap();
+    let backend = |id: &str| {
         index
             .runs(&RunFilter::default())
             .unwrap()
@@ -453,19 +432,6 @@ fn the_summary_of_the_index_names_the_backend_and_reads_a_row_without_one() {
             .summary
             .backend
     };
-    assert_eq!(backend(&index, "a").as_deref(), Some("browser"));
-    assert_eq!(backend(&index, "b"), None);
-    // a row of simrun 0.6.1 and before: its summary has no backend
-    let con = rusqlite::Connection::open(&db).unwrap();
-    let summary: String = con
-        .query_row("SELECT summary FROM runs WHERE id = 'a'", [], |row| {
-            row.get(0)
-        })
-        .unwrap();
-    let old = summary.replace(",\"backend\":\"browser\"", "");
-    assert_ne!(old, summary);
-    con.execute("UPDATE runs SET summary = ?1 WHERE id = 'a'", [&old])
-        .unwrap();
-    drop(con);
-    assert_eq!(backend(&index, "a"), None);
+    assert_eq!(backend("a"), "browser");
+    assert_eq!(backend("b"), "argo");
 }

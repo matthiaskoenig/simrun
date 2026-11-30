@@ -1,4 +1,4 @@
-//! The submission of a run in the background, `simrun.service.submission`.
+//! The submission of a run in the background.
 //!
 //! `POST /runs` validates and plans a run, writes its record `submitting` (with the
 //! deterministic name of its workflow and the settings of its tasks,
@@ -52,8 +52,7 @@ pub struct SubmissionError(pub String);
 
 /// Why the environment of a run is not there: the run fails with the message
 /// ([`SubmissionError`]), or an error the controller fails the run with (a file
-/// which cannot be read or written, an exception of python which is no
-/// `SubmissionError`).
+/// which cannot be read or written, an error which is no `SubmissionError`).
 #[derive(Debug)]
 enum Stop {
     Fail(SubmissionError),
@@ -212,7 +211,7 @@ impl Submitter {
     }
 
     /// Write the record of a run `submitting`, then the settings and the provenance
-    /// of every task, `_Service._write` of the python app.
+    /// of every task.
     ///
     /// The settings are written as submitted, not as the type validates them: the
     /// worker validates them itself. The provenance is the list of the sources of

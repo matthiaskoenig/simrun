@@ -1,16 +1,12 @@
 //! The snapshots of the store: the checks of an upload, the files the store
-//! lacks and the assembly of a scanned tree, `simrun.snapshot` (`check_name`,
-//! `check_files`, `check_scan`, `missing`, `upload`, `assemble`); the scan of a
-//! working tree with git is [`crate::git`]. The service assembles an upload,
+//! lacks and the assembly of a scanned tree; the scan of a working tree with git is [`crate::git`]. The service assembles an upload,
 //! the client a tree into a store mounted on its machine.
 //!
 //! A snapshot is `snapshots/<name>/<commit[:12]>-<hash[:12]>/` of the store, its
 //! manifest `<dir>.files.json` (the hashes of its files) beside it and
 //! `snapshots/<name>/latest` the link to the last one. The files whose content
 //! the latest snapshot has are hard links to it, read-only; the others are the
-//! members of the tar of the upload. The bytes of a snapshot, its manifest, its
-//! patch and its hash are the ones the python service writes, so either
-//! service links to the snapshots of the other.
+//! members of the tar of the upload.
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fmt::Write as _;
@@ -530,7 +526,7 @@ fn place(
     Ok(digest)
 }
 
-/// The hash of the files of a tree as a snapshot holds them, `_tree_hash`: per
+/// The hash of the files of a tree as a snapshot holds them: per
 /// file in the order of `os.walk` its path, type, mode without the write bits,
 /// and content or link target; a file which is gone is left out.
 pub fn tree_hash(root: &Path, files: &[&str]) -> String {
@@ -678,7 +674,6 @@ pub fn assemble(
         snapshot: relative(store, &last),
         patch,
         path: None,
-        rest: indexmap::IndexMap::new(),
     })
 }
 
@@ -736,7 +731,7 @@ pub fn upload(
             let mut member = member.map_err(|e| unreadable(&e))?;
             let member_name = String::from_utf8_lossy(&member.path_bytes()).into_owned();
             let kind = member.header().entry_type();
-            // the regular types of python's `tarfile`, a GNU sparse file among them
+            // the regular types of a tar, a GNU sparse file among them
             if !(kind.is_file() || kind.is_contiguous() || kind.is_gnu_sparse()) {
                 return Err(SnapshotError(format!(
                     "member {} is not a regular file",

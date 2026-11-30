@@ -1,4 +1,4 @@
-//! The limits and the usage of the cgroup (v2) a worker runs in, `simrun.cgroup`.
+//! The limits and the usage of the cgroup (v2) a worker runs in.
 
 use std::path::{Path, PathBuf};
 
@@ -77,7 +77,7 @@ pub fn cpu_usage_usec(root: &Path) -> Option<u64> {
 
 #[cfg(test)]
 mod tests {
-    //! The tests of `tests/test_cgroup.py`.
+    //! The tests of the cgroup files.
     use super::*;
 
     #[test]

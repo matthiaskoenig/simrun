@@ -1,11 +1,9 @@
-//! Edit sessions: how the browser asks the machine with the code to save and run,
-//! `simrun.service.edits`.
+//! Edit sessions: how the browser asks the machine with the code to save and run.
 //!
 //! A session lives in the store under `edits/<id>/`: `session.json`, and in
 //! `requests/` the `<rid>.json` of a request of the browser and the
 //! `<rid>.result.json` with the answer of the command `simrun edit`. Every file is
-//! written atomically and as the python service writes it, so either service
-//! reads the sessions of the other; the service keeps nothing in memory.
+//! written atomically; the service keeps nothing in memory.
 
 use std::fs::File;
 use std::path::{Path, PathBuf};
@@ -66,7 +64,6 @@ pub struct EditSession {
     /// The last poll of the command.
     pub seen: Timestamp,
     /// The command stopped.
-    #[serde(default)]
     pub closed: bool,
     /// Not closed and seen lately; computed when read.
     #[serde(default)]

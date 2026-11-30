@@ -230,23 +230,6 @@ describe("the browser backend", () => {
     expect(b.record(record.id)?.tasks).toEqual({ squares: "skipped" });
   });
 
-  it("reads a record of simrun 0.6.1 and before, which names no backend, as a run of the browser", async () => {
-    const store = new MemoryStore();
-    const first = backend(1, store);
-    const record = await first.submit(squares({ n: 2 }));
-    await ended(first, record.id);
-    const path = `runs/${record.id}/run.json`;
-    const old = (await readText(store, path))!.replace(',\n  "backend": "browser"', "");
-    expect(old).not.toContain('"backend"');
-    await store.write(path, old);
-    const reader = backend(1, store);
-    await reader.load();
-    expect(reader.record(record.id)?.backend).toBe("browser");
-    expect(reader.record(record.id)?.state).toBe("succeeded");
-    first.close();
-    reader.close();
-  });
-
   it("resumes a run whose page was closed with the units it has done", async () => {
     const store = new MemoryStore();
     const first = backend(2, store);

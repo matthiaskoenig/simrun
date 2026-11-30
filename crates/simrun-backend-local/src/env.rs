@@ -1,5 +1,4 @@
-//! The environment of a local run with snapshots: a venv of the run,
-//! `simrun.service.local_env`.
+//! The environment of a local run with snapshots: a venv of the run.
 //!
 //! A run with snapshots must not install them into the environment of the
 //! service. The backend creates a venv per run in `<envs>/<run>/venv` with the
@@ -246,7 +245,7 @@ fn exit_code(status: std::process::ExitStatus) -> i32 {
 
 /// A writable tree of a read-only one: its directories, links to its files (a
 /// link of the source is a link to it in the shadow); `target` is replaced
-/// when it exists, `simrun.worker.shadow_tree`.
+/// when it exists.
 ///
 /// The harness has the same function (`simrun_exec::sources`); the backend
 /// keeps its own copy so that it does not link the harness and its wasm host.

@@ -1,5 +1,5 @@
-//! What the service needs of the backend which runs the workflows of its runs,
-//! `simrun.service.backend`: the status of a workflow, its failed attempts, the
+//! What the service needs of the backend which runs the workflows of its runs:
+//! the status of a workflow, its failed attempts, the
 //! logs and placements of its pods, its name and kind ([`BackendView`]), and the
 //! trait [`Backend`] of the local and the cluster backend.
 //!
@@ -54,7 +54,7 @@ pub struct PodLog {
 pub struct Placement {
     /// The backend name of the run.
     pub workflow: String,
-    /// The DAG task of the pod: `<task>-w0`, `<task>-extra`, `<task>-merge` or `<task>`.
+    /// The DAG task of the pod: `<task>-w0`, `<task>-extra` or `<task>`.
     pub dag_task: String,
     /// Name of the pod.
     pub pod: String,
@@ -83,7 +83,7 @@ pub struct BackendStatus {
     /// Phase of every node of the DAG by its name; a node not yet created is missing.
     pub tasks: IndexMap<String, String>,
     /// The attempts of pods which failed, in the order of their number: per worker
-    /// id, per task id of an unsplit task and per `<task>-merge` of a merge.
+    /// id and per task id of an unsplit task.
     #[serde(default)]
     pub failed: IndexMap<String, Vec<FailedAttempt>>,
 }
@@ -91,20 +91,18 @@ pub struct BackendStatus {
 /// A failure of a call of the backend.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum BackendError {
-    /// The workflow does not exist (any more); `KeyError` of the python backends.
+    /// The workflow does not exist (any more).
     #[error("unknown workflow {0}")]
     Unknown(String),
-    /// The run cannot be submitted, the message is the one of the failed run;
-    /// `ValueError` of the python backends.
+    /// The run cannot be submitted, the message is the one of the failed run.
     #[error("{0}")]
     Invalid(String),
-    /// Anything else, e.g. a closed backend or an operation it does not have;
-    /// `RuntimeError` of the python backends.
+    /// Anything else, e.g. a closed backend or an operation it does not have.
     #[error("{0}")]
     Failed(String),
 }
 
-/// Where a backend runs the runs, `BackendKind` of `simrun.service.backend`.
+/// Where a backend runs the runs.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum BackendKind {
@@ -126,7 +124,7 @@ pub struct BackendView {
 /// A callback of the backend after a change of the status of a run.
 pub type Callback = Box<dyn Fn() + Send + Sync>;
 
-/// What the service needs of a cluster, `simrun.service.backend.Backend`.
+/// What the service needs of a cluster.
 pub trait Backend: Send + Sync {
     /// The name of the backend, e.g. `local` or `argo` (`GET /backends`).
     fn name(&self) -> &str;

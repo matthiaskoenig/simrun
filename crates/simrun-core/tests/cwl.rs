@@ -1,8 +1,7 @@
-//! The CWL workflows of runs against the goldens of `simrun.cwl.to_cwl`
-//! (the python implementation of simrun 0.5 (its `scripts/rust_parity.py`), `tests/data/parity/cwl.json`): the runs of the
-//! Argo cases (split and unsplit tasks, one to eight pods, every kind of
-//! command, sources with and without snapshots), the runs of
-//! `tests/test_cwl.py`, and the refusals with their messages.
+//! The CWL workflows of runs against their goldens
+//! (`tests/data/goldens/cwl.json`): the runs of the Argo cases (split and
+//! unsplit tasks, one to eight pods, every kind of command, sources with and
+//! without snapshots), further runs, and the refusals with their messages.
 
 use std::path::Path;
 
@@ -14,8 +13,8 @@ use simrun_core::planner::TaskPlan;
 use simrun_core::store::RunRecord;
 
 #[test]
-fn the_documents_are_the_ones_of_the_python_export() {
-    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data/parity/cwl.json");
+fn the_documents_are_the_goldens() {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data/goldens/cwl.json");
     let file: Json = serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
     let manifests = file["types"].as_object().unwrap();
     let cases = file["cases"].as_array().unwrap();

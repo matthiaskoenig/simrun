@@ -1,5 +1,4 @@
-//! The environment of a run: a lock from the model and its snapshotted libraries,
-//! `simrun.environment`.
+//! The environment of a run: a lock from the model and its snapshotted libraries.
 //!
 //! The image of a run holds only the third party dependencies. The code of the
 //! model repository and of the libraries comes from snapshots which the pod mounts
@@ -30,10 +29,9 @@
 //! and not the place the store is mounted at: the same snapshots give the same lock
 //! and hash anywhere. `uv` runs as a subprocess, the one of the `PATH`.
 //!
-//! The refusals are those of the python implementation with its messages:
-//! [`EnvironmentError::Invalid`] where python raises `ValueError`,
-//! [`EnvironmentError::Failed`] where it raises `RuntimeError` and
-//! [`EnvironmentError::Io`] for a file which cannot be read or written (`OSError`).
+//! The refusals are [`EnvironmentError::Invalid`] for an invalid request,
+//! [`EnvironmentError::Failed`] for a failed step and
+//! [`EnvironmentError::Io`] for a file which cannot be read or written.
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -47,8 +45,8 @@ use simrun_exec::sources::shadow_tree;
 /// The directory of the shadows of the libraries in the project which is locked, a
 /// name which a model repository does not use.
 pub const SHADOWS_DIR: &str = ".simrun-store";
-/// The pinned versions of the build backends, the file `build_constraints.txt` of
-/// simrun (written into `data/` by the python implementation of simrun 0.5 (its `scripts/rust_parity.py`)).
+/// The pinned versions of the build backends, the file
+/// `data/build_constraints.txt`.
 pub const BUILD_CONSTRAINTS: &str = include_str!("../data/build_constraints.txt");
 /// The name of the file of [`BUILD_CONSTRAINTS`] in its messages.
 pub const BUILD_CONSTRAINTS_FILE: &str = "build_constraints.txt";
@@ -95,16 +93,16 @@ const INDEX_STRATEGY: &str = "--index-strategy unsafe-best-match ";
 /// Why an environment cannot be resolved.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum EnvironmentError {
-    /// The sources cannot give an environment, `ValueError` of python: a snapshot
+    /// The sources cannot give an environment: a snapshot
     /// without `pyproject.toml`, a model without `uv.lock`, a local package which
     /// is not a snapshotted source, a constraints file with a line which is no pin.
     #[error("{0}")]
     Invalid(String),
     /// `uv` fails to lock, or a build backend cannot tell what an editable build
-    /// needs, `RuntimeError` of python.
+    /// needs.
     #[error("{0}")]
     Failed(String),
-    /// A file cannot be read or written, `OSError` of python.
+    /// A file cannot be read or written.
     #[error("{0}")]
     Io(String),
 }

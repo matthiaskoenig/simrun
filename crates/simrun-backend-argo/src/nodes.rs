@@ -1,4 +1,4 @@
-//! The worker nodes and the pods of a cluster, `simrun.service.argo_backend`:
+//! The worker nodes and the pods of a cluster:
 //! the requests of a pod, the node of the planner of a Kubernetes node, the
 //! placements of the pods of the runs and the pods of a task whose logs are
 //! read.
@@ -281,11 +281,11 @@ pub fn placement_of(pod: &Json) -> Result<Option<Placement>, BackendError> {
 }
 
 /// Whether a node name relative to its workflow is a pod of a task:
-/// `<task>`, `<task>-w0`, `<task>-extra(<i>:<n>)` or `<task>-merge`, with an
-/// attempt `(<attempt>)` or without.
+/// `<task>`, `<task>-w0` or `<task>-extra(<i>:<n>)`, with an attempt
+/// `(<attempt>)` or without.
 pub fn task_node(relative: &str, task_id: &str) -> bool {
     let pattern = format!(
-        r"^{}(-w0|-extra\(\d+:\d+\)|-merge)?(\(\d+\))?$",
+        r"^{}(-w0|-extra\(\d+:\d+\))?(\(\d+\))?$",
         regex::escape(task_id)
     );
     Regex::new(&pattern).is_ok_and(|r| r.is_match(relative))

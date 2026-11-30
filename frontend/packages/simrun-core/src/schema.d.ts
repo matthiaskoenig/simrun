@@ -312,7 +312,7 @@ export interface paths {
          * @description Take a run computed elsewhere, e.g. in the browser, into the store.
          *
          *     The body is an uncompressed tar (`application/x-tar`) of `run.json` and the
-         *     directories of the tasks, see `simrun.service.run_import`. The run gets the
+         *     directories of the tasks, with the layout of a run in the store. The run gets the
          *     identity of the caller, has no workflow and is not followed by the
          *     controller. 413 for a body above `max_upload_bytes`, 422 for one which is
          *     not the archive of a run which ended, 409 for a run the store has.
@@ -1224,7 +1224,7 @@ export interface components {
             /** Agent */
             agent: string | null;
             /** Backend */
-            backend?: string | null;
+            backend: string;
             /**
              * Created
              * Format: date-time
@@ -1281,33 +1281,33 @@ export interface components {
          *         finished: Time of the end.
          *         message: A message, e.g. the failure.
          *         oom_kills: The attempts of the pods killed for memory per worker (the worker
-         *             id, the task id of an unsplit task, `<task>-merge` of a merge).
+         *             id, the task id of an unsplit task).
          *         merge_pending: The time the service first saw the coordinator of a split task
          *             which merges succeeded without the marker of its merge, by task id; the
-         *             task waits for the marker until `MERGE_MARKER_GRACE_S` of
-         *             `simrun.service.controller` after it.
+         *             task waits for the marker until the grace period of the
+         *             controller after it.
          *         pending_release: A reserved node whose release failed, retried by the service.
          *         pending_cancel: Whether the workflow must still be cancelled, e.g. one which
          *             may have been created by a submission that failed.
          *         pending_logs: Whether the logs of the pods of an ended run must still be
-         *             kept in the store (`simrun.service.logs`).
+         *             kept in the store.
          *         local_commands: How the local backend runs the `command` tasks of the run:
          *             `direct` its args, `docker` in its image; None the choice of the
          *             backend. The Argo backend ignores it.
          *         backend: The backend which ran the run: the name of the backend of the
          *             service which took it (`local`, `argo`, as `GET /backends` names it),
          *             or `browser` for a run of the web app in a browser, uploaded with
-         *             `POST /runs/import`. None in a record of simrun 0.6.1 and before.
+         *             `POST /runs/import`.
          */
         RunRecord: {
             /** Agent */
             agent: string | null;
             /** Backend */
-            backend?: string | null;
+            backend: string;
             /** Backend Name */
             backend_name: string | null;
             /** Built */
-            built?: string | null;
+            built: string | null;
             /**
              * Created
              * Format: date-time
@@ -1322,31 +1322,25 @@ export interface components {
             /** Image */
             image: string | null;
             /** Local Commands */
-            local_commands?: ("direct" | "docker") | null;
+            local_commands: ("direct" | "docker") | null;
             /** Merge Pending */
-            merge_pending?: {
+            merge_pending: {
                 [key: string]: string;
             };
             /** Message */
             message: string | null;
             /** Oom Kills */
-            oom_kills?: {
+            oom_kills: {
                 [key: string]: number[];
             };
             /** Owner */
             owner: string;
-            /**
-             * Pending Cancel
-             * @default false
-             */
+            /** Pending Cancel */
             pending_cancel: boolean;
-            /**
-             * Pending Logs
-             * @default false
-             */
+            /** Pending Logs */
             pending_logs: boolean;
             /** Pending Release */
-            pending_release?: string | null;
+            pending_release: string | null;
             /** Plans */
             plans: {
                 [key: string]: unknown;
@@ -1377,14 +1371,13 @@ export interface components {
          *
          *     Attributes:
          *         backend: The backend which ran the run (`backend` of its record), which the
-         *             list of the runs marks for a run of a browser. None for a run of simrun
-         *             0.6.1 and before.
+         *             list of the runs marks for a run of a browser.
          */
         RunSummary: {
             /** Agent */
             agent: string | null;
             /** Backend */
-            backend?: string | null;
+            backend: string;
             /**
              * Created
              * Format: date-time
@@ -1546,18 +1539,10 @@ export interface components {
          *         base_priority: Priority class of the first pods.
          *         extra_priority: Priority class of the further pods.
          *         units: Number of units, None for an unsplit task.
-         *         coordinator_merges: Whether the coordinator of a split task merges once its
-         *             ledger is complete, so the task has no merge pod. False for plans
-         *             recorded before the merge moved into the coordinator.
          */
         TaskPlan: {
             /** Base Priority */
             base_priority: string;
-            /**
-             * Coordinator Merges
-             * @default false
-             */
-            coordinator_merges: boolean;
             /** Extra Priority */
             extra_priority: string;
             /** Pods */

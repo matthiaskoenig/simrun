@@ -1,6 +1,5 @@
-//! The routes on the fake engine, ported from `tests/service/test_api.py`,
-//! `test_web_api.py`, `test_editor_api.py`, `test_edits.py` and
-//! `test_events.py` as far as they concern the local service.
+//! The routes on the fake engine: the runs, the web app, the Editor, the edit
+//! sessions and the events, as far as they concern the local service.
 
 use std::sync::Arc;
 
@@ -946,7 +945,7 @@ impl Fixture {
 }
 
 /// The files of a run of `demo.squares` of three units as the browser writes
-/// it, `simrun.testing.browser_run_files`.
+/// it.
 fn browser_run(run_id: &str) -> Vec<(String, Vec<u8>)> {
     let shape = json!({"cores": 1, "memory_gb": 1, "processes": 1, "per_worker_gb": 0.5,
         "retry_memory_gb": 1, "retry_per_worker_gb": 0.5, "scratch_gb": 0, "gpus": 0});
@@ -956,10 +955,11 @@ fn browser_run(run_id: &str) -> Vec<(String, Vec<u8>)> {
         "image": null, "reserve": null, "state": "succeeded", "tasks": {"squares": "done"},
         "plans": {"squares": {"task_id": "squares", "pods": 1, "shape": shape,
             "base_priority": "simrun-standard", "extra_priority": "simrun-standard",
-            "units": 3, "coordinator_merges": true}},
+            "units": 3}},
         "backend_name": "browser-1", "created": "2026-11-29T10:00:00Z",
-        "finished": "2026-11-29T10:00:02Z", "message": null, "pending_logs": true,
-        "unknown": 1,
+        "finished": "2026-11-29T10:00:02Z", "message": null, "built": "2026-11-29T10:00:00Z",
+        "oom_kills": {}, "merge_pending": {}, "pending_release": null, "pending_cancel": false,
+        "pending_logs": true, "local_commands": null, "backend": "browser", "unknown": 1,
     });
     let task = "tasks/squares";
     let mut files = vec![
@@ -1173,7 +1173,6 @@ async fn a_run_of_the_browser_is_imported() {
     let record = f.get(&format!("/runs/{RUN}")).await.json();
     assert_eq!(record["owner"], "mk");
     assert_eq!(record["backend_name"], Json::Null);
-    // the archive of the web app of simrun 0.6.1 names no backend: a run of the browser
     assert_eq!(record["backend"], "browser");
     assert_eq!(record["pending_logs"], false);
     assert_eq!(record["group"], "browser");
@@ -1333,6 +1332,14 @@ async fn the_refusals_of_an_import() {
                 .await
         )
         .starts_with("run.json is not a valid run record: state: Input should be")
+    );
+    let mut no_backend: Json = serde_json::from_slice(&files[0].1).unwrap();
+    no_backend.as_object_mut().unwrap().remove("backend");
+    let mut without_backend = files.clone();
+    without_backend[0].1 = no_backend.to_string().into_bytes();
+    assert_eq!(
+        refusal(f.import(archive(DIRS, &without_backend, &[])).await),
+        "run.json is not a valid run record: backend: Field required"
     );
     assert_eq!(
         refusal(

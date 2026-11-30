@@ -1,6 +1,6 @@
 //! The resources of a task learned from the reports of its workers, the pure
-//! part of `simrun.resources`: the key of the observations of a task and the
-//! resolution of a request from the observations of its key.
+//! part: the key of the observations of a task and the resolution of a request
+//! from the observations of its key.
 //!
 //! An observation is the memory per worker process and the seconds of a unit in
 //! one process of one report of a worker. A request is resolved from the last
@@ -31,7 +31,7 @@ pub const MIN_PER_WORKER_GB: f64 = 0.1;
 /// The observations of a key a request is resolved from, the most recent ones.
 pub const WINDOW: usize = 20;
 
-/// What observations of a task are grouped by, `simrun.resources.ResourceKey`.
+/// What observations of a task are grouped by.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct ResourceKey {
     /// Name of the task type.
@@ -49,7 +49,7 @@ impl ResourceKey {
     }
 }
 
-/// The key of the observations of a task, `simrun.resources.resource_key`.
+/// The key of the observations of a task.
 ///
 /// The variant is the value of the `cost_setting` of the type, the default of
 /// the settings when the task does not set it, a text as is and another value as
@@ -109,8 +109,7 @@ fn percentile(values: &[f64], q: f64) -> f64 {
     lo + (hi - lo) * (pos - low)
 }
 
-/// What the work of a task took, learned from the reports of its workers,
-/// `simrun.resources.LearnedWork`.
+/// What the work of a task took, learned from the reports of its workers.
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
 pub struct LearnedWork {
     /// The median of the seconds of a worker times its processes, the cores
@@ -143,7 +142,7 @@ impl LearnedWork {
 
 /// Rounds up to 0.1, ignoring floating point noise: `ceil(round(value * 10, 9)) / 10`.
 fn round_up(value: f64) -> f64 {
-    // python rounds to 9 digits correctly, as the formatting of Rust does
+    // the formatting of Rust rounds to 9 digits correctly
     let rounded: f64 = format!("{:.9}", value * 10.0)
         .parse()
         .expect("a formatted float reads back");
@@ -151,8 +150,7 @@ fn round_up(value: f64) -> f64 {
 }
 
 /// The resources to request after the observations of a key (the last
-/// [`WINDOW`], oldest first), `simrun.resources.resolve_observations`; an
-/// override wins over the learned values.
+/// [`WINDOW`], oldest first); an override wins over the learned values.
 pub fn resolve(
     observations: &[Observation],
     hint: &Hint,

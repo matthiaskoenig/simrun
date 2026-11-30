@@ -23,7 +23,7 @@ pub use crate::index::{IndexedRun, RunFilter};
 /// Why a record is not read.
 #[derive(Debug, thiserror::Error)]
 pub enum ReadError {
-    /// The run does not exist; `KeyError` of the python store.
+    /// The run does not exist.
     #[error("unknown run {0}")]
     Unknown(String),
     /// The record cannot be read.

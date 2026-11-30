@@ -1,6 +1,6 @@
 [package]
 name = "simrun-cli"
-description = "The command line of simrun: the commands of simrun.cli, their output as python prints it, and simrun edit"
+description = "The command line of simrun: the commands, their output as rich prints it, and simrun edit"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

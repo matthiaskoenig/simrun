@@ -1,4 +1,4 @@
-//! The index of the runs in SQLite beside the run store, `simrun.service.index`.
+//! The index of the runs in SQLite beside the run store.
 //!
 //! The store stays the source of truth: the index is rebuilt from the records at
 //! the start of the service and updated after every record the service writes
@@ -9,10 +9,9 @@
 //! of every run. The controller follows only the live runs (not ended, or with a
 //! release, a cancellation or the logs pending).
 //!
-//! The table and its rows are the ones of the python index (the same columns, the
-//! times as `datetime.isoformat()` writes them, the summary as pydantic writes it),
-//! so the python and the Rust service read each other's files; the file is shared
-//! with the learned resources (`simrun.sqlite` of the local service).
+//! The times are written as `datetime.isoformat()` writes them and the summary as
+//! [`RunSummary::to_json_compact`] writes it; the file is shared with the learned
+//! resources (`simrun.sqlite` of the local service).
 
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
@@ -48,7 +47,7 @@ pub enum IndexError {
     Summary(#[from] serde_json::Error),
 }
 
-/// A run as the index has it, `simrun.service.index.IndexedRun`.
+/// A run as the index has it.
 #[derive(Debug, Clone, PartialEq)]
 pub struct IndexedRun {
     /// Its summary.
@@ -95,7 +94,7 @@ pub struct IndexRow {
 }
 
 impl IndexRow {
-    /// The row of a record, `simrun.service.index._row`.
+    /// The row of a record.
     pub fn of(record: &RunRecord) -> Self {
         let snapshots = Value::List(
             record
@@ -169,7 +168,7 @@ fn terminal_values() -> Vec<String> {
 /// The index of the runs in a SQLite file on a local volume.
 ///
 /// A connection is opened per call, so the index is safe to use from several
-/// threads (and processes, the python service among them).
+/// threads and processes.
 #[derive(Debug, Clone)]
 pub struct RunIndex {
     db: PathBuf,
@@ -195,16 +194,12 @@ impl RunIndex {
         }
         let con = index.connect()?;
         con.query_row("PRAGMA journal_mode=WAL", [], |_| Ok(()))?;
-        let columns = table_columns(&con, "runs")?;
-        if !columns.is_empty() && !columns.iter().any(|c| c == "pending_logs") {
-            con.execute("DROP TABLE runs", [])?;
-        }
         con.execute(
             "CREATE TABLE IF NOT EXISTS runs (\
              id TEXT PRIMARY KEY, owner TEXT NOT NULL, agent TEXT, grp TEXT, \
              workflow TEXT NOT NULL, state TEXT NOT NULL, created TEXT NOT NULL, \
              finished TEXT, pending_release TEXT, pending_cancel INTEGER NOT NULL, \
-             pending_logs INTEGER NOT NULL DEFAULT 0, \
+             pending_logs INTEGER NOT NULL, \
              snapshots TEXT NOT NULL, summary TEXT NOT NULL)",
             [],
         )?;
@@ -355,16 +350,7 @@ impl RunIndex {
     }
 }
 
-/// The columns of a table, none when it does not exist.
-pub(crate) fn table_columns(con: &Connection, table: &str) -> Result<Vec<String>, rusqlite::Error> {
-    let mut query = con.prepare(&format!("PRAGMA table_info({table})"))?;
-    query
-        .query_map([], |row| row.get::<_, String>(1))?
-        .collect()
-}
-
-/// The run store of the service: every record it writes is indexed too,
-/// `simrun.service.index.IndexedRunStore`.
+/// The run store of the service: every record it writes is indexed too.
 ///
 /// A record whose index row could not be written (the index failed after the
 /// record was written) and a record which could not be read when the index was

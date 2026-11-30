@@ -1,10 +1,10 @@
-//! The client of the service, `simrun.client.Client`: snapshots the working
+//! The client of the service: snapshots the working
 //! trees, plans the tasks of the types installed here, then calls the API.
 //!
 //! A snapshot is written into the store when it is mounted here (`SIMRUN_STORE`),
 //! else uploaded: the client asks the service which contents the store lacks and
 //! sends a tar of only those files. The answers of the service are kept as the
-//! JSON it sent, so a command prints them as the python client prints them.
+//! JSON it sent, so a command prints them as the service sent them.
 
 use std::io::{BufRead, BufReader, Read, Seek, Write};
 use std::path::{Path, PathBuf};
@@ -42,12 +42,11 @@ pub enum Error {
         /// The message of the service.
         detail: String,
     },
-    /// The service was not reached, `httpx.TransportError`.
+    /// The service was not reached.
     #[error("{0}")]
     Transport(String),
     /// The request was not made: a workflow, a source or a plan which is not
-    /// valid, or a file which cannot be read (`ValueError`, `RuntimeError`,
-    /// `OSError` of python).
+    /// valid, or a file which cannot be read.
     #[error("{0}")]
     Invalid(String),
 }
@@ -110,7 +109,7 @@ enum Body<'a> {
     File(std::fs::File, String),
 }
 
-/// The timeouts of a request, as httpx's of the python client.
+/// The timeouts of a request.
 #[derive(Clone, Copy)]
 struct Timeouts {
     read: f64,
@@ -347,28 +346,14 @@ impl Client {
         unreachable!("the last attempt returns")
     }
 
-    /// The files of a scan the store lacks; a service without the route of the
-    /// uploads (simrun 0.1.0) named as such.
+    /// The files of a scan the store lacks.
     fn missing(&self, name: &str, files: &Json) -> Result<Json, Error> {
-        match self.json(
+        self.json(
             "POST",
             &format!("/snapshots/{name}/missing"),
             &[],
             Some(files),
-        ) {
-            Err(Error::Refused { status, detail })
-                if (status == 404 || status == 405) && api::NO_ROUTE.contains(&detail.as_str()) =>
-            {
-                Err(Error::refused(
-                    status,
-                    format!(
-                        "the service is too old for uploads of snapshots; set {} to the store as mounted here",
-                        api::STORE_ENV
-                    ),
-                ))
-            }
-            other => other,
-        }
+        )
     }
 
     /// The task types installed here, discovered once.
@@ -1016,9 +1001,6 @@ fn multipart(
     )?;
     let mut tar = tar::Builder::new(file);
     tar.follow_symlinks(false);
-    // a file with holes as a regular member, which every service takes (a GNU
-    // sparse member is refused by the services before 0.5.0)
-    tar.sparse(false);
     for path in lacking {
         match tar.append_path_with_name(repo.join(path), path) {
             Ok(()) => {}
@@ -1068,7 +1050,7 @@ mod tests {
     use std::io::Read;
 
     #[test]
-    fn a_file_with_holes_is_a_regular_member_of_an_upload() {
+    fn a_file_with_holes_is_uploaded_whole() {
         let dir = tempfile::tempdir().unwrap();
         let file = std::fs::File::create(dir.path().join("holes.bin")).unwrap();
         file.set_len(1 << 20).unwrap();
@@ -1088,7 +1070,6 @@ mod tests {
         let mut archive = tar::Archive::new(&bytes[start..]);
         let mut members = archive.entries().unwrap();
         let mut member = members.next().unwrap().unwrap();
-        assert_eq!(member.header().entry_type(), tar::EntryType::Regular);
         let mut data = Vec::new();
         member.read_to_end(&mut data).unwrap();
         assert_eq!(data.len(), 1 << 20);

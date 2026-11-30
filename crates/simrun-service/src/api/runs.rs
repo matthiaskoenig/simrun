@@ -386,8 +386,7 @@ impl Service {
             pending_cancel: false,
             pending_logs: false,
             local_commands: request.local_commands,
-            backend: Some(self.engine.backend().name().to_owned()),
-            rest: IndexMap::new(),
+            backend: self.engine.backend().name().to_owned(),
         };
         self.write(&record).map_err(|e| ApiError::internal(&e))?;
         self.engine.start_submission(&record.id);

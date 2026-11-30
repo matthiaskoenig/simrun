@@ -49,7 +49,7 @@ impl FieldError {
 
 impl fmt::Display for FieldError {
     /// `<loc>: <msg>`, the location dotted, the message alone without one: the
-    /// line the service answers (`_errors` of `simrun.service.app`) and the
+    /// line the service answers and the
     /// Editor shows under the field.
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         if self.loc.is_empty() {

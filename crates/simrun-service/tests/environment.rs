@@ -1,11 +1,9 @@
-//! The environment of a run, the tests of `tests/test_environment.py`, the goldens
-//! of the python implementation of simrun 0.5 (its `scripts/rust_parity.py`) (`environment.json`: the Dockerfiles and the image
-//! references, the base images, the names and the constraints files) and the
-//! python and the Rust implementation on the same snapshots.
+//! The environment of a run and its goldens (`environment.json`: the
+//! Dockerfiles and the image references, the base images, the names and the
+//! constraints files).
 //!
 //! The tests which lock run `uv` of the `PATH` (with the index, or its cache);
-//! without it they say so and pass. The comparison with python takes the python of
-//! the virtual environment of the checkout (`.venv`) or `SIMRUN_PYTHON`.
+//! without it they say so and pass.
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -124,7 +122,7 @@ fn docker(env: &Environment, wheel: &str, packages: &[&str]) -> String {
     dockerfile(env, "reg:5000/uv:1", wheel, &packages, HARNESS)
 }
 
-/// The names of pinned requirements, `_lines`.
+/// The names of pinned requirements.
 fn names(requirements: &str) -> Vec<&str> {
     requirements
         .lines()
@@ -635,7 +633,7 @@ fn dockerfile_compiles_bytecode_and_caches_the_downloads() {
 
 fn golden() -> Json {
     let path = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../simrun-core/tests/data/parity/environment.json");
+        .join("../simrun-core/tests/data/goldens/environment.json");
     serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap()
 }
 
@@ -644,7 +642,7 @@ fn text(value: &Json) -> String {
 }
 
 #[test]
-fn the_dockerfiles_and_image_refs_of_python() {
+fn the_dockerfiles_and_image_refs_are_the_goldens() {
     let golden = golden();
     let cases = golden["dockerfiles"].as_array().unwrap();
     assert!(cases.len() >= 80);
@@ -677,7 +675,7 @@ fn the_dockerfiles_and_image_refs_of_python() {
 }
 
 #[test]
-fn the_base_images_of_python() {
+fn the_base_images_are_the_goldens() {
     for case in golden()["bases"].as_array().unwrap() {
         let mut cluster = ClusterConfig::with_registry(case["registry"].as_str().unwrap());
         cluster.base_image = text(&case["base_image"]);
@@ -686,7 +684,7 @@ fn the_base_images_of_python() {
 }
 
 #[test]
-fn the_names_and_constraints_of_python() {
+fn the_names_and_constraints_are_the_goldens() {
     let golden = golden();
     for (name, normalised) in golden["names"].as_object().unwrap() {
         assert_eq!(normalise(name), text(normalised), "{name}");

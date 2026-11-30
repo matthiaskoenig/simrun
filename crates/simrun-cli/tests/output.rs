@@ -1,7 +1,6 @@
-//! The output of the commands is the output of the python command line: the
-//! goldens of the python implementation of simrun 0.5 (its `scripts/rust_parity.py`) (`tests/data/output.json`) give the
-//! answers of the python service and what `simrun.cli` prints for each at the
-//! widths of a console, with `--json` and without.
+//! The output of the commands against its goldens: `tests/data/output.json`
+//! gives answers of the service and what the command line prints for each at
+//! the widths of a console, with `--json` and without.
 
 use serde_json::Value as Json;
 use simrun_cli::render;
@@ -43,7 +42,7 @@ fn output(name: &str, answer: &Json, console: &Console, as_json: bool) -> String
 }
 
 #[test]
-fn the_output_is_the_output_of_the_python_command_line() {
+fn the_output_is_the_goldens() {
     let path = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/data/output.json");
     let goldens: Json = serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
     let mut failed = Vec::new();

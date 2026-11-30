@@ -53,7 +53,7 @@ A split task of `pods` pods is three nodes of its Argo DAG:
 - `<task>-w0`, the coordinator, a worker which claims units like the others and returns only once the ledger is complete and then merges the units. It releases the claims of workers whose heartbeat is older than the grace period plus a minute and computes them itself.
 - `<task>-extra`, the extra workers `<task>-w1` to `<task>-w<pods-1>`, which exit when nothing is pending. An extra worker which fails does not fail the run.
 
-The coordinator merges the units itself once the ledger is complete (`SIMRUN_MERGE=1`), so extra workers still waiting for admission never hold up the merge. A run recorded before that has a node `<task>-merge` running `simrun-merge` after the coordinator only.
+The coordinator merges the units itself once the ledger is complete (`SIMRUN_MERGE=1`), so extra workers still waiting for admission never hold up the merge.
 
 An unsplit task is one pod which runs the command of its type through `simrun-exec`.
 

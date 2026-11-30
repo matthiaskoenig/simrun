@@ -108,7 +108,7 @@ interface Record_ {
   pending_logs: boolean;
   local_commands: string | null;
   /** The backend which ran the run, `BROWSER_BACKEND`. */
-  backend: string | null;
+  backend: string;
 }
 
 /** A run of the page: its record, the live state of its tasks, its workers. */
@@ -145,7 +145,7 @@ function view(record: Record_): RunRecord {
   return JSON.parse(pydanticJson(record)) as RunRecord;
 }
 
-/** A record of the store; one of simrun 0.6.1 and before names no backend, every run of the store ran in the browser. */
+/** A record of the store. */
 function parseRecord(text: string): Record_ {
   const fields = rawFields(text);
   const parsed = JSON.parse(text) as Record_;
@@ -153,7 +153,6 @@ function parseRecord(text: string): Record_ {
     ...parsed,
     workflow: fields.workflow ?? new Raw(JSON.stringify(parsed.workflow)),
     plans: rawEntries(text, "plans"),
-    backend: parsed.backend ?? BROWSER_BACKEND,
   };
 }
 
@@ -1039,7 +1038,7 @@ function lockName(id: string): string {
   return `simrun-browser-run-${id}`;
 }
 
-/** The report as JSON text with its float fields written as floats, as the dataclass of python writes them. */
+/** The report as JSON text with its float fields written as floats (`1.0`, not `1`). */
 function floatReport(report: Record<string, unknown>): string {
   const float = (value: unknown) => (typeof value === "number" && Number.isInteger(value) ? `${value}.0` : JSON.stringify(value));
   const floats = new Set(["seconds", "per_worker_gb", "unit_seconds", "started", "prepare_seconds", "cpu_seconds"]);

@@ -2,11 +2,8 @@
 //! of the task types, the planner, the learned resources and the estimate, the same code natively and in a browser
 //! (`simrun-wasm`).
 //!
-//! It behaves as the python implementation (`simrun.workflow`,
-//! `simrun.service.app.validate_workflow`, `simrun.planner`): the same
-//! refusals with the same messages and the same plans, which the parity tests
-//! (`tests/parity.rs`) check against the goldens the python implementation
-//! writes (the python implementation of simrun 0.5 (its `scripts/rust_parity.py`)). The design is
+//! The golden tests (`tests/goldens.rs`) check its refusals, their messages
+//! and its plans against `tests/data/goldens/`. The design is
 //! `docs/superpowers/specs/2026-11-29-rust-wasm-design.md`.
 
 pub mod admission;

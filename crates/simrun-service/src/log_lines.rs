@@ -1,6 +1,6 @@
 //! The logger of the `log` facade (the local backend logs through it), writing
-//! the lines of the python service on standard error: `<time> <LEVEL> <target>:
-//! <message>`, the levels as python names them.
+//! the lines of the service on standard error: `<time> <LEVEL> <target>:
+//! <message>`, the levels as python's `logging` names them.
 
 use std::time::SystemTime;
 
@@ -31,7 +31,7 @@ impl log::Log for Lines {
 
 static LINES: Lines = Lines;
 
-/// Install the logger at the level WARNING, as the python service logs; a second call keeps the first logger.
+/// Install the logger at the level WARNING, the level of the service; a second call keeps the first logger.
 pub fn install() {
     if log::set_logger(&LINES).is_ok() {
         log::set_max_level(log::LevelFilter::Warn);

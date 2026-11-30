@@ -1,5 +1,4 @@
-//! The status of a workflow from its Argo object, `workflow_status` of
-//! `simrun.service.argo_backend`.
+//! The status of a workflow from its Argo object.
 //!
 //! A node retried by Argo (a `Retry` node) is `Pending` while its attempt waits
 //! for admission (or after a kill for memory), `Preempted` while the attempt
@@ -155,7 +154,7 @@ fn phase(node: &Json, nodes: &Map<String, Json>) -> String {
 ///
 /// The phase of the workflow, of every task node of its DAG by its name
 /// relative to the workflow, and the failed attempts of the pods per worker
-/// id, per task id of an unsplit task and per `<task>-merge` of a merge.
+/// id and per task id of an unsplit task.
 ///
 /// # Errors
 ///

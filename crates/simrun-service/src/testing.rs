@@ -1,5 +1,5 @@
-//! A backend in memory for the tests of the service, advanced by the test,
-//! `simrun.testing.FakeBackend`, with the nodes and the task types of the tests.
+//! A backend in memory for the tests of the service, advanced by the test, with
+//! the nodes and the task types of the tests.
 //!
 //! A submitted workflow is `Pending` without nodes. [`FakeBackend::start`] sets
 //! every node running, [`FakeBackend::finish`] every node succeeded,
@@ -9,14 +9,12 @@
 //! submission. The attempts of a pod are numbered from 0 in the order they fail. A
 //! coordinator which merges and succeeds writes the marker of a merge into the
 //! output of its task in `store`, as the harness does, unless `merges` is false
-//! (the harness of simrun 0.1.0). The calls which change the cluster are recorded
-//! in [`FakeBackend::calls`]. The overrides of the python tests (a subclass which
-//! fails a call, a test which wraps `submit`) are the hooks and the failures of
-//! [`FakeBackend::hooks`].
+//! (a marker which the store does not show). The calls which change the cluster are recorded
+//! in [`FakeBackend::calls`]. A test fails a call or wraps `submit` with the
+//! hooks and the failures of [`FakeBackend::hooks`].
 //!
 //! The nodes of the workflow are the ones Argo names: `<task>` of an unsplit task,
-//! `<task>-w0`, `<task>-extra(<i>:<i + 1>)` for every further pod and
-//! `<task>-merge` unless the coordinator merges.
+//! `<task>-w0` and `<task>-extra(<i>:<i + 1>)` for every further pod.
 
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
@@ -42,7 +40,7 @@ pub fn test_nodes() -> Vec<Node> {
     nodes
 }
 
-/// The task types of the tests of the service (`tests/conftest.py`): `command`,
+/// The task types of the tests of the service: `command`,
 /// `demo.squares`, `demo.report` (an unsplit plugin type whose command runs
 /// through `simrun-exec`) and `demo.subset` (a split type whose cost depends on
 /// the setting `subset`).
@@ -110,9 +108,6 @@ pub fn dag_nodes(
         names.push(format!("{}-w0", task.id));
         for index in 0..plan.pods - 1 {
             names.push(format!("{}-extra({index}:{})", task.id, index + 1));
-        }
-        if !plan.coordinator_merges {
-            names.push(format!("{}-merge", task.id));
         }
     }
     names
@@ -467,7 +462,7 @@ impl Backend for FakeBackend {
                 .iter()
                 .filter(|t| {
                     types.get(&t.task_type).is_some_and(|t| t.splittable)
-                        && plans.get(&t.id).is_some_and(|p| p.coordinator_merges)
+                        && plans.contains_key(&t.id)
                 })
                 .map(|t| {
                     let out = Path::new("runs")

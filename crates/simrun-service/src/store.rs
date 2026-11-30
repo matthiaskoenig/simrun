@@ -1,9 +1,8 @@
-//! The run store on the shared drive, `simrun.store.RunStore`: the record of a
-//! run in `<store>/runs/<id>/run.json`, its tasks in `<store>/runs/<id>/tasks/<task>`.
+//! The run store on the shared drive: the record of a run in
+//! `<store>/runs/<id>/run.json`, its tasks in `<store>/runs/<id>/tasks/<task>`.
 //!
 //! A record is written atomically (a temporary file in the directory of the run,
-//! renamed), as pydantic writes it ([`RunRecord::to_json`]), so the python and the
-//! Rust service read each other's stores.
+//! renamed), as pydantic writes it ([`RunRecord::to_json`]).
 
 use std::io;
 use std::path::{Path, PathBuf};
@@ -14,10 +13,10 @@ use simrun_core::time::Timestamp;
 /// A failure of a read of a record.
 #[derive(Debug, thiserror::Error)]
 pub enum StoreError {
-    /// The run does not exist; `KeyError` of the python store.
+    /// The run does not exist.
     #[error("unknown run {0}")]
     NotFound(String),
-    /// The record is no record; `ValueError` of the python store.
+    /// The record is no record.
     #[error("the record of run {0} is invalid: {1}")]
     Invalid(String, serde_json::Error),
     /// The file system failed; `OSError`.
@@ -131,7 +130,7 @@ impl RunStore {
 
 #[cfg(test)]
 mod tests {
-    //! `tests/test_store.py`.
+    //! The tests of the run store.
 
     use indexmap::IndexMap;
     use simrun_core::store::{RunState, TaskState};
@@ -179,8 +178,7 @@ mod tests {
             pending_cancel: false,
             pending_logs: false,
             local_commands: None,
-            backend: None,
-            rest: IndexMap::new(),
+            backend: "fake".to_owned(),
         }
     }
 

@@ -1,7 +1,7 @@
 //! The built web app at `/ui/`, without a token, as Starlette's `StaticFiles` with
 //! `html=True` serves it: `index.html` of a directory, `/ui` redirected to
 //! `/ui/`, `404.html` (or `Not Found`) for a missing file. Every file is served
-//! cross-origin isolated ([`ISOLATION`]), as `simrun.service.app` serves it, so
+//! cross-origin isolated ([`ISOLATION`]), so
 //! that the web workers of the browser backend can block (`Atomics.wait`).
 
 use std::path::{Component, Path, PathBuf};

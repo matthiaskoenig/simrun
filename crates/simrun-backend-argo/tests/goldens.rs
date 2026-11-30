@@ -1,6 +1,5 @@
-//! The Argo backend against the goldens of the python implementation
-//! (the python implementation of simrun 0.5 (its `scripts/rust_parity.py`), `tests/data/`): the manifests of `to_argo` (the
-//! ones Hera writes) and its refusals, the label values, the statuses of
+//! The Argo backend against its goldens (`tests/data/`): the manifests of
+//! `to_argo` and its refusals, the label values, the statuses of
 //! workflows, the requests of pods, the nodes of the planner of a node and of
 //! a cluster, the placements of pods, the pods of the logs of a task, the
 //! patches of reservations, the URLs of manifests, the Jobs and `ConfigMaps`
@@ -39,7 +38,7 @@ fn answer<T: serde::Serialize>(result: Result<T, BackendError>) -> Json {
     match result {
         Ok(value) => serde_json::to_value(value).unwrap(),
         Err(BackendError::Invalid(message)) => json!({ "error": message }),
-        Err(other) => panic!("not a refusal of python: {other}"),
+        Err(other) => panic!("not a refusal: {other}"),
     }
 }
 
@@ -48,7 +47,7 @@ fn config(value: &Json) -> ClusterConfig {
 }
 
 #[test]
-fn the_workflows_are_the_ones_hera_writes() {
+fn the_workflows_are_the_goldens() {
     let file = golden("workflows.json");
     let manifests = file["types"].as_object().unwrap();
     let cases = cases("workflows.json");
@@ -88,7 +87,7 @@ fn the_workflows_are_the_ones_hera_writes() {
 }
 
 #[test]
-fn the_label_values_are_the_ones_of_python() {
+fn the_label_values_are_the_goldens() {
     for case in cases("labels.json") {
         let text = case["text"].as_str().unwrap();
         let value = workflow::label_value(text);
@@ -98,7 +97,7 @@ fn the_label_values_are_the_ones_of_python() {
 }
 
 #[test]
-fn the_statuses_are_the_ones_of_python() {
+fn the_statuses_are_the_goldens() {
     let cases = cases("status.json");
     assert!(cases.len() > 200);
     for case in &cases {
@@ -113,7 +112,7 @@ fn the_statuses_are_the_ones_of_python() {
 }
 
 #[test]
-fn the_requests_of_pods_are_the_ones_of_python() {
+fn the_requests_of_pods_are_the_goldens() {
     for case in cases("requests.json") {
         let requests = nodes::pod_requests(&case["pod"]).map(|(c, m)| [c, m]);
         assert_eq!(answer(requests), case["requests"], "{}", case["pod"]);
@@ -121,7 +120,7 @@ fn the_requests_of_pods_are_the_ones_of_python() {
 }
 
 #[test]
-fn the_nodes_are_the_ones_of_python() {
+fn the_nodes_are_the_goldens() {
     for case in cases("nodes.json") {
         let used: (f64, f64) = serde_json::from_value(case["used"].clone()).unwrap();
         let node = nodes::node_from(&case["node"], used);
@@ -138,7 +137,7 @@ fn the_nodes_are_the_ones_of_python() {
 }
 
 #[test]
-fn the_placements_are_the_ones_of_python() {
+fn the_placements_are_the_goldens() {
     for case in cases("placements.json") {
         let placement = nodes::placement_of(&case["pod"]);
         assert_eq!(answer(placement), case["placement"], "{}", case["pod"]);
@@ -146,7 +145,7 @@ fn the_placements_are_the_ones_of_python() {
 }
 
 #[test]
-fn the_pods_of_the_logs_are_the_ones_of_python() {
+fn the_pods_of_the_logs_are_the_goldens() {
     for case in cases("logs.json") {
         let pods = nodes::log_pods(
             case["pods"].as_array().unwrap(),
@@ -163,7 +162,7 @@ fn the_pods_of_the_logs_are_the_ones_of_python() {
 }
 
 #[test]
-fn the_reservations_are_the_ones_of_python() {
+fn the_reservations_are_the_goldens() {
     for case in cases("reservations.json") {
         let run = case["run"].as_str().unwrap();
         let node = &case["node"];
@@ -206,7 +205,7 @@ fn write_context(dir: &Path, files: &[Json]) {
 }
 
 #[test]
-fn the_images_are_the_ones_of_python() {
+fn the_images_are_the_goldens() {
     let mut builds = 0;
     for case in cases("images.json") {
         let cluster = config(&case["config"]);
@@ -239,7 +238,7 @@ fn the_images_are_the_ones_of_python() {
 }
 
 #[test]
-fn the_constants_are_the_ones_of_python() {
+fn the_constants_are_the_goldens() {
     let constants = golden("constants.json");
     let texts = [
         ("QUEUE_LABEL", workflow::QUEUE_LABEL),

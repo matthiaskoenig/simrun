@@ -1,5 +1,4 @@
-//! The plan of the tasks of a submission by the task types installed here,
-//! `simrun.client.plan_tasks`.
+//! The plan of the tasks of a submission by the task types installed here.
 //!
 //! The types are the ones of the harness (`simrun_exec::registry`): the built-in
 //! ones, the manifests of `SIMRUN_TASK_TYPES` and of `share/simrun/task-types/`

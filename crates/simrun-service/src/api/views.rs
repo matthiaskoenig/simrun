@@ -155,9 +155,9 @@ pub struct Usage {
     pub groups: IndexMap<String, u64>,
 }
 
-/// The task id of a DAG task: `<task>-w0`, `<task>-extra`, `<task>-merge`.
+/// The task id of a DAG task: `<task>-w0`, `<task>-extra` or `<task>`.
 pub fn task_of(dag_task: &str) -> &str {
-    for suffix in ["-w0", "-extra", "-merge"] {
+    for suffix in ["-w0", "-extra"] {
         if let Some(task) = dag_task.strip_suffix(suffix) {
             return task;
         }
@@ -165,7 +165,7 @@ pub fn task_of(dag_task: &str) -> &str {
     dag_task
 }
 
-/// The name of the workflow of a run, `simrun.argo.workflow_name`.
+/// The name of the workflow of a run.
 pub fn workflow_name(run_id: &str) -> String {
     format!("simrun-{run_id}")
 }

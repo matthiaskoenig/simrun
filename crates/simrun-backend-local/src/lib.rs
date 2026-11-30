@@ -1,5 +1,5 @@
-//! The local backend of simrun, `simrun.service.local_backend`: the tasks of a
-//! run as processes on this machine, cores shared across runs.
+//! The local backend of simrun: the tasks of a run as processes on this
+//! machine, cores shared across runs.
 //!
 //! [`LocalBackend`] runs the DAG of a run without a cluster: a split task as its
 //! coordinator (`simrun-worker` with `SIMRUN_ROLE=base` and `SIMRUN_MERGE=1`,
@@ -18,7 +18,7 @@
 //! `<task dir>/logs/<node>-<attempt>.log`; while it runs, `<node>-<attempt>.pid`
 //! beside the log names it, so a service which starts after one which died
 //! without ending its processes kills them ([`LocalBackend::kill_orphans`]). A
-//! run with snapshots gets a venv of its own ([`env`]), created when its first
+//! run with snapshots gets a venv of its own ([`env`](mod@env)), created when its first
 //! process starts and removed at its end.
 
 pub mod backend;

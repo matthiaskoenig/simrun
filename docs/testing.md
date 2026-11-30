@@ -1,6 +1,6 @@
 # Testing
 
-simrun is tested in two languages. The Rust workspace (`crates/`) has the tests of every component, the integration tests of the binaries (`crates/simrun/tests/`) and the contract and parity tests against the fixtures of the python implementation of simrun 0.5; the python tests in `tests/` test the python package of the plugins and the deployment, and the tests in `tests/cluster` run on a k3d cluster and are deselected by default (`-m 'not cluster'` of the `addopts` of `pyproject.toml`).
+simrun is tested in two languages. The Rust workspace (`crates/`) has the tests of every component, the integration tests of the binaries (`crates/simrun/tests/`) and the contract and golden tests against the fixtures in `crates/*/tests/data/`; the python tests in `tests/` test the python package of the plugins and the deployment, and the tests in `tests/cluster` run on a k3d cluster and are deselected by default (`-m 'not cluster'` of the `addopts` of `pyproject.toml`).
 
 ## Rust tests
 
@@ -12,7 +12,7 @@ cargo nextest run -p simrun-backend-local      # the tests of one crate
 
 The tests of the service run the API with a backend in memory (`simrun_service::testing::FakeBackend`) which the test advances, so the controller, the submissions and the index are tested without a cluster; the tests of the environments and the snapshots call `uv` and `git`, the tests of the harness build the example unit module for `wasm32-wasip1`, and a test of a python plugin (the local backend running the python implementation of `demo.squares` through `simrun.unit_serve`) needs the environment of the checkout (`.venv`, see [Development](development.md#setup-development-environment)) and says so without it. The [local mode](local.md) needs no cluster: `simrun submit examples/squares.yaml --local` runs a workflow on this machine, as the job `wheels` of continuous integration does with every built wheel.
 
-The fixtures in `crates/*/tests/data/` are what the python implementation of simrun 0.5 answered on the corpus of the parity tests (`parity/*.json`), the exchanges of its service (`exchanges/`), the outputs of its command line (`output.json`) and the manifests of its plugins; they were written by its scripts (`scripts/rust_parity.py`, `scripts/exchanges.py`), which retired with it. A change of the behaviour changes its fixture by hand, in the same commit as the code.
+The fixtures in `crates/*/tests/data/` are the expected answers of the components on a corpus of cases (`goldens/*.json`), the exchanges of the HTTP API (`exchanges/`), the outputs of the command line (`output.json`) and the manifests of the plugins. They are maintained by hand: a change of the behaviour changes its fixture in the same commit as the code.
 
 ## Python tests
 

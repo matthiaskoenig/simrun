@@ -1,6 +1,5 @@
-//! The ledger replays the transitions of the python ledger (`simrun.ledger`)
-//! on the memory store: `tests/data/parity/ledger.json` of
-//! the python implementation of simrun 0.5 (its `scripts/rust_parity.py`), every answer and the state after it.
+//! The ledger replays the transitions of its goldens on the memory store:
+//! `tests/data/goldens/ledger.json`, every answer and the state after it.
 
 use std::path::Path;
 
@@ -60,8 +59,8 @@ where
 }
 
 #[test]
-fn the_memory_ledger_replays_the_python_ledger() {
-    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data/parity/ledger.json");
+fn the_memory_ledger_replays_the_goldens() {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data/goldens/ledger.json");
     let golden: Json = serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
     let n = golden["n_units"].as_u64().unwrap();
     let old = golden["old_beat"].as_f64().unwrap();
