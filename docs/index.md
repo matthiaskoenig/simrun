@@ -1,5 +1,5 @@
 # simrun: simulation workflows in the browser, on a computer and on a cluster
-[![CI-CD](https://github.com/matthiaskoenig/simrun/actions/workflows/ci-cd.yml/badge.svg)](https://github.com/matthiaskoenig/simrun/actions/workflows/ci-cd.yml) [![Documentation](https://img.shields.io/badge/docs-simrun-3f51b5.svg)](https://matthiaskoenig.github.io/simrun) [![Version](https://img.shields.io/pypi/v/simrun.svg)](https://pypi.org/project/simrun/) [![Python Versions](https://img.shields.io/pypi/pyversions/simrun.svg)](https://pypi.org/project/simrun/) [![MIT License](https://img.shields.io/pypi/l/simrun.svg)](https://opensource.org/licenses/MIT) [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.24669337.svg)](https://doi.org/10.5281/zenodo.24669337)
+[![CI-CD](https://github.com/matthiaskoenig/simrun/actions/workflows/ci-cd.yml/badge.svg)](https://github.com/matthiaskoenig/simrun/actions/workflows/ci-cd.yml) [![Documentation](https://img.shields.io/badge/docs-simrun-3f51b5.svg)](https://matthiaskoenig.github.io/simrun) [![Version](https://img.shields.io/pypi/v/simrun.svg)](https://pypi.org/project/simrun/) [![Python Versions](https://img.shields.io/pypi/pyversions/simrun.svg)](https://pypi.org/project/simrun/) [![MIT License](https://img.shields.io/pypi/l/simrun.svg)](https://opensource.org/licenses/MIT) [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.24679490.svg)](https://doi.org/10.5281/zenodo.24679490)
 
 `simrun` runs simulation workflows in the browser, on a computer and on a small cluster of servers with [k3s](https://k3s.io), [Argo Workflows](https://argoproj.github.io/workflows/) and [Kueue](https://kueue.sigs.k8s.io): the same workflow, executed by the backend which is registered. A workflow is a YAML file of tasks which read the outputs of other tasks. People and agents submit it together with the working trees of their model and their libraries, uncommitted changes included, and get a run id at once; the run is queued, placed, executed and recorded without the submitter staying connected, and its results and provenance stay in a shared run store. The source code is on [GitHub](https://github.com/matthiaskoenig/simrun).
 
@@ -53,7 +53,7 @@ If you have any questions or issues please [open an issue](https://github.com/ma
 
 If you use `simrun` please cite the archived software on Zenodo:
 
-> König, M. *simrun: a runner of simulation workflows in the browser, on a computer and on a cluster*. Zenodo. [https://doi.org/10.5281/zenodo.24669337](https://doi.org/10.5281/zenodo.24669337)
+> König, M. *simrun: a runner of simulation workflows in the browser, on a computer and on a cluster*. Zenodo. [https://doi.org/10.5281/zenodo.24679490](https://doi.org/10.5281/zenodo.24679490)
 
 This DOI stands for every version of `simrun`; the DOI of a single version is on its Zenodo page. The metadata of the citation are in [CITATION.cff](https://github.com/matthiaskoenig/simrun/blob/develop/CITATION.cff).
 

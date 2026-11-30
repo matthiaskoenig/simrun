@@ -4,7 +4,7 @@
 [![Version](https://img.shields.io/pypi/v/simrun.svg)](https://pypi.org/project/simrun/)
 [![Python Versions](https://img.shields.io/pypi/pyversions/simrun.svg)](https://pypi.org/project/simrun/)
 [![MIT License](https://img.shields.io/pypi/l/simrun.svg)](https://opensource.org/licenses/MIT)
-[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.24669337.svg)](https://doi.org/10.5281/zenodo.24669337)
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.24679490.svg)](https://doi.org/10.5281/zenodo.24679490)
 
 `simrun` runs simulation workflows in the browser, on a computer and on a small cluster of servers with [k3s](https://k3s.io), [Argo Workflows](https://argoproj.github.io/workflows/) and [Kueue](https://kueue.sigs.k8s.io): the same workflow, executed by the backend which is registered. People and agents submit a workflow of tasks together with the working trees of their model and libraries, uncommitted changes included, and get a run id at once; the run is queued, placed, executed and recorded without the submitter staying connected.
 
@@ -54,7 +54,7 @@ npm install simrun-core
 
 If you use `simrun` please cite the archived software on Zenodo:
 
-> König, M. *simrun: a runner of simulation workflows in the browser, on a computer and on a cluster*. Zenodo. [https://doi.org/10.5281/zenodo.24669337](https://doi.org/10.5281/zenodo.24669337)
+> König, M. *simrun: a runner of simulation workflows in the browser, on a computer and on a cluster*. Zenodo. [https://doi.org/10.5281/zenodo.24679490](https://doi.org/10.5281/zenodo.24679490)
 
 This DOI stands for every version of `simrun`; the DOI of a single version is on its Zenodo page. The metadata of the citation are in [CITATION.cff](CITATION.cff).
 
