@@ -1,7 +1,7 @@
 cff-version: 1.2.0
 message: "If you use simrun, please cite it as below."
-title: "simrun: a runner of simulation workflows on a k3s cluster"
-abstract: "simrun runs simulation workflows on a small k3s cluster with Argo Workflows and Kueue: people and agents submit workflows of tasks together with the working trees of their model and libraries, split tasks spread their units over idle servers and give them back to runs of higher priority, the memory of the pods is learned from earlier runs, and every run keeps its results and provenance in a shared run store. A command line, an HTTP API and an MCP server for agents submit, follow and compare the runs."
+title: "simrun: a runner of simulation workflows in the browser, on a computer and on a cluster"
+abstract: "simrun runs simulation workflows with one engine on three backends: in the browser with web workers, on a computer with all its cores, and on a k3s cluster with Argo Workflows and Kueue. People and agents submit workflows of tasks together with the working trees of their model and libraries. The units of a split task are WebAssembly modules or plugins, spread over the cores or servers that are free; the cores and memory of a task are learned from earlier runs, and every run keeps its results and provenance in a run store. A command line, a web app with an editor, an HTTP API and an MCP server for agents submit, follow and compare the runs."
 type: software
 authors:
   - family-names: "König"
