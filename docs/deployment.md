@@ -43,7 +43,7 @@ The manifests carry the values of the cluster of the design. A setup replaces th
 | `registry.cluster.internal:5000` | `zot.yaml`, `buildkit.yaml`, `simrun.yaml`, `deploy/service/Dockerfile` | the address of the registry as the nodes and BuildKit name it |
 | `owner: mk` | `simrun.yaml`, ConfigMap `simrun-config` | the person who owns the cluster |
 | `{}` | `simrun.yaml`, Secret `simrun-tokens` | the tokens of the people and agents, see [Authentication](service.md#authentication) |
-| `simrun-service:0.5.0`, `simrun-0.5.0-py3-none-manylinux_2_28_x86_64.whl` | `simrun.yaml` | the image of the service (also the `harness_image` of the settings) and the wheel simrun it carries (the wheel of the platform of the nodes, `aarch64` for arm nodes), see below |
+| `simrun-service:0.6.0`, `simrun-0.6.0-py3-none-manylinux_2_28_x86_64.whl` | `simrun.yaml` | the image of the service (also the `harness_image` of the settings) and the wheel simrun it carries (the wheel of the platform of the nodes, `aarch64` for arm nodes), see below |
 | `nominalQuota` of cpu, memory, GPUs and ephemeral storage | `kueue/queues.yaml` | the allocatable resources of the worker nodes |
 
 The Service `simrun` (port 80) is reached by the clients, e.g. through an ingress or a DNS name of the network; the examples of this documentation use `http://simrun.cluster.internal`. The development server of the agents mounts the run store, e.g. at `/mnt/cluster`, which is `SIMRUN_STORE` of the clients.
@@ -56,7 +56,7 @@ The Service `simrun` (port 80) is reached by the clients, e.g. through an ingres
 mkdir -p build/service/plugins
 # a release: the wheel of PyPI for the platform of the nodes
 pip download --no-deps --only-binary=:all: --platform manylinux_2_28_x86_64 \
-    --python-version 3.14 --dest build/service simrun==0.5.0
+    --python-version 3.14 --dest build/service simrun==0.6.0
 # or a working tree: the wheel of its workspace (the image has the web app of web/,
 # the wheel need not; maturin needs the directory of its data)
 mkdir -p build/wheel-data
@@ -70,9 +70,9 @@ cp ~/git/sbmlsim/dist/sbmlsim-*.whl build/service/plugins/   # the plugins
 (cd frontend && npm ci && npm run build)                     # the web app
 rm -rf build/service/web && cp -r frontend/dist build/service/web
 cp deploy/service/Dockerfile build/service/
-docker build -t registry.cluster.internal:5000/simrun-service:0.5.0 \
-    --build-arg WHEEL=simrun-0.5.0-py3-none-manylinux_2_28_x86_64.whl build/service
-docker push registry.cluster.internal:5000/simrun-service:0.5.0
+docker build -t registry.cluster.internal:5000/simrun-service:0.6.0 \
+    --build-arg WHEEL=simrun-0.6.0-py3-none-manylinux_2_28_x86_64.whl build/service
+docker push registry.cluster.internal:5000/simrun-service:0.6.0
 ```
 
 The plugins are installed with their dependencies at the versions of the lock of simrun (`constraints.txt`): a plugin which needs another version of a dependency of simrun fails the build instead of moving it. The base (`--build-arg BASE`) is the base image of the environments in the registry, which the registry mirrors with its digest (`base_image` of the cluster configuration). At runtime the service keeps the cache of uv in `/var/cache/uv`, a volume of the deployment, so a submission does not download the metadata and the build backends again.
@@ -81,7 +81,7 @@ A client without the store mounted (`SIMRUN_STORE`) uploads its snapshots throug
 
 ## The python service of simrun 0.5
 
-Up to simrun 0.5 the image ran the python service (uvicorn) by default and the wheels of simrun and of its binaries (`simrun-bin`); since 0.6 it runs `simrun-serve` and carries the one wheel. A cluster which must fall back to the python service for the release 0.6 applies `deploy/cluster` of the tag 0.5.0 with the image `simrun-service:0.5.0` built from the tag (its Dockerfile, its context with both wheels and `SIMRUN_SERVICE=python`, the default of that image): the store, the index and the learned resources are the ones of 0.6, which the service of either version reads and writes. The images of the environments it builds then carry the harness of 0.5.
+Up to simrun 0.5 the image ran the python service (uvicorn) by default and the wheels of simrun and of its binaries (`simrun-bin`); since 0.6 it runs `simrun-serve` and carries the one wheel. A cluster which must fall back to the python service for the release 0.6 applies `deploy/cluster` of the tag 0.5.0 with the image `simrun-service:0.6.0` built from the tag (its Dockerfile, its context with both wheels and `SIMRUN_SERVICE=python`, the default of that image): the store, the index and the learned resources are the ones of 0.6, which the service of either version reads and writes. The images of the environments it builds then carry the harness of 0.5.
 
 ## Builds of the images of the environments
 
