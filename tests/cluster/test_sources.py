@@ -309,7 +309,8 @@ def test_model_sources_end_to_end(
         run = _submit(service, tmp_path, workflow, model, lib)
         returned = datetime.now(UTC)
         assert run["state"] == "submitting"
-        sources = run["sources"]
+        # the record of the run names the snapshots the command line made
+        sources = service.record(run["id"])["sources"]
         assert [s["name"] for s in sources] == ["e2e-model", "e2e-lib"]
 
         record = service.wait(run["id"], timeout_s=1200)
