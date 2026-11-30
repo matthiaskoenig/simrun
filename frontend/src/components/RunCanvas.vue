@@ -17,7 +17,7 @@ import { Handle, Position, VueFlow, useVueFlow, type Edge, type GraphNode, type 
 import { MiniMap } from "@vue-flow/minimap";
 import { computed, onBeforeUnmount, onMounted, ref } from "vue";
 import type { RunRecord, TaskProgress, TaskSpec, WorkerView } from "../api/client";
-import { edgeLook, layout } from "../lib/graph";
+import { MIN_ZOOM, edgeLook, layout } from "../lib/graph";
 import { kindOf } from "../lib/kinds";
 import FlowEdge from "./FlowEdge.vue";
 import TaskNode from "./TaskNode.vue";
@@ -55,6 +55,7 @@ const edges = computed<Edge[]>(() =>
     return {
       ...edge,
       type: "port",
+      ariaLabel: `${edge.source}.${edge.label} to ${edge.target}`,
       animated: look.animated,
       style: { stroke: look.stroke, strokeWidth: 2, strokeDasharray: look.dash },
     };
@@ -89,7 +90,7 @@ const minimapClass = (node: GraphNode): string => kindOf(String(node.data?.type 
       :id="flowId"
       :nodes="nodes"
       :edges="edges"
-      :min-zoom="0.3"
+      :min-zoom="MIN_ZOOM"
       :max-zoom="1.6"
       :nodes-connectable="false"
       :nodes-draggable="false"

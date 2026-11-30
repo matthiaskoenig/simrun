@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import type { Workflow } from "../api/client";
-import { edgeShape, estimateLabelText, HANDLE_PX, labelBox, labelGap, placeLabel } from "./edge-geometry";
-import { COLUMN_PX, NODE_PX, layout } from "./graph";
+import { edgeShape, estimateLabelText, HANDLE_PX, labelBox, labelGap } from "./edge-geometry";
+import { placeLabels } from "./edge-labels";
+import { COLUMN_PX, MIN_ZOOM, NODE_PX, layout } from "./graph";
 
 /** The distance of two columns whose edges carry a label of this text. */
 const column = (label: string): number => Math.max(COLUMN_PX, NODE_PX + labelGap(labelBox(estimateLabelText(label))));
@@ -80,8 +81,19 @@ describe("layout", () => {
       // the edge runs from the outer side of the output handle of a to the outer side of the input handle of b
       const source = { x: (a?.position.x ?? 0) + NODE_PX + HANDLE_PX / 2, y: 0 };
       const target = { x: (b?.position.x ?? 0) - HANDLE_PX / 2, y: 0 };
-      expect(placeLabel(edgeShape(source, target).curve, labelBox(estimateLabelText(port))).onEdge).toBe(true);
+      const box = labelBox(estimateLabelText(port));
+      expect(placeLabels([{ id: "e", samples: edgeShape(source, target).samples, box }], []).get("e")?.mode).toBe("edge");
       expect(b?.position.x).toBeGreaterThanOrEqual(COLUMN_PX);
     }
+  });
+});
+
+describe("MIN_ZOOM", () => {
+  it("fits a workflow of seven columns with the padding of the view on a phone of 390 px", () => {
+    const tasks = Array.from({ length: 7 }, (_, i) => ({ id: `t${i}`, type: "command", ...(i ? { inputs: { x: `t${i - 1}.squares` } } : {}) }));
+    const { nodes } = layout({ name: "long", split: "fastest", tasks });
+    const width = Math.max(...nodes.map((n) => n.position.x)) + NODE_PX;
+    // the padding of `fitView` of the canvases, 0.14, on both sides
+    expect(width * MIN_ZOOM * (1 + 2 * 0.14)).toBeLessThan(390 - 2 * 16);
   });
 });

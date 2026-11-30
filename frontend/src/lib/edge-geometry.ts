@@ -1,16 +1,17 @@
 /**
  * The geometry of an edge of the canvases, in flow coordinates, as pure
- * functions: the curve from an output handle to an input handle, the
- * arrowhead whose tip ends at the visible edge of the input handle, and the
- * place of the label of the edge. Every length is in flow coordinates, which
- * the zoom of a canvas scales as a whole, so a decision taken here holds at
- * every zoom level.
+ * functions: the line from an output handle to an input handle, around every
+ * card in its way (`edge-route.ts`), and the arrowhead whose tip ends at the
+ * visible edge of the input handle. Every length is in flow coordinates,
+ * which the zoom of a canvas scales as a whole, so a decision taken here holds
+ * at every zoom level.
  *
  * An edge leaves its source to the right and enters its target from the left,
  * as Vue Flow's bezier edge does with the handles of the canvases (`Position.Right`
- * and `Position.Left`), so the curve ends horizontally and the arrowhead points
+ * and `Position.Left`), so the line ends horizontally and the arrowhead points
  * to the right.
  */
+import { routeAround } from "./edge-route";
 
 /** A point in flow coordinates. */
 export interface Point {
@@ -22,6 +23,15 @@ export interface Point {
 export interface Size {
   width: number;
   height: number;
+}
+
+/** A rectangle in flow coordinates: its top left corner and its size. */
+export interface Rect extends Point, Size {}
+
+/** A point of a line and the length of the line up to it. */
+export interface Sample {
+  point: Point;
+  length: number;
 }
 
 /** A cubic bezier curve: start, the two control points, end. */
@@ -46,14 +56,18 @@ export const LABEL_LINE_PX = 12;
  */
 export const MONO_ADVANCE = 0.62;
 
-/** The length of the curve which stays visible on either side of a label on the edge. */
+/** The length of the line which stays visible on either side of a label on the edge. */
 export const LABEL_MIN_SIDE = 20;
-
-/** The distance of a label beside its edge from the curve. */
-export const LABEL_GAP = 4;
 
 /** The width of a handle (`.vue-flow__handle` in `flow.css`), half of it outside the card. */
 export const HANDLE_PX = 10;
+
+/** The room a line keeps from a card it passes: the bezier of a free edge, and a routed one. */
+export const CARD_CLEARANCE = 4;
+export const ROUTE_PAD = 12;
+
+/** The radius of the rounded corners of a routed line. */
+export const CORNER_RADIUS = 12;
 
 /** Vue Flow's offset of a control point of a bezier edge (`calculateControlOffset`). */
 function controlOffset(distance: number, curvature: number): number {
@@ -76,23 +90,19 @@ export function curvePoint([p0, p1, p2, p3]: Curve, t: number): Point {
   return { x: a * p0.x + b * p1.x + c * p2.x + d * p3.x, y: a * p0.y + b * p1.y + c * p2.y + d * p3.y };
 }
 
-/** The points of a curve at `count` + 1 equal steps of its parameter, with the length of the curve up to each. */
-function samples(curve: Curve, count = 96): { point: Point; length: number }[] {
-  const out: { point: Point; length: number }[] = [];
+/** Points with the length of the line up to each. */
+function measured(points: Point[]): Sample[] {
   let length = 0;
-  let last = curvePoint(curve, 0);
-  for (let i = 0; i <= count; i += 1) {
-    const point = curvePoint(curve, i / count);
-    length += Math.hypot(point.x - last.x, point.y - last.y);
-    out.push({ point, length });
-    last = point;
-  }
-  return out;
+  return points.map((point, i) => {
+    const last = points[i - 1];
+    if (last) length += Math.hypot(point.x - last.x, point.y - last.y);
+    return { point, length };
+  });
 }
 
-/** The length of a curve. */
-export function curveLength(curve: Curve): number {
-  return samples(curve).at(-1)?.length ?? 0;
+/** The points of a curve at `count` + 1 equal steps of its parameter, with the length of the curve up to each. */
+export function sampleCurve(curve: Curve, count = 96): Sample[] {
+  return measured(Array.from({ length: count + 1 }, (_, i) => curvePoint(curve, i / count)));
 }
 
 /** The SVG path of a curve. */
@@ -100,29 +110,126 @@ export function curvePath([p0, p1, p2, p3]: Curve): string {
   return `M${p0.x},${p0.y} C${p1.x},${p1.y} ${p2.x},${p2.y} ${p3.x},${p3.y}`;
 }
 
-/** An edge drawn up to the base of its arrowhead, and the arrowhead whose tip is the target point. */
-export interface EdgeShape {
-  curve: Curve;
-  /** The SVG path of the line, from the source to the base of the arrowhead. */
-  path: string;
-  /** The points of the arrowhead, `points` of an SVG polygon: the tip, then the corners of its base. */
-  arrow: string;
-  tip: Point;
+/** Whether a point lies inside a rectangle grown by `margin` on every side. */
+export function inside(point: Point, rect: Rect, margin = 0): boolean {
+  return (
+    point.x > rect.x - margin && point.x < rect.x + rect.width + margin && point.y > rect.y - margin && point.y < rect.y + rect.height + margin
+  );
+}
+
+/** Whether two rectangles overlap. */
+export function overlaps(a: Rect, b: Rect): boolean {
+  return a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
+}
+
+/** A polyline without repeated points and without the middle points of straight runs. */
+export function simplify(points: Point[]): Point[] {
+  const out: Point[] = [];
+  for (const point of points) {
+    const last = out.at(-1);
+    if (last && last.x === point.x && last.y === point.y) continue;
+    const before = out.at(-2);
+    if (before && last && (before.x - last.x) * (last.y - point.y) === (before.y - last.y) * (last.x - point.x)) out.pop();
+    out.push(point);
+  }
+  return out;
 }
 
 /**
- * The edge from `source` to `target`, the points Vue Flow gives an edge: the
- * outer side of the output handle and the outer side of the input handle, at
- * the middle of each. The line ends where the arrowhead starts, and the tip of
- * the arrowhead is the target point, the visible edge of the round input
- * handle, so the handle hides nothing of it.
+ * A polyline drawn with rounded corners: its SVG path and its samples. A
+ * corner is a quadratic curve whose control point is the corner, cut at most
+ * `radius` and at most half of each of its segments before and after it.
  */
-export function edgeShape(source: Point, target: Point, arrow: Size = ARROW): EdgeShape {
-  const base = { x: target.x - arrow.width, y: target.y };
+export function roundedPath(points: Point[], radius = CORNER_RADIUS): { path: string; samples: Sample[] } {
+  const first = points[0];
+  if (!first) return { path: "", samples: [] };
+  const parts = [`M${first.x},${first.y}`];
+  const dense: Point[] = [first];
+  const line = (to: Point): void => {
+    const from = dense.at(-1) ?? to;
+    const steps = Math.max(1, Math.ceil(Math.hypot(to.x - from.x, to.y - from.y) / 3));
+    for (let i = 1; i <= steps; i += 1) dense.push({ x: from.x + ((to.x - from.x) * i) / steps, y: from.y + ((to.y - from.y) * i) / steps });
+  };
+  for (let i = 1; i < points.length; i += 1) {
+    const corner = points[i]!;
+    const next = points[i + 1];
+    if (!next) {
+      parts.push(`L${corner.x},${corner.y}`);
+      line(corner);
+      break;
+    }
+    const prev = points[i - 1]!;
+    const into = Math.hypot(corner.x - prev.x, corner.y - prev.y);
+    const out = Math.hypot(next.x - corner.x, next.y - corner.y);
+    const cut = Math.min(radius, into / 2, out / 2);
+    const a = { x: corner.x - ((corner.x - prev.x) / into) * cut, y: corner.y - ((corner.y - prev.y) / into) * cut };
+    const b = { x: corner.x + ((next.x - corner.x) / out) * cut, y: corner.y + ((next.y - corner.y) / out) * cut };
+    parts.push(`L${a.x},${a.y}`, `Q${corner.x},${corner.y} ${b.x},${b.y}`);
+    line(a);
+    for (let s = 1; s <= 8; s += 1) {
+      const t = s / 8;
+      const u = 1 - t;
+      dense.push({ x: u * u * a.x + 2 * u * t * corner.x + t * t * b.x, y: u * u * a.y + 2 * u * t * corner.y + t * t * b.y });
+    }
+  }
+  return { path: parts.join(" "), samples: measured(dense) };
+}
+
+/** An edge drawn up to the base of its arrowhead, and the arrowhead whose tip is the target point. */
+export interface EdgeShape {
+  /** The SVG path of the line, from the source to the base of the arrowhead. */
+  path: string;
+  /** Points along the line with the length up to each, for the place of the label. */
+  samples: Sample[];
+  /** The points of the arrowhead, `points` of an SVG polygon: the tip, then the corners of its base. */
+  arrow: string;
+  tip: Point;
+  /** Whether the line goes around cards, rather than the bezier of Vue Flow. */
+  routed: boolean;
+}
+
+/** The line of an edge up to the base of its arrowhead: Vue Flow's bezier, or an orthogonal polyline around cards. */
+export type EdgeLine = { kind: "curve"; curve: Curve } | { kind: "route"; points: Point[] };
+
+/** The base of the arrowhead of an edge to `target`, where its line ends. */
+export const arrowBase = (target: Point, arrow: Size = ARROW): Point => ({ x: target.x - arrow.width, y: target.y });
+
+/**
+ * The line of the edge from `source` to `target`, the points Vue Flow gives
+ * an edge: the outer side of the output handle and the outer side of the
+ * input handle, at the middle of each. It is Vue Flow's bezier when that
+ * passes every card (`cards`, the nodes of the canvas) at `CARD_CLEARANCE`;
+ * otherwise it goes around them, `ROUTE_PAD` clear of every card
+ * (`routeAround`), and it is the bezier only when no way around exists (cards
+ * which overlap a handle). The line ends at the base of the arrowhead.
+ */
+export function edgeLine(source: Point, target: Point, cards: Rect[] = [], arrow: Size = ARROW): EdgeLine {
+  const base = arrowBase(target, arrow);
   const curve = edgeCurve(source, base);
+  const free = sampleCurve(curve).every(({ point }) => cards.every((card) => !inside(point, card, CARD_CLEARANCE)));
+  if (free) return { kind: "curve", curve };
+  // the line leaves the source and enters the target straight, then turns where it is clear of their cards
+  const way = routeAround({ x: source.x + ROUTE_PAD, y: source.y }, { x: base.x - ROUTE_PAD, y: base.y }, cards, ROUTE_PAD);
+  return way ? { kind: "route", points: simplify([source, ...way, base]) } : { kind: "curve", curve };
+}
+
+/**
+ * The shape of an edge with its line to `target`: the line ends where the
+ * arrowhead starts, and the tip of the arrowhead is the target point, the
+ * visible edge of the round input handle, so the handle hides nothing of it.
+ * A routed line has rounded corners.
+ */
+export function shapeOf(line: EdgeLine, target: Point, arrow: Size = ARROW): EdgeShape {
+  const base = arrowBase(target, arrow);
   const half = arrow.height / 2;
-  const points = [target, { x: base.x, y: base.y - half }, { x: base.x, y: base.y + half }];
-  return { curve, path: curvePath(curve), arrow: points.map((p) => `${p.x},${p.y}`).join(" "), tip: target };
+  const head = [target, { x: base.x, y: base.y - half }, { x: base.x, y: base.y + half }].map((p) => `${p.x},${p.y}`).join(" ");
+  if (line.kind === "route") return { ...roundedPath(line.points), arrow: head, tip: target, routed: true };
+  return { path: curvePath(line.curve), samples: sampleCurve(line.curve), arrow: head, tip: target, routed: false };
+}
+
+/** The shape of the edge from `source` to `target` on a canvas with these cards (`edgeLine`, `shapeOf`). */
+export function edgeShape(source: Point, target: Point, cards: Rect[] = [], arrow: Size = ARROW): EdgeShape {
+  return shapeOf(edgeLine(source, target, cards, arrow), target, arrow);
 }
 
 /** The size of the box of a label around a text of a size. */
@@ -135,36 +242,11 @@ export function estimateLabelText(label: string): Size {
   return { width: label.length * LABEL_FONT_PX * MONO_ADVANCE, height: LABEL_LINE_PX };
 }
 
-/** Where a label goes: its middle, and whether it sits on the edge or beside it. */
-export interface LabelPlacement extends Point {
-  onEdge: boolean;
-}
-
-/**
- * The place of a label of a size (its box) on a curve: on the middle of the
- * curve when at least `minSide` of the curve stays visible on each side of the
- * box, otherwise above the curve, `gap` clear of its highest point, so a label
- * never covers a short edge. A curve between handles on the sides of nodes
- * stays within the heights of its ends, so the box above it is clear of it.
- */
-export function placeLabel(curve: Curve, box: Size, minSide = LABEL_MIN_SIDE, gap = LABEL_GAP): LabelPlacement {
-  const points = samples(curve);
-  const middle = curvePoint(curve, 0.5);
-  const inside = (p: Point): boolean => Math.abs(p.x - middle.x) <= box.width / 2 && Math.abs(p.y - middle.y) <= box.height / 2;
-  const covered = points.filter(({ point }) => inside(point));
-  const total = points.at(-1)?.length ?? 0;
-  const before = covered[0]?.length ?? 0;
-  const after = total - (covered.at(-1)?.length ?? total);
-  if (before >= minSide && after >= minSide) return { ...middle, onEdge: true };
-  const top = Math.min(...points.map(({ point }) => point.y));
-  return { x: middle.x, y: top - gap - box.height / 2, onEdge: false };
-}
-
 /**
  * The room between two columns of nodes which an edge between neighbouring
  * nodes with a label of a size needs to carry the label on the edge: the
  * halves of both handles outside the cards, the arrowhead, the label and the
- * visible curve on each side of it, and one unit for rounding.
+ * visible line on each side of it, and one unit for rounding.
  */
 export function labelGap(box: Size, minSide = LABEL_MIN_SIDE): number {
   return Math.ceil(HANDLE_PX + ARROW.width + box.width + 2 * minSide + 1);
