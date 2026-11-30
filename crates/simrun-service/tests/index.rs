@@ -56,6 +56,7 @@ fn record(run_id: &str) -> RunRecord {
         pending_cancel: false,
         pending_logs: false,
         local_commands: None,
+        backend: Some("argo".into()),
         rest: IndexMap::new(),
     }
 }

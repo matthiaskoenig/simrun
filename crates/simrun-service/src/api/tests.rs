@@ -219,6 +219,8 @@ async fn a_submission_writes_the_record_the_settings_and_the_provenance() {
     assert_eq!(record["submitted_by"], "mk");
     assert_eq!(record["priority"], "owner");
     assert_eq!(record["backend_name"], format!("simrun-{id}"));
+    // the name of the backend of the service, `NullBackend`
+    assert_eq!(record["backend"], "null");
     assert_eq!(record["plans"]["squares"]["pods"], 1);
     assert_eq!(record["plans"]["squares"]["units"], 4);
     let task = f
@@ -1171,6 +1173,8 @@ async fn a_run_of_the_browser_is_imported() {
     let record = f.get(&format!("/runs/{RUN}")).await.json();
     assert_eq!(record["owner"], "mk");
     assert_eq!(record["backend_name"], Json::Null);
+    // the archive of the web app of simrun 0.6.1 names no backend: a run of the browser
+    assert_eq!(record["backend"], "browser");
     assert_eq!(record["pending_logs"], false);
     assert_eq!(record["group"], "browser");
     assert!(record.get("unknown").is_none());
@@ -1211,6 +1215,19 @@ async fn a_run_of_the_browser_is_imported() {
     let get = f.get("/runs/import").await;
     assert_eq!(get.status, StatusCode::NOT_FOUND);
     assert_eq!(get.json(), json!({"detail": "unknown run 'import'"}));
+}
+
+#[tokio::test]
+async fn an_import_keeps_the_backend_its_record_names() {
+    let f = fixture();
+    let mut files = browser_run(RUN);
+    let mut record: Json = serde_json::from_slice(&files[0].1).unwrap();
+    record["backend"] = json!("local");
+    files[0].1 = record.to_string().into_bytes();
+    let answer = f.import(archive(DIRS, &files, &[])).await;
+    assert_eq!(answer.status, StatusCode::CREATED, "{}", answer.text());
+    let record = f.get(&format!("/runs/{RUN}")).await.json();
+    assert_eq!(record["backend"], "local");
 }
 
 #[tokio::test]

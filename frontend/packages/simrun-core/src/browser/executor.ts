@@ -19,7 +19,7 @@
  */
 import type { Identity, RunRecord, RunState, TaskProgress, TaskState, WorkerView, Workflow } from "../types.js";
 import type { BrowserTask, Core } from "../core.js";
-import { logTime, newRunId, nowMicros, pydanticJson, pythonTime, Raw, rawEntries, rawFields, recordTime } from "./formats.js";
+import { BROWSER_BACKEND, logTime, newRunId, nowMicros, pydanticJson, pythonTime, Raw, rawEntries, rawFields, recordTime } from "./formats.js";
 import { MemoryLedger, type LedgerCounts } from "./ledger.js";
 import { MAX_INSTANCE_GB, type FromWorker, type StoreSpec, type ToWorker, type WorkerLike } from "./protocol.js";
 import { readText, type Store } from "./store.js";
@@ -107,6 +107,8 @@ interface Record_ {
   pending_cancel: boolean;
   pending_logs: boolean;
   local_commands: string | null;
+  /** The backend which ran the run, `BROWSER_BACKEND`. */
+  backend: string | null;
 }
 
 /** A run of the page: its record, the live state of its tasks, its workers. */
@@ -143,10 +145,16 @@ function view(record: Record_): RunRecord {
   return JSON.parse(pydanticJson(record)) as RunRecord;
 }
 
+/** A record of the store; one of simrun 0.6.1 and before names no backend, every run of the store ran in the browser. */
 function parseRecord(text: string): Record_ {
   const fields = rawFields(text);
   const parsed = JSON.parse(text) as Record_;
-  return { ...parsed, workflow: fields.workflow ?? new Raw(JSON.stringify(parsed.workflow)), plans: rawEntries(text, "plans") };
+  return {
+    ...parsed,
+    workflow: fields.workflow ?? new Raw(JSON.stringify(parsed.workflow)),
+    plans: rawEntries(text, "plans"),
+    backend: parsed.backend ?? BROWSER_BACKEND,
+  };
 }
 
 /** What the page does for a worker: its asks, its progress, its log lines and its store. */
@@ -523,6 +531,7 @@ export class BrowserBackend {
       pending_cancel: false,
       pending_logs: false,
       local_commands: null,
+      backend: BROWSER_BACKEND,
     };
     const run: LiveRun = { record, view: view(record), progress: {}, workers: {}, live: new Set(), held: new Map(), cancelled: false, stopping: false, running: true, saving: Promise.resolve() };
     this.runs.set(id, run);

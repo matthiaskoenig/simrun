@@ -2,13 +2,14 @@
   A task on the canvas, `tpl-node` of the mockup in its execution mode: the
   type in small caps, the task id, its state, its settings, the units of its
   ledger with a progress bar, and the workers on their servers (a task of a
-  run of this browser: its web workers in this browser); a task split over
+  run in a browser: its web workers in this browser or another); a task split over
   several workers is drawn as a stack. The handles of the canvas go into
   the default slot, so that the card renders without Vue Flow in the tests.
 -->
 <script setup lang="ts">
 import { computed } from "vue";
 import type { TaskProgress, TaskSpec, TaskState, WorkerView } from "../api/client";
+import { browserName, type BrowserRun } from "../lib/browser-run";
 import { serverLabel } from "../lib/format";
 import { kindOf } from "../lib/kinds";
 import { rankWorkers, workerLook } from "../lib/workers";
@@ -21,8 +22,8 @@ const props = defineProps<{
   progress: TaskProgress | null;
   workers: WorkerView[];
   selected: boolean;
-  /** Whether the run is a run of this browser, whose workers are web workers of the page. */
-  browser?: boolean;
+  /** The browser of a run in a browser, whose workers are web workers; null for a run of a service. */
+  browser?: BrowserRun | null;
 }>();
 
 const kind = computed(() => kindOf(props.task.type));
@@ -81,7 +82,7 @@ function workerFrac(worker: WorkerView): number {
   return total === 0 ? 0 : worker.units_done / total;
 }
 
-/** The web workers of a worker of a run of this browser, `"20 web workers"`. */
+/** The web workers of a worker of a run in a browser, `"20 web workers"`. */
 function webWorkers(worker: WorkerView): string {
   const n = worker.processes ?? 1;
   return `${number(n)} ${n === 1 ? "web worker" : "web workers"}`;
@@ -90,7 +91,7 @@ function webWorkers(worker: WorkerView): string {
 function workerTitle(worker: WorkerView): string {
   if (props.browser) {
     const workers = worker.processes ?? 1;
-    return `${worker.worker} in this browser, ${workers} ${workers === 1 ? "web worker" : "web workers"}, ${number(worker.units_done)} units done`;
+    return `${worker.worker} in ${browserName(props.browser)}, ${workers} ${workers === 1 ? "web worker" : "web workers"}, ${number(worker.units_done)} units done`;
   }
   if (worker.node === null) return `${worker.worker} waits for a server`;
   const parts = [`${worker.worker} on ${worker.node}`, `${number(worker.units_done)} units done`];
@@ -168,7 +169,7 @@ function workerTitle(worker: WorkerView): string {
         </div>
         <div v-else-if="workers.length === 1 && browser" class="mt-2 flex items-center gap-1.5 text-[11px] text-fg-muted" :title="workerTitle(workers[0]!)">
           <AppIcon name="app-window" class="size-3 shrink-0" />
-          <span data-server class="min-w-0 truncate">this browser · {{ webWorkers(workers[0]!) }}</span>
+          <span data-server class="min-w-0 truncate">{{ browserName(browser) }} · {{ webWorkers(workers[0]!) }}</span>
         </div>
         <div v-else-if="workers.length === 1" class="mt-2 flex items-center gap-1.5 text-[11px] text-fg-muted" :title="workerTitle(workers[0]!)">
           <AppIcon name="server" class="size-3 shrink-0" />

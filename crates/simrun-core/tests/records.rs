@@ -5,7 +5,7 @@
 use std::path::PathBuf;
 
 use serde_json::Value as Json;
-use simrun_core::store::{RunRecord, RunSummary};
+use simrun_core::store::{BROWSER_BACKEND, RunRecord, RunSummary};
 
 fn cases() -> Vec<Json> {
     let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/data/parity/records.json");
@@ -65,4 +65,33 @@ fn every_record_is_written_as_pydantic_writes_it() {
         cases.len(),
         failures.join("\n")
     );
+}
+
+/// The record of a golden which names no backend, as simrun 0.6.1 and before wrote it.
+fn old_record() -> String {
+    let cases = cases();
+    text(&cases[0], "record").unwrap().to_owned()
+}
+
+#[test]
+fn a_record_without_a_backend_is_read_and_written_without_one() {
+    let written = old_record();
+    assert!(!written.contains("\"backend\":"));
+    let record = RunRecord::from_json(&written).unwrap();
+    assert_eq!(record.backend, None);
+    assert_eq!(record.to_json(), written);
+}
+
+#[test]
+fn the_backend_of_a_run_is_written_after_the_known_fields() {
+    let mut record = RunRecord::from_json(&old_record()).unwrap();
+    record.backend = Some(BROWSER_BACKEND.to_owned());
+    let written = record.to_json();
+    assert!(
+        written.ends_with("\"local_commands\": \"docker\",\n  \"backend\": \"browser\"\n}"),
+        "{written}"
+    );
+    let again = RunRecord::from_json(&written).unwrap();
+    assert_eq!(again.backend.as_deref(), Some("browser"));
+    assert_eq!(again, record);
 }

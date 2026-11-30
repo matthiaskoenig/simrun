@@ -99,7 +99,19 @@ describe("ServerStrip", () => {
     expect(tile.classes()).not.toContain("border-accent-line");
   });
 
-  it("says when the cluster has no servers", () => {
+  it("says that a selected run of another browser holds none of the servers", () => {
+    const strip = mount(ServerStrip, { props: { servers, selected: "20261129-221253-96947e", otherBrowser: true } });
+    const legend = strip.get("[data-selected]");
+    expect(legend.attributes("data-other-browser")).toBeDefined();
+    expect(legend.text()).toBe("run #96947e ran in a browser");
+    expect(legend.attributes("title")).toBe("run #20261129-221253-96947e ran in a browser, on none of the servers");
+    expect(legend.find(".bg-accent-mark").exists()).toBe(false);
+    // the servers are those of the service, with their pods of other runs
+    expect(strip.findAll("[data-server]")).toHaveLength(servers.length);
+    expect(strip.find(".border-accent-line").exists()).toBe(false);
+  });
+
+    it("says when the cluster has no servers", () => {
     expect(mount(ServerStrip, { props: { servers: [], selected: null } }).text()).toContain("No servers");
   });
 });

@@ -1,16 +1,22 @@
 <!--
   The run in the inspector while no task is selected: its message, who
-  submitted it with which priority and when, its kills for memory, and its
-  sources, the snapshots of the working trees with their branches, commits
-  and changed files (the sources of the mockup).
+  submitted it with which priority and when, the backend which ran it, its
+  kills for memory, and its sources, the snapshots of the working trees with
+  their branches, commits and changed files (the sources of the mockup). A run
+  in a browser built no image: it has no time of a build.
 -->
 <script setup lang="ts">
 import { computed } from "vue";
 import type { RunRecord } from "../api/client";
+import { browserName, type BrowserRun } from "../lib/browser-run";
 import { formatTime } from "../lib/format";
 import AppIcon from "./AppIcon.vue";
 
-const props = defineProps<{ record: RunRecord; browser?: boolean }>();
+const props = defineProps<{
+  record: RunRecord;
+  /** The browser of a run in a browser, null for a run of a service. */
+  browser?: BrowserRun | null;
+}>();
 
 const failed = computed(() => props.record.state === "failed");
 
@@ -21,9 +27,11 @@ const details = computed(() => {
     { label: "Run", value: `#${r.id}`, mono: true },
     { label: "Submitted by", value: who },
     { label: "Priority", value: r.priority },
-    { label: "Created", value: formatTime(r.created) },
   ];
-  if (r.built) rows.push({ label: "Built", value: formatTime(r.built) });
+  if (props.browser) rows.push({ label: "Ran in", value: browserName(props.browser) });
+  else if (r.backend) rows.push({ label: "Backend", value: r.backend, mono: true });
+  rows.push({ label: "Created", value: formatTime(r.created) });
+  if (r.built && !props.browser) rows.push({ label: "Built", value: formatTime(r.built) });
   if (r.finished) rows.push({ label: "Finished", value: formatTime(r.finished) });
   if (r.group) rows.push({ label: "Group", value: r.group });
   if (r.image) rows.push({ label: "Image", value: r.image, mono: true });
@@ -75,7 +83,7 @@ const short = (commit: string): string => commit.slice(0, 7);
     <div class="space-y-2">
       <div class="text-xs font-semibold text-fg-2">Sources, snapshot of the working trees</div>
       <div v-if="record.sources.length === 0" data-no-sources class="text-xs text-fg-subtle italic">
-        {{ browser ? "No sources, the units ran in this browser on their modules alone." : "No sources, the workflow runs on the image alone." }}
+        {{ browser ? `No sources, the units ran in ${browserName(browser)} on their modules alone.` : "No sources, the workflow runs on the image alone." }}
       </div>
       <div v-else class="rounded-lg border border-line">
         <div

@@ -1,6 +1,7 @@
 import { mount } from "@vue/test-utils";
 import { describe, expect, it } from "vitest";
 import type { TaskProgress, TaskSpec, TaskState, WorkerView } from "../api/client";
+import type { BrowserRun } from "../lib/browser-run";
 import TaskNode from "./TaskNode.vue";
 
 const squares: TaskSpec = { id: "squares", type: "demo.squares", settings: { n: 3000, sleep_s: 0.1 } };
@@ -26,7 +27,7 @@ function mountNode(props: {
   progress?: TaskProgress | null;
   workers?: WorkerView[];
   selected?: boolean;
-  browser?: boolean;
+  browser?: BrowserRun | null;
 }) {
   return mount(TaskNode, {
     props: { task: squares, state: "running", progress: null, workers: [], selected: false, ...props },
@@ -141,11 +142,18 @@ describe("TaskNode", () => {
   });
 
   it("names the web workers of a task of a run of this browser, not a server", () => {
-    const wrapper = mountNode({ workers: [worker({ worker: "squares-w0", node: "browser", processes: 20, units_done: 260 })], browser: true });
+    const wrapper = mountNode({ workers: [worker({ worker: "squares-w0", node: "browser", processes: 20, units_done: 260 })], browser: "this" });
     const line = wrapper.get("[data-server]");
     expect(line.text()).toBe("this browser · 20 web workers");
     expect(line.element.parentElement?.getAttribute("title")).toBe("squares-w0 in this browser, 20 web workers, 260 units done");
     expect(wrapper.find("[data-worker]").exists()).toBe(false);
+  });
+
+  it("names the web workers of a task of a run of another browser, which the service has", () => {
+    const wrapper = mountNode({ workers: [worker({ worker: "squares-w0", node: "browser", processes: 20, units_done: 260 })], browser: "other" });
+    const line = wrapper.get("[data-server]");
+    expect(line.text()).toBe("a browser · 20 web workers");
+    expect(line.element.parentElement?.getAttribute("title")).toBe("squares-w0 in a browser, 20 web workers, 260 units done");
   });
 
   it("rings the selected task and colors the border by its state", () => {
