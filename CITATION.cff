@@ -10,7 +10,7 @@ authors:
     affiliation: "Humboldt-University Berlin, Faculty of Life Science, Institute for Biology, Biology, Berlin; University Lübeck; University Hospital Schleswig-Holstein, Campus Lübeck, First Department of Medicine, Germany"
 version: "0.6.2"
 date-released: "2026-11-30"
-doi: "10.5281/zenodo.24035618"
+doi: "10.5281/zenodo.24669337"
 license: MIT
 repository-code: "https://github.com/matthiaskoenig/simrun"
 url: "https://matthiaskoenig.github.io/simrun"
