@@ -61,6 +61,7 @@ function item(record: RunRecord, backendRuns: BrowserBackend): RunItem {
     created: record.created,
     finished: record.finished ?? null,
     message: record.message ?? null,
+    backend: record.backend ?? null,
     owner: record.owner,
     workflow: record.workflow.name,
     progress: active ? runProgress(record.tasks, backendRuns.progress(record.id)) : null,

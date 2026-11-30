@@ -95,3 +95,17 @@ fn the_backend_of_a_run_is_written_after_the_known_fields() {
     assert_eq!(again.backend.as_deref(), Some("browser"));
     assert_eq!(again, record);
 }
+
+#[test]
+fn the_summary_names_the_backend_of_the_record() {
+    let mut record = RunRecord::from_json(&old_record()).unwrap();
+    let old = record.summary().to_json_compact();
+    assert!(!old.contains("\"backend\""));
+    assert_eq!(RunSummary::from_json(&old).unwrap().backend, None);
+    record.backend = Some(BROWSER_BACKEND.to_owned());
+    let summary = record.summary();
+    assert_eq!(summary.backend.as_deref(), Some("browser"));
+    let written = summary.to_json_compact();
+    assert!(written.ends_with(",\"backend\":\"browser\"}"), "{written}");
+    assert_eq!(RunSummary::from_json(&written).unwrap(), summary);
+}

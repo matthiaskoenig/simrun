@@ -103,7 +103,20 @@ describe("RunList", () => {
     const wrapper = mount(RunList, { props: { runs, selected: null, identity: mk, browser: new Set(["r5", "r2"]) } });
     expect(wrapper.get('[data-run="r5"] [data-browser]').text()).toBe("browser");
     expect(wrapper.find('[data-run="r6"] [data-browser]').exists()).toBe(false);
+    expect(wrapper.get('[data-run="r5"] [data-browser]').attributes("title")).toBe("Ran in this browser, kept in its store");
     await wrapper.get('[data-filter="browser"]').trigger("click");
     expect(cardIds(wrapper)).toEqual(["r5", "r2"]);
+  });
+
+  it("marks a run of another browser which the service has, by the backend of its summary", () => {
+    const uploaded = runs.map((run) => (run.id === "r6" ? { ...run, backend: "browser" } : run.id === "r4" ? { ...run, backend: "argo" } : run));
+    const wrapper = mount(RunList, { props: { runs: uploaded, selected: null, identity: mk } });
+    const mark = wrapper.get('[data-run="r6"] [data-browser]');
+    expect(mark.text()).toBe("browser");
+    expect(mark.attributes("title")).toBe("Ran in a browser, uploaded to the service with its outputs and logs");
+    expect(wrapper.find('[data-run="r4"] [data-browser]').exists()).toBe(false);
+    expect(wrapper.find('[data-run="r5"] [data-browser]').exists()).toBe(false);
+    // the chip filters the runs of this browser, which has none
+    expect(wrapper.find('[data-filter="browser"]').exists()).toBe(false);
   });
 });

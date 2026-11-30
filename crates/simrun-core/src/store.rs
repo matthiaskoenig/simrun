@@ -244,6 +244,7 @@ impl RunRecord {
             created: self.created,
             finished: self.finished,
             message: self.message.clone(),
+            backend: self.backend.clone(),
         }
     }
 }
@@ -376,6 +377,11 @@ pub struct RunSummary {
     pub finished: Option<Timestamp>,
     /// A message, e.g. the failure.
     pub message: Option<String>,
+    /// The backend which ran the run, [`RunRecord::backend`]: the list of the
+    /// runs marks the runs of a browser. None in a summary of simrun 0.6.1 and
+    /// before (the index of the runs keeps it), which is written again without it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub backend: Option<String>,
 }
 
 /// A new run id, `YYYYMMDD-HHMMSS-<6 hex>`, of a time and three random bytes.

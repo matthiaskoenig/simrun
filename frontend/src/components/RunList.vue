@@ -2,6 +2,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
 import type { Identity, RunItem } from "../api/client";
+import { browserOf } from "../lib/browser-run";
 import { BROWSER_FILTER, filterRuns, groupsOf, RUN_FILTERS, type RunFilter } from "../lib/filters";
 import RunCard from "./RunCard.vue";
 
@@ -72,7 +73,7 @@ const visible = computed(() => filterRuns(props.runs, filter.value, props.identi
         :key="run.id"
         :run="run"
         :selected="run.id === selected"
-        :browser="browserIds.has(run.id)"
+:browser="browserOf(run, browserIds.has(run.id))"
         @select="$emit('select', $event)"
       />
       <div v-if="visible.length === 0" class="px-2.5 py-2 text-xs text-fg-muted">

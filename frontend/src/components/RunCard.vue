@@ -1,13 +1,19 @@
-<!-- A run of the list: who submitted it, its workflow, its id, group and time, whether it ran in this browser, its state and its message. -->
+<!-- A run of the list: who submitted it, its workflow, its id, group and time, whether it ran in a browser (this one, or another whose run the service has), its state and its message. -->
 <script setup lang="ts">
 import { computed } from "vue";
 import type { RunItem } from "../api/client";
+import type { BrowserRun } from "../lib/browser-run";
 import { formatDuration, formatTime, initials } from "../lib/format";
 import { FINISHED_TASK_STATES, runProgress } from "../lib/progress";
 import AppIcon from "./AppIcon.vue";
 import StatusPill from "./StatusPill.vue";
 
-const props = defineProps<{ run: RunItem; selected: boolean; browser?: boolean }>();
+const props = defineProps<{
+  run: RunItem;
+  selected: boolean;
+  /** The browser of a run in a browser, null for a run of a service. */
+  browser?: BrowserRun | null;
+}>();
 defineEmits<{ select: [id: string] }>();
 
 const who = computed(() => props.run.agent ?? props.run.submitted_by);
@@ -65,7 +71,7 @@ const note = computed(() => {
             v-if="browser"
             data-browser
             class="inline-flex shrink-0 items-center gap-0.5 rounded bg-browser-soft px-1 text-[10px] font-medium text-browser"
-            title="Ran in this browser, kept in its store"
+:title="browser === 'this' ? 'Ran in this browser, kept in its store' : 'Ran in a browser, uploaded to the service with its outputs and logs'"
             ><AppIcon name="app-window" class="size-3" />browser</span
           >
         </div>

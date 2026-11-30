@@ -1190,6 +1190,8 @@ async fn a_run_of_the_browser_is_imported() {
     assert!(hidden.is_empty());
     let runs = f.get("/runs").await.json();
     assert_eq!(runs[0]["id"], RUN);
+    // the list marks the run as one of a browser
+    assert_eq!(runs[0]["backend"], "browser");
     let outputs = f.get(&format!("/runs/{RUN}/outputs/squares")).await.json();
     assert_eq!(outputs.as_array().unwrap().len(), 4);
     assert_eq!(

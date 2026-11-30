@@ -1223,6 +1223,8 @@ export interface components {
         RunItem: {
             /** Agent */
             agent: string | null;
+            /** Backend */
+            backend?: string | null;
             /**
              * Created
              * Format: date-time
@@ -1372,10 +1374,17 @@ export interface components {
         /**
          * RunSummary
          * @description The state of a run without its workflow and plans.
+         *
+         *     Attributes:
+         *         backend: The backend which ran the run (`backend` of its record), which the
+         *             list of the runs marks for a run of a browser. None for a run of simrun
+         *             0.6.1 and before.
          */
         RunSummary: {
             /** Agent */
             agent: string | null;
+            /** Backend */
+            backend?: string | null;
             /**
              * Created
              * Format: date-time
