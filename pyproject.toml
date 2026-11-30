@@ -14,7 +14,7 @@ backend-path = ["build_backend"]
 name = "simrun"
 # static, so uv reads the metadata without a build; bumped with the crates
 # (.bumpversion.toml)
-version = "0.6.0"
+version = "0.6.1"
 description = "Runner of simulation workflows on a k3s cluster with Argo Workflows and Kueue, locally and in the browser."
 readme = "README.md"
 requires-python = ">=3.14"

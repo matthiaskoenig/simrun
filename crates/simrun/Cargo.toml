@@ -2,7 +2,7 @@
 name = "simrun"
 description = "The binaries of simrun, the wheel simrun: the command line (simrun), the MCP server (simrun-mcp), the service of a cluster (simrun-serve), the local service (simrun-local), the harness of the pods (simrun-worker, simrun-merge, simrun-exec) and the conformance kit of a unit module (simrun-abi)"
 # the version of the wheel simrun (pyproject.toml), bumped with it (.bumpversion.toml)
-version = "0.6.0"
+version = "0.6.1"
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
