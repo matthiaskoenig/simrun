@@ -884,30 +884,28 @@ fn second_memory_kill_of_a_worker_fails_the_run() {
 fn second_memory_kill_of_an_unsplit_task_fails_the_run() {
     let dir = tmp();
     let service = Service::new(dir.path());
-    for (key, retry) in [("cmd", "2 GiB (2.0")] {
-        let run_id = service
-            .submit(Submit {
-                workflow: two_tasks(),
-                ..Submit::default()
-            })
-            .id;
-        let name = service.name(&run_id);
-        service.backend.start(&name);
-        service.backend.oom_kill(&name, key, 2);
-        service.reconcile();
-        let record = service.read(&run_id);
-        assert_eq!(record.state, RunState::Failed);
-        assert!(
-            message(&record).contains(&format!("{key} was killed for memory 2 times")),
-            "{}",
-            message(&record)
-        );
-        assert!(
-            message(&record).contains(&format!("retry memory of {retry} GiB per process)")),
-            "{}",
-            message(&record)
-        );
-    }
+    let run_id = service
+        .submit(Submit {
+            workflow: two_tasks(),
+            ..Submit::default()
+        })
+        .id;
+    let name = service.name(&run_id);
+    service.backend.start(&name);
+    service.backend.oom_kill(&name, "cmd", 2);
+    service.reconcile();
+    let record = service.read(&run_id);
+    assert_eq!(record.state, RunState::Failed);
+    assert!(
+        message(&record).contains("cmd was killed for memory 2 times"),
+        "{}",
+        message(&record)
+    );
+    assert!(
+        message(&record).contains("retry memory of 2 GiB (2.0 GiB per process)"),
+        "{}",
+        message(&record)
+    );
 }
 
 #[test]
