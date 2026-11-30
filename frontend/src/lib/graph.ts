@@ -3,14 +3,18 @@
  * `<task>.<port>` an edge from that task labelled with the port.
  *
  * The layout is layered without a layout library: a task without inputs is in
- * the first column, any other one column after the deepest task it reads
- * (x = depth * 320); the tasks of a column are rows 200 apart in the order of
- * the workflow, centered on y = 0, so that the columns line up on their middle
- * like the mockup's.
+ * the first column, any other one column after the deepest task it reads; the
+ * tasks of a column are rows 200 apart in the order of the workflow, centered
+ * on y = 0, so that the columns line up on their middle like the mockup's. Two
+ * columns are at least `COLUMN_PX` apart, and further when an edge between
+ * them needs the room to carry its label on the edge (`labelGap`).
  */
 import type { TaskState, Workflow } from "../api/client";
+import { estimateLabelText, labelBox, labelGap } from "./edge-geometry";
 
-/** The distance of two columns, a node (256 px) and its edges. */
+/** The width of a node of the canvases (`w-64`). */
+export const NODE_PX = 256;
+/** The least distance of two columns, a node and its edges. */
 export const COLUMN_PX = 320;
 /** The distance of two rows, a node with its worker bars and some air. */
 export const ROW_PX = 200;
@@ -64,14 +68,6 @@ export function layout(workflow: Workflow): { nodes: GraphNode[]; edges: GraphEd
   const rows = new Map<string, { row: number; of: number }>();
   for (const ids of columns.values()) ids.forEach((id, row) => rows.set(id, { row, of: ids.length }));
 
-  const nodes = workflow.tasks.map((task): GraphNode => {
-    const { row, of } = rows.get(task.id) ?? { row: 0, of: 1 };
-    return {
-      id: task.id,
-      position: { x: (depths.get(task.id) ?? 0) * COLUMN_PX, y: (row - (of - 1) / 2) * ROW_PX },
-      data: { taskId: task.id, type: task.type },
-    };
-  });
   const edges = workflow.tasks.flatMap((task) =>
     Object.entries(task.inputs ?? {}).flatMap(([name, input]): GraphEdge[] => {
       const { task: source, port } = parseInput(input);
@@ -79,6 +75,29 @@ export function layout(workflow: Workflow): { nodes: GraphNode[]; edges: GraphEd
       return [{ id: `${source}.${port}->${task.id}.${name}`, source, target: task.id, label: port }];
     }),
   );
+
+  // the room after a column: the edges to the next column carry their labels on the edge
+  const gaps = new Map<number, number>();
+  for (const edge of edges) {
+    const column = depths.get(edge.source) ?? 0;
+    if ((depths.get(edge.target) ?? 0) !== column + 1) continue;
+    const gap = labelGap(labelBox(estimateLabelText(edge.label)));
+    gaps.set(column, Math.max(gaps.get(column) ?? 0, gap));
+  }
+  const xs = [0];
+  const deepest = Math.max(0, ...depths.values());
+  for (let column = 0; column < deepest; column += 1) {
+    xs.push((xs[column] ?? 0) + Math.max(COLUMN_PX, NODE_PX + (gaps.get(column) ?? 0)));
+  }
+
+  const nodes = workflow.tasks.map((task): GraphNode => {
+    const { row, of } = rows.get(task.id) ?? { row: 0, of: 1 };
+    return {
+      id: task.id,
+      position: { x: xs[depths.get(task.id) ?? 0] ?? 0, y: (row - (of - 1) / 2) * ROW_PX },
+      data: { taskId: task.id, type: task.type },
+    };
+  });
   return { nodes, edges };
 }
 

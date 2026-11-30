@@ -13,12 +13,13 @@
 <script setup lang="ts">
 import { Background } from "@vue-flow/background";
 import { Controls } from "@vue-flow/controls";
-import { Handle, MarkerType, Position, VueFlow, useVueFlow, type Edge, type GraphNode, type Node } from "@vue-flow/core";
+import { Handle, Position, VueFlow, useVueFlow, type Edge, type GraphNode, type Node } from "@vue-flow/core";
 import { MiniMap } from "@vue-flow/minimap";
 import { computed, onBeforeUnmount, onMounted, ref } from "vue";
 import type { RunRecord, TaskProgress, TaskSpec, WorkerView } from "../api/client";
 import { edgeLook, layout } from "../lib/graph";
 import { kindOf } from "../lib/kinds";
+import FlowEdge from "./FlowEdge.vue";
 import TaskNode from "./TaskNode.vue";
 
 import "@vue-flow/core/dist/style.css";
@@ -53,11 +54,9 @@ const edges = computed<Edge[]>(() =>
     const look = edgeLook(props.record.tasks[edge.source], props.record.tasks[edge.target]);
     return {
       ...edge,
+      type: "port",
       animated: look.animated,
       style: { stroke: look.stroke, strokeWidth: 2, strokeDasharray: look.dash },
-      markerEnd: { type: MarkerType.ArrowClosed, color: look.stroke, width: 14, height: 14 },
-      labelBgPadding: [4, 2] as [number, number],
-      labelBgBorderRadius: 4,
     };
   }),
 );
@@ -114,6 +113,9 @@ const minimapClass = (node: GraphNode): string => kindOf(String(node.data?.type 
           <Handle v-if="targets.has(id)" type="target" :position="Position.Left" :connectable="false" />
           <Handle v-if="sources.has(id)" type="source" :position="Position.Right" :connectable="false" />
         </TaskNode>
+      </template>
+      <template #edge-port="edge">
+        <FlowEdge v-bind="edge" />
       </template>
       <Background :gap="22" :size="1.3" />
       <Controls position="bottom-left" :show-interactive="false" />

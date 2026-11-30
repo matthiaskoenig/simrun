@@ -2,9 +2,11 @@
   A task on the canvas of the Editor, `tpl-node` of the mockup in its editor
   mode: the type icon, the type in small caps and the task id, the count of
   its errors, and the chips of the estimate (workers, memory per worker,
-  duration, split). A target handle per input port (of the type, read by the
-  task, and a `+` to add one on a `command`) sits on the left, a source handle
-  per output port on the right.
+  duration, split). The ports are rows under the title: an input port (of the
+  type, read by the task, and a `+` to add one on a `command`) on the left of
+  a row with its target handle, an output port on the right with its source
+  handle. A handle sits in the row of its name, so the name is centred on the
+  handle whatever the size of the card.
 -->
 <script setup lang="ts">
 import { Handle, Position } from "@vue-flow/core";
@@ -25,11 +27,14 @@ const props = defineProps<{
 
 const kind = computed(() => kindOf(props.task.type));
 const inputs = computed(() => inputPorts(props.task, props.type));
-const inputNames = computed(() => inputs.value.filter((port) => port !== NEW_INPUT));
 const outputs = computed(() => props.type?.outputs ?? []);
-
-/** The vertical place of a port on its side, in percent. */
-const top = (index: number, count: number): string => `${((index + 1) / (count + 1)) * 100}%`;
+/** The rows of the ports: the i-th input port on the left, the i-th output port on the right. */
+const rows = computed(() =>
+  Array.from({ length: Math.max(inputs.value.length, outputs.value.length) }, (_, i) => ({
+    input: inputs.value[i] ?? null,
+    output: outputs.value[i] ?? null,
+  })),
+);
 
 const chips = computed(() => {
   const e = props.estimate;
@@ -54,25 +59,6 @@ const CHIP = "inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px]";
       class="relative rounded-xl border bg-surface shadow-sm"
       :class="[errors.length ? 'border-danger-border' : 'border-line', selected ? 'ring-2 ring-accent-mark ring-offset-2 ring-offset-surface-soft' : '']"
     >
-      <Handle
-        v-for="(port, i) in inputs"
-        :id="port"
-        :key="`in-${port}`"
-        type="target"
-        :position="Position.Left"
-        :style="{ top: top(i, inputs.length) }"
-        :title="port === NEW_INPUT ? 'connect an output to add an input' : port"
-        :class="port === NEW_INPUT ? 'new-input' : ''"
-      />
-      <Handle
-        v-for="(port, i) in outputs"
-        :id="port"
-        :key="`out-${port}`"
-        type="source"
-        :position="Position.Right"
-        :style="{ top: top(i, outputs.length) }"
-        :title="port"
-      />
       <div class="flex items-center gap-2.5 px-3 pt-3 pb-2">
         <span class="grid size-8 shrink-0 place-items-center rounded-lg text-on-solid" :style="{ background: kind.color }">
           <AppIcon :name="kind.icon" class="size-4" />
@@ -91,12 +77,30 @@ const CHIP = "inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px]";
           >{{ errors.length }} {{ errors.length === 1 ? "error" : "errors" }}</span
         >
       </div>
-      <div class="px-3 pb-3 text-xs text-fg-3">
-        <div v-if="inputNames.length || outputs.length" class="flex justify-between gap-2 font-mono text-[10px] text-fg-subtle">
-          <span class="truncate">{{ inputNames.join(" ") }}</span>
-          <span class="truncate text-right">{{ outputs.join(" ") }}</span>
+      <div v-if="rows.length" data-ports class="pb-1 font-mono text-[10px] text-fg-subtle">
+        <div v-for="(row, i) in rows" :key="i" data-port-row class="grid h-5 grid-cols-2 items-center gap-2">
+          <div class="relative flex h-full min-w-0 items-center pl-3">
+            <template v-if="row.input !== null">
+              <Handle
+                :id="row.input"
+                type="target"
+                :position="Position.Left"
+                :title="row.input === NEW_INPUT ? 'connect an output to add an input' : row.input"
+                :class="row.input === NEW_INPUT ? 'new-input' : ''"
+              />
+              <span v-if="row.input !== NEW_INPUT" data-port="input" class="truncate" :title="row.input">{{ row.input }}</span>
+            </template>
+          </div>
+          <div class="relative flex h-full min-w-0 items-center justify-end pr-3">
+            <template v-if="row.output !== null">
+              <span data-port="output" class="truncate" :title="row.output">{{ row.output }}</span>
+              <Handle :id="row.output" type="source" :position="Position.Right" :title="row.output" />
+            </template>
+          </div>
         </div>
-        <div v-if="chips" data-chips class="mt-2 flex flex-wrap gap-1">
+      </div>
+      <div class="px-3 pb-3 text-xs text-fg-3">
+        <div v-if="chips" data-chips class="mt-1 flex flex-wrap gap-1">
           <span data-chip="workers" :class="[CHIP, 'bg-surface-muted text-fg-2']"
             ><AppIcon name="cpu" class="size-3" />{{ chips.workers }}</span
           >

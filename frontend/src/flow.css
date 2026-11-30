@@ -12,11 +12,20 @@
   --vf-handle: var(--color-edge);
 }
 
+/* a handle, `HANDLE_PX` of `lib/edge-geometry.ts`, whose outer side is where an edge ends */
 .vue-flow .vue-flow__handle {
   width: 10px;
   height: 10px;
   background: var(--color-surface);
   border: 2px solid var(--color-edge);
+}
+
+/* centred on the 1px border of the card, which Vue Flow centres on the inner side of the border */
+.vue-flow .vue-flow__handle-left {
+  left: -0.5px;
+}
+.vue-flow .vue-flow__handle-right {
+  right: -0.5px;
 }
 
 .vue-flow .vue-flow__node-task {
@@ -30,14 +39,20 @@
   fill: var(--color-canvas-dot);
 }
 
-.vue-flow .vue-flow__edge-textbg {
-  fill: var(--color-surface-soft);
-}
-
-.vue-flow .vue-flow__edge-text {
-  fill: var(--color-fg-muted);
-  font-size: 10px;
+/* the label of an edge (`FlowEdge.vue`): `LABEL_PADDING`, `LABEL_FONT_PX` and `LABEL_LINE_PX` of `lib/edge-geometry.ts` */
+.vue-flow .edge-label {
+  position: absolute;
+  top: 0;
+  left: 0;
+  padding: 2px 4px;
+  border-radius: 4px;
+  background: var(--color-surface-soft);
+  color: var(--color-fg-muted);
   font-family: var(--font-mono);
+  font-size: 10px;
+  line-height: 12px;
+  white-space: nowrap;
+  pointer-events: none;
 }
 
 .vue-flow .vue-flow__minimap {

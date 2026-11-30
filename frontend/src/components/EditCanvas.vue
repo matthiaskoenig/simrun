@@ -12,14 +12,15 @@
 <script setup lang="ts">
 import { Background } from "@vue-flow/background";
 import { Controls } from "@vue-flow/controls";
-import { MarkerType, VueFlow, useVueFlow, type Connection, type Edge, type GraphNode, type Node } from "@vue-flow/core";
+import { VueFlow, useVueFlow, type Connection, type Edge, type GraphNode, type Node } from "@vue-flow/core";
 import { MiniMap } from "@vue-flow/minimap";
-import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import type { TaskEstimate, TaskTypeView, Workflow } from "../api/client";
-import { DRAG_TYPE, addTask, connect, disconnect, panInto, removeTask } from "../lib/edit-graph";
+import { DRAG_TYPE, addTask, connect, disconnect, inputPorts, panInto, removeTask } from "../lib/edit-graph";
 import { COLUMN_PX, layout } from "../lib/graph";
 import { kindOf } from "../lib/kinds";
 import EditNode from "./EditNode.vue";
+import FlowEdge from "./FlowEdge.vue";
 
 import "@vue-flow/core/dist/style.css";
 import "@vue-flow/core/dist/theme-default.css";
@@ -40,7 +41,8 @@ const emit = defineEmits<{
   refused: [message: string];
 }>();
 
-const { dimensions, findNode, fitView, onNodesInitialized, screenToFlowCoordinate, setViewport, viewport } = useVueFlow("editor");
+const { dimensions, findNode, fitView, onNodesInitialized, screenToFlowCoordinate, setViewport, updateNodeInternals, viewport } =
+  useVueFlow("editor");
 
 const FIT = { padding: 0.14, maxZoom: 1 };
 // the room an added task keeps from the sides of the canvas; the bar floats over the top
@@ -78,15 +80,13 @@ const edges = computed<Edge[]>(() =>
       return [
         {
           id,
+          type: "port",
           source,
           sourceHandle: sourcePort,
           target: task.id,
           targetHandle: port,
           label: sourcePort,
           style: { stroke, strokeWidth: 2 },
-          markerEnd: { type: MarkerType.ArrowClosed, color: stroke, width: 14, height: 14 },
-          labelBgPadding: [4, 2] as [number, number],
-          labelBgBorderRadius: 4,
         },
       ];
     }),
@@ -134,6 +134,19 @@ function onKey(event: KeyboardEvent): void {
   } else return;
   event.preventDefault();
 }
+
+// Vue Flow measures the handles of a node when it appears or changes its size: the ports of a
+// task which change otherwise (an input added through the `+` of a command) are measured again
+const portLists = computed(() =>
+  props.workflow.tasks.map((task) => {
+    const type = typesByName.value.get(task.type) ?? null;
+    return `${task.id}:${inputPorts(task, type).join(",")}>${(type?.outputs ?? []).join(",")}`;
+  }),
+);
+watch(portLists, (next, before) => {
+  const changed = next.filter((ports) => !before.includes(ports)).map((ports) => ports.slice(0, ports.indexOf(":")));
+  if (changed.length) void nextTick(() => updateNodeInternals(changed));
+});
 
 watch(
   () => props.selected,
@@ -232,6 +245,9 @@ defineExpose({ onConnect, rename });
           :estimate="estimate[id] ?? null"
           :selected="selected === id"
         />
+      </template>
+      <template #edge-port="edge">
+        <FlowEdge v-bind="edge" />
       </template>
       <Background :gap="22" :size="1.3" />
       <Controls position="bottom-left" :show-interactive="false" />
