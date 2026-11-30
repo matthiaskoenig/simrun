@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 import type { Workflow } from "../api/client";
-import { layout } from "./graph";
+import { edgeShape, estimateLabelText, HANDLE_PX, labelBox, labelGap, placeLabel } from "./edge-geometry";
+import { COLUMN_PX, NODE_PX, layout } from "./graph";
+
+/** The distance of two columns whose edges carry a label of this text. */
+const column = (label: string): number => Math.max(COLUMN_PX, NODE_PX + labelGap(labelBox(estimateLabelText(label))));
 
 const diamond: Workflow = {
   name: "diamond",
@@ -17,7 +21,8 @@ describe("layout", () => {
   it("places a task one column after the deepest task of its inputs", () => {
     const { nodes } = layout(diamond);
     expect(nodes.map((n) => n.id)).toEqual(["a", "b", "c", "d"]);
-    expect(nodes.map((n) => n.position.x)).toEqual([0, 320, 320, 640]);
+    // the edges between the columns carry the label `squares`
+    expect(nodes.map((n) => n.position.x)).toEqual([0, column("squares"), column("squares"), 2 * column("squares")]);
     const [, b, c] = nodes;
     expect(b?.position.y).not.toBe(c?.position.y);
     expect(Math.abs((b?.position.y ?? 0) - (c?.position.y ?? 0))).toBe(200);
@@ -56,8 +61,27 @@ describe("layout", () => {
       ],
     });
     expect(nodes.map((n) => [n.id, n.position.x])).toEqual([
-      ["report", 320],
+      ["report", column("results")],
       ["scan", 0],
     ]);
+  });
+
+  it("spaces two columns so the label of an edge between neighbours sits on the edge", () => {
+    for (const port of ["out", "squares", "the-results-of-a-long-fit"]) {
+      const { nodes } = layout({
+        name: "two",
+        split: "fastest",
+        tasks: [
+          { id: "a", type: "command" },
+          { id: "b", type: "command", inputs: { x: `a.${port}` } },
+        ],
+      });
+      const [a, b] = nodes;
+      // the edge runs from the outer side of the output handle of a to the outer side of the input handle of b
+      const source = { x: (a?.position.x ?? 0) + NODE_PX + HANDLE_PX / 2, y: 0 };
+      const target = { x: (b?.position.x ?? 0) - HANDLE_PX / 2, y: 0 };
+      expect(placeLabel(edgeShape(source, target).curve, labelBox(estimateLabelText(port))).onEdge).toBe(true);
+      expect(b?.position.x).toBeGreaterThanOrEqual(COLUMN_PX);
+    }
   });
 });
